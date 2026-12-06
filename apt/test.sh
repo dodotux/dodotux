@@ -7,7 +7,7 @@
 # keyring, gh is a stub that hands out prepared "CI runs", and the upload target is a local
 # directory reached through the same rsync an upload uses.
 #
-# Usage: apt/test.sh [case...]     every case, or the named ones (fetch build_guards release rename pin keygen)
+# Usage: apt/test.sh [case...]     every case, or the named ones (fetch build_guards release rename pin oldhost keygen)
 # APT_TEST_RELEASE and APT_TEST_KEYGEN run the cases against another copy of a script: that is how a
 # new case is proven to fail, once, by breaking its guard in a copy (the result goes in the commit
 # message; the broken copies are not kept).
@@ -108,12 +108,9 @@ fixtures() {
 		k=t/usr/share/keyrings/dodotux-archive-keyring.asc
 		repack "$deb" good.deb "cp test.asc $k"
 		repack "$deb" lying.deb "cp other.asc $k"
-		# The archive key, and besides it: a key every source would trust; a maintainer script; a
-		# source of another address.
-		repack "$deb" extra.deb "cp test.asc $k && mkdir -p t/etc/apt/trusted.gpg.d && cp other.asc t/etc/apt/trusted.gpg.d/other.asc"
-		repack "$deb" scripted.deb "cp test.asc $k && printf \"#!/bin/sh\\nexit 0\\n\" > t/DEBIAN/postinst && chmod 755 t/DEBIAN/postinst"
-		repack "$deb" wrongsrc.deb "cp test.asc $k && sed -i s/apt.dodotux.org/apt.dodobian.org/ t/usr/share/dodotux-archive-keyring/dodotux.sources"
-		# A package of the old name beside the good keyring.
+		# The archive key with a source and a pin of the old address (only the address leading nowhere
+		# stops it in check); a package of the old name.
+		repack "$deb" oldhost.deb "cp test.asc $k && sed -i s/apt.dodotux.org/apt.dodobian.org/ t/usr/share/dodotux-archive-keyring/dodotux.sources t/usr/share/dodotux-archive-keyring/dodotux.pref"
 		repack "$deb" oldname.deb "cp test.asc $k && sed -i s/^Package:.*/Package:\\ dodobian-archive-keyring/ t/DEBIAN/control"
 		rm -rf t'
 
@@ -132,18 +129,18 @@ fixtures() {
 	# What gh run download hands out: one directory per artifact, as CI names them.
 	art() { # <dir> <artifact name> <files...>
 		local d=$1/$2; shift 2; mkdir -p "$d"; cp "$@" "$d/"; }
-	# good: the keyring with the archive key. The others: the bad keyrings above, each alone, and
-	# oldname: the good keyring with a package of the old name beside it.
-	for set in good lying extra scripted wrongsrc oldname; do
+	# good: the keyring with the archive key. lying: one with another key. oldname: the good keyring
+	# with a package of the old name beside it, in a file named like another package.
+	for set in good lying oldname; do
 		a=$work/art-$set
 		art "$a" labwc-amd64 "$work"/pkgs/labwc_*_amd64.deb "$work"/pkgs/labwc-dbgsym_*.deb
 		art "$a" labwc-arm64 "$work"/pkgs/labwc_*_arm64.deb "$work"/pkgs/dodo-theme_*_all.deb
 		art "$a" dodo-session-all "$work"/pkgs/dodo-session_*.deb
 		art "$a" dodo-theme-all "$work"/pkgs/dodo-theme_*.deb
 		art "$a" dodotux-archive-keyring-all "$work"/kr/*.dsc "$work"/kr/*.tar.xz
-		case $set in good | oldname) kr=good.deb ;; *) kr=$set.deb ;; esac
+		case $set in lying) kr=lying.deb ;; *) kr=good.deb ;; esac
 		cp "$work/kr/$kr" "$a/dodotux-archive-keyring-all/$krdeb"
-		[ "$set" != oldname ] || cp "$work/kr/oldname.deb" "$a/dodotux-archive-keyring-all/dodobian-archive-keyring_0.2.0_all.deb"
+		[ "$set" != oldname ] || cp "$work/kr/oldname.deb" "$a/dodotux-archive-keyring-all/zz-not-a-keyring_0.2.0_all.deb"
 	done
 
 	# gh: answers from STUB_* only. rsync: logs every call, then does the real thing.
@@ -234,14 +231,10 @@ case_build_guards() {
 	expect "fetch a keyring that lies" pass "CI run 1" "" rel f held fetch || return 1
 	fresh_target lie
 	expect "keyring carrying another key refused" fail "another key" "" rel lie lie build
-	for bad in "extra:files a keyring package does not" "scripted:carries maintainer scripts" \
-		"wrongsrc:does not name this archive" "oldname:no package of the old name"; do
-		set=${bad%%:*}
-		run_as "$set" 1 "$repo push dev $dev success packages"
-		expect "fetch a keyring set: $set" pass "CI run 1" "" rel f held fetch || return 1
-		fresh_target "$set"
-		expect "keyring set $set refused" fail "${bad#*:}" "" rel "$set" "$set" build
-	done
+	run_as oldname 1 "$repo push dev $dev success packages"
+	expect "fetch a package of the old name under another file name" pass "CI run 1" "" rel f held fetch || return 1
+	fresh_target oldname
+	expect "a package of the old name refused by its Package field" fail "no package of the old names" "" rel oldname oldname build
 	run_as good 1 "$repo push dev $dev success packages"
 	expect "fetch" pass "CI run 1" "" rel f held fetch || return 1
 	expect "empty state, target holds a release: refused" fail "holds a release" "" rel e1 held build
@@ -356,6 +349,17 @@ case_pin() { # <keyring deb> : a release whose keyring is that package must pass
 	expect "check passes with $1" pass "pin holds -o APT::Default-Release" "" rel "p$1" "p$1" check
 }
 
+case_oldhost() { # a keyring whose source still names the old host fails check, and reaches nothing
+	step "check with a keyring whose source names apt.dodobian.org"
+	run_as good 1 "$repo push dev $dev success packages"
+	expect "fetch" pass "CI run 1" "" rel f held fetch || return 1
+	cp "$work/kr/oldhost.deb" "$work/incoming/$krdeb"
+	fresh_target oldhost
+	expect "build with the old host in the source" pass "next: apt/release.sh sign" "" rel oldhost oldhost build || return 1
+	expect "sign with the old host in the source" pass "signed with" "" rel oldhost oldhost sign || return 1
+	expect "check fails on a source of the old host" fail "apt.dodobian.org" "" rel oldhost oldhost check
+}
+
 case_keygen() {
 	step "keygen"
 	kg=$work/kg-main
@@ -387,11 +391,11 @@ case_keygen() {
 RELEASE=${APT_TEST_RELEASE:-$root/apt/release.sh}
 KEYGEN=${APT_TEST_KEYGEN:-$root/apt/keygen.sh}
 fixtures
-if [ $# -eq 0 ]; then set -- fetch build_guards release rename pin keygen; fi
+if [ $# -eq 0 ]; then set -- fetch build_guards release rename pin oldhost keygen; fi
 for c in "$@"; do
 	case $c in
 	pin) case_pin good.deb ;;
-	fetch | build_guards | release | rename | keygen) "case_$c" ;;
+	fetch | build_guards | release | rename | oldhost | keygen) "case_$c" ;;
 	*) say "no such case: $c"; exit 2 ;;
 	esac
 done

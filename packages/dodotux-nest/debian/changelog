@@ -10,6 +10,8 @@ dodotux-nest (0.2.0) unstable; urgency=medium
     before this one is installed afresh.
   * Depends on dodotux, the desktop's metapackage, and on
     dodotux-archive-keyring.
+  * The first configure makes Dodotux dpkg's vendor even when preinst left
+    no mark, as after an unpack cut short and taken up again.
 
  -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sun, 06 Dec 2026 15:50:00 +0400
 

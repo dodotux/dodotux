@@ -14,7 +14,9 @@ pending=/var/lib/dodotux-nest/vendor-pending
 
 case "$1" in
 	configure)
-		if [ -e "$pending" ]; then
+		# No version to configure from: the first configure, even when an unpack cut short before
+		# preinst left its mark was taken up again as an upgrade.
+		if [ -e "$pending" ] || [ -z "${2:-}" ]; then
 			link=/etc/dpkg/origins/default
 			if [ ! -e "$link" ] && [ ! -L "$link" ]; then
 				ln -s dodotux "$link"

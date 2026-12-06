@@ -15,7 +15,8 @@
 #   - Firefox ESR opens in compact density by default, and a user's own density wins;
 #   - zram-generator reads our config (half of the RAM), and a file of the same name in /etc
 #     replaces it;
-#   - an upgrade leaves dpkg's vendor as the administrator set it;
+#   - an upgrade leaves dpkg's vendor as the administrator set it, and a first configure without
+#     preinst's mark (an unpack cut short) still makes Dodotux the vendor;
 #   - remove gives everything back to Debian: os-release, the diversion, the dpkg vendor;
 #     and a vendor the administrator chose is left alone on install and on remove;
 #   - install and remove draw no warning from dpkg-divert (base-files' file is copied, not moved);
@@ -190,6 +191,13 @@ ln -sfn debian /etc/dpkg/origins/default
 quiet dpkg -i /out/dodotux-nest_*.deb
 [ "$(vendor_link)" = debian ] || fail "an upgrade made Dodotux the vendor again"
 ln -sfn dodotux /etc/dpkg/origins/default
+
+echo "a first configure without preinst's mark"
+# An unpack cut short before preinst left its mark is taken up again as an upgrade, which leaves no
+# mark; the first configure has no version to configure from, and still makes Dodotux the vendor.
+ln -sfn debian /etc/dpkg/origins/default
+sh /var/lib/dpkg/info/dodotux-nest.postinst configure >/dev/null || fail "postinst configure failed"
+[ "$(vendor_link)" = dodotux ] || fail "a first configure without preinst's mark left the vendor $(vendor_link)"
 
 echo "remove"
 quiet apt-get remove -y -qq dodotux-nest

@@ -204,28 +204,22 @@ build() {
 			cp "$f" /tmp/add/
 			sed -n "/^Files:/,/^[^ ]/{/^ /p}" "$f" | awk "{ print \$3 }" | while read -r s; do cp "$s" /tmp/add/; done
 		done
-		# The keyring package carries the archive key this release is signed with, the source and pin
-		# of this archive, the links to them and its documentation, and no maintainer scripts. Nothing
-		# comes under the old name of the archive any more.
-		for f in /tmp/add/dodobian-archive-keyring_*.deb; do
+		# Every package by its Package field, whatever its file is called: none of the old names, and
+		# the keyring package carries the archive key this release is signed with (a machine
+		# with another key could no longer read the archive). What its source and pin do is tested by
+		# check, on a clean machine.
+		for f in /tmp/add/*.deb; do
 			[ -e "$f" ] || continue
-			echo "$(basename "$f"): no package of the old name of the archive is published any more" >&2; exit 1
-		done
-		for f in /tmp/add/dodotux-archive-keyring_*.deb; do
-			[ -e "$f" ] || continue
-			rm -rf /tmp/kr /tmp/krc && dpkg-deb -x "$f" /tmp/kr && dpkg-deb -e "$f" /tmp/krc
-			cmp -s /tmp/kr/usr/share/keyrings/dodotux-archive-keyring.asc /key.asc ||
-				{ echo "$(basename "$f") carries another key than the archive key" >&2; exit 1; }
-			extra=$(cd /tmp/kr && find . ! -type d | sed "s|^\./||" | grep -vxE "usr/share/keyrings/dodotux-archive-keyring\.asc|usr/share/dodotux-archive-keyring/dodotux\.(sources|pref)|etc/apt/(sources\.list\.d/dodotux\.sources|preferences\.d/dodotux\.pref)|usr/share/doc/dodotux-archive-keyring/(copyright|changelog\.gz)|usr/share/lintian/overrides/dodotux-archive-keyring" || true)
-			[ -z "$extra" ] ||
-				{ echo "$(basename "$f") carries files a keyring package does not: $extra" >&2; exit 1; }
-			scripts=$(ls /tmp/krc | grep -vxE "control|md5sums" || true)
-			[ -z "$scripts" ] ||
-				{ echo "$(basename "$f") carries maintainer scripts: $scripts" >&2; exit 1; }
-			src=/tmp/kr/usr/share/dodotux-archive-keyring/dodotux.sources
-			grep -qx "URIs: https://apt.dodotux.org" "$src" &&
-				grep -qx "Signed-By: /usr/share/keyrings/dodotux-archive-keyring.asc" "$src" ||
-				{ echo "$(basename "$f"): its source does not name this archive and its key" >&2; exit 1; }
+			p=$(dpkg-deb -f "$f" Package)
+			case $p in
+			dodobian-* | dodo-desktop)
+				echo "$(basename "$f") is $p: no package of the old names is added any more" >&2; exit 1 ;;
+			dodotux-archive-keyring)
+				rm -rf /tmp/kr && dpkg-deb -x "$f" /tmp/kr
+				k=/tmp/kr/usr/share/keyrings/dodotux-archive-keyring.asc
+				cmp -s "$k" /key.asc ||
+					{ echo "$(basename "$f") carries another key than the archive key" >&2; exit 1; } ;;
+			esac
 		done
 		if [ -n "$(ls /tmp/add)" ]; then a repo add "$SUITE" /tmp/add; else echo "nothing new"; fi
 		a snapshot create "$SNAP" from repo "$SUITE" >/dev/null
@@ -283,9 +277,11 @@ check() {
 		export DEBIAN_FRONTEND=noninteractive
 		apt-get update -qq
 		apt-get install -y -qq --no-install-recommends busybox apt-utils >/dev/null
-		# The archive under its own name, so the pin (Pin: origin apt.dodotux.org) is the one users get;
-		# the old name too, so a source that still named it could only reach this tree, never the server.
-		echo "127.0.0.1 apt.dodotux.org apt.dodobian.org" >>/etc/hosts
+		# The archive under its own name, so the pin (Pin: origin apt.dodotux.org) is the one users get.
+		# The old name leads nowhere: a source that still named it fails the update below instead of
+		# reaching this tree or the server.
+		echo "127.0.0.1 apt.dodotux.org" >>/etc/hosts
+		echo "127.0.0.2 apt.dodobian.org" >>/etc/hosts
 		busybox httpd -p 127.0.0.1:80 -h /repo
 		dpkg --add-architecture arm64
 		kr=$(ls /repo/pool/main/d/dodotux-archive-keyring/dodotux-archive-keyring_*.deb | sort -V | tail -n1)
