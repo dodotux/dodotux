@@ -5,7 +5,7 @@ Sources of our Debian packages. Configs ship as `.deb`, so `apt upgrade` updates
 | Package | Arch | What |
 |---|---|---|
 | `adw-gtk3` | all | Not in Debian, packaged by us from its upstream release: the libadwaita look for GTK 3, the base of the Chamarel GTK theme |
-| `chamarel-theme` | all | Chamarel, the visual style of the Dodo desktop, in variants Chamarel, Chamarel-Night and Chamarel-Day: builds `chamarel-gtk-theme` (GTK 3 and GTK 4) and `chamarel-labwc-theme` (window frames, menus, OSDs), installable on their own |
+| `chamarel-theme` | all | Chamarel, the visual style of the Dodotux desktop, in variants Chamarel, Chamarel-Night and Chamarel-Day: builds `chamarel-gtk-theme` (GTK 3 and GTK 4) and `chamarel-labwc-theme` (window frames, menus, OSDs), installable on their own |
 | `dodo-theme` | all | The Dodo look: depends on the Chamarel packages and the Bibata cursors; ships the wallpaper, the marks for the panel, the terminal colours and a Waybar style |
 | `libxfce4windowing` | any | Debian's package rebuilt with our patches: the session can name the primary monitor (`XFW_PRIMARY_MONITOR`) |
 | `libxfce4ui` | any | Debian's package rebuilt with our patches: with `XFCE_SPAWN_SCOPE=1`, a program started through `xfce_spawn` (panel launchers, the applications menu, Whisker) goes into a systemd scope of its own, so restarting the panel does not close it |
@@ -13,10 +13,10 @@ Sources of our Debian packages. Configs ship as `.deb`, so `apt upgrade` updates
 | `xfce4-panel` | any | Debian's package rebuilt with our patch: the Places menu and the panel's own menu are attached to the panel, so the theme gives them the panel's colours |
 | `xfdesktop4` | any | Debian's package rebuilt with an upstream fix from xfdesktop 4.21 (the wallpaper settings name monitors by connector, as the desktop does, so they work under labwc) and our patch (a new wallpaper reaches every monitor at once) |
 | `labwc` | any | Debian's package rebuilt with our Labwc patches from `labwc/patches/`: renders with SceneFX (needs GLES2), the base for rounded corners and shadows |
-| `dodobian-archive-keyring` | all | The key that signs the Dodobian archive, the APT source for `forky-testing` and a pin that keeps our packages ahead of Debian's (see `apt/`) |
-| `dodo-session` | all | The Dodo Desktop login session: labwc, Waybar and xfdesktop defaults in `/usr/share/dodo/xdg` (found through `XDG_CONFIG_DIRS`, so `~/.config` wins), per-machine monitors in `/etc/dodo/session.conf`, systemd user units |
-| `dodo-desktop` | all | Metapackage, Dodo Desktop itself: the session and what a desktop needs around it (sound, network, mounting, an authentication agent, portals, Xwayland), the everyday programs as recommendations; no login screen, nothing tied to Debian |
-| `dodobian-desktop` | all | Metapackage, Dodobian: `dodo-desktop`, the archive keyring, the login screen (greetd with tuigreet, `/etc/greetd/dodobian.toml`), zram swap, and Dodobian as dpkg's vendor and in `/etc/os-release` (`ID=dodobian`, `ID_LIKE=debian`; base-files' file is diverted and comes back on remove); GRUB keeps Debian's name, so its EFI directory stays `debian`. Never touches disks or swap partitions |
+| `dodotux-archive-keyring` | all | The key that signs the Dodotux archive, the APT source for `forky-testing` and a pin that keeps our packages ahead of Debian's (see `apt/`); `dodobian-archive-keyring` is its transitional package |
+| `dodo-session` | all | The Dodotux login session: labwc, xfce4-panel and xfdesktop defaults in `/usr/share/dodo/xdg` (found through `XDG_CONFIG_DIRS`, so `~/.config` wins), per-machine monitors in `/etc/dodo/session.conf`, systemd user units |
+| `dodotux` | all | Metapackage, the Dodotux desktop itself: the session and what a desktop needs around it (sound, network, mounting, an authentication agent, portals, Xwayland), the everyday programs as recommendations; no login screen, nothing tied to Debian; `dodo-desktop` is its transitional package |
+| `dodotux-nest` | all | Metapackage, Dodotux Nest: `dodotux`, the archive keyring, the login screen (greetd with tuigreet, `/etc/greetd/dodotux.toml`), zram swap, and Dodotux as dpkg's vendor and in `/etc/os-release` (`NAME="Dodotux Nest"`, `ID=dodotux`, `ID_LIKE=debian`; base-files' file is diverted and comes back on remove); GRUB keeps Debian's name, so its EFI directory stays `debian`. Never touches disks or swap partitions; `dodobian-desktop` is its transitional package |
 
 ## Build
 

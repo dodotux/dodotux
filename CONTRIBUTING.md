@@ -1,8 +1,9 @@
-# Contributing to Dodobian
+# Contributing to Dodotux
 
-Dodobian is a Debian distribution built around Dodo Desktop, a classic desktop: Labwc and Waybar
-with our own packages on top, a patch stack for Labwc (scenefx: rounded corners and soft shadows,
-later animations), and the brand. Everything lives in this one repository.
+Dodotux is a classic desktop for Linux, built on Debian: Labwc with a patch stack (scenefx:
+rounded corners and soft shadows, later animations), xfce4-panel and xfdesktop with our patches,
+our own packages on top, and the brand. Dodotux Nest is the whole system: Debian with the desktop,
+our archive and its defaults. Everything lives in this one repository.
 
 ## Layout
 
@@ -83,12 +84,15 @@ private tools. The hooks refuse any staged line or commit message that contains 
   Commit with an address you are happy to publish; a GitHub noreply address works.
 - **Language.** Code, comments, file names and commit messages are in English. Translations of the
   website live in `site/<lang>/` (Russian in `site/ru/`); nothing else carries another language.
-- **Names.** Dodo Desktop (Dodo for short) is the desktop, Dodobian the distribution. Whatever
-  could run on another distribution carries the desktop's name: packages `dodo-*`, among them the
-  `dodo-desktop` metapackage, commands, `/usr/share/dodo`, `/etc/dodo`, `DODO_*` variables. Only
-  what belongs to Debian packaging and our archive is `dodobian-*`: the `dodobian-desktop`
-  metapackage (`dodo-desktop` plus the distribution's defaults), the archive keyring, the
-  installer, and the `+dodobian<N>` rebuilds of Debian packages.
+- **Names.** Dodotux is the project and the desktop (Dodo for short); Dodotux Nest is the whole
+  system on Debian. The `dodotux` package installs the desktop and must mean the same on any
+  distribution. Whatever could run on another distribution carries the short prefix: packages
+  `dodo-*`, commands, `/usr/share/dodo`, `/etc/dodo`, `DODO_*` variables; identifiers (settings
+  schemas, D-Bus names, application IDs) are `org.dodotux.*`. What belongs to Debian packaging
+  and our archive is `dodotux-*`: the `dodotux-nest` metapackage (`dodotux` plus the system's
+  defaults), the archive keyring, the installer. Rebuilds of Debian packages carry `+dodobian<N>`
+  until their next rebuild, then `+dodotux<N>`. The old names `dodobian-desktop`,
+  `dodobian-archive-keyring` and `dodo-desktop` live on only as transitional packages.
   Chamarel is the visual style of the desktop (GTK and labwc themes, icons): made to be installed on
   any distribution on its own, it ships as `chamarel-*` packages that the `dodo-*` ones depend on.
 - **Generated files** are regenerated from their tools in `brand/tools/`, never edited by hand.
