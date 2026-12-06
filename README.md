@@ -4,8 +4,8 @@ A classic desktop for Linux that is at home on Wayland, on any screen: GNOME 2 i
 first, floating windows, with the calm polish of a modern desktop: rounded windows, soft shadows,
 a little motion. Dodo for short; the mascot is the dodo, a bird that lived only on Mauritius.
 
-Dodotux is built and supported on Debian (Forky now, Stable once Forky is released), as Cinnamon
-is on Linux Mint, and stays portable for other distributions to package. Labwc with our patches,
+Dodotux is built and supported on Debian (Forky now, Stable once Forky is released) and stays
+portable for other distributions to package. Labwc with our patches,
 xfce4-panel and xfdesktop with our patches, and our own packages on top. **Dodotux Nest** is the
 whole system: Debian with the desktop, our package archive, a login screen and its defaults.
 
