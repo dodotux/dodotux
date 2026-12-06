@@ -56,13 +56,3 @@ Description: classic desktop on Wayland, the Dodotux desktop as a whole
  manager, a browser, settings for sound, displays and Bluetooth.
  .
  The login screen is left to the system; dodotux-nest brings one.
-
-Package: dodo-desktop
-Section: oldlibs
-Architecture: all
-Depends: dodotux, ${misc:Depends}
-Description: transitional package for dodotux
- The desktop that was Dodo Desktop is Dodotux now, and its metapackage is
- dodotux. This empty package brings it.
- .
- It can be removed once dodotux is installed.

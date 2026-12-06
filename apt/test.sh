@@ -97,23 +97,24 @@ fixtures() {
 	mkdir -p "$work/kr"
 	cp "$root"/build/dodotux-archive-keyring/*.deb "$root"/build/dodotux-archive-keyring/*.dsc \
 		"$root"/build/dodotux-archive-keyring/*.tar.xz "$work/kr/"
-	# The file names of the two packages the source builds: the keyring and the empty transitional
-	# package of the archive's old name.
 	krdeb=$(basename "$work"/kr/dodotux-archive-keyring_*_all.deb)
-	olddeb=$(basename "$work"/kr/dodobian-archive-keyring_*_all.deb)
-	[ -f "$work/kr/$krdeb" ] && [ -f "$work/kr/$olddeb" ] || { say "the keyring build did not give both packages"; exit 2; }
+	[ -f "$work/kr/$krdeb" ] || { say "the keyring build gave no package"; exit 2; }
 	cp "$key" "$work/kr/test.asc"; cp "$otherkey" "$work/kr/other.asc"
 	in_image '
 		cd /w/kr
 		repack() { # <package file> <out> <edit>
 			rm -rf t && dpkg-deb -R "$1" t && eval "$3" && dpkg-deb --root-owner-group -b t "$2" >/dev/null; }
-		deb=$(ls dodotux-archive-keyring_*_all.deb); old=$(ls dodobian-archive-keyring_*_all.deb)
+		deb=$(ls dodotux-archive-keyring_*_all.deb)
 		k=t/usr/share/keyrings/dodotux-archive-keyring.asc
 		repack "$deb" good.deb "cp test.asc $k"
 		repack "$deb" lying.deb "cp other.asc $k"
-		# The transitional package as built (empty), and one that brings a key under the old name.
-		cp "$old" empty.deb
-		repack "$old" smuggling.deb "mkdir -p t/usr/share/keyrings && cp other.asc t/usr/share/keyrings/dodobian-archive-keyring.asc"
+		# The archive key, and besides it: a key every source would trust; a maintainer script; a
+		# source of another address.
+		repack "$deb" extra.deb "cp test.asc $k && mkdir -p t/etc/apt/trusted.gpg.d && cp other.asc t/etc/apt/trusted.gpg.d/other.asc"
+		repack "$deb" scripted.deb "cp test.asc $k && printf \"#!/bin/sh\\nexit 0\\n\" > t/DEBIAN/postinst && chmod 755 t/DEBIAN/postinst"
+		repack "$deb" wrongsrc.deb "cp test.asc $k && sed -i s/apt.dodotux.org/apt.dodobian.org/ t/usr/share/dodotux-archive-keyring/dodotux.sources"
+		# A package of the old name beside the good keyring.
+		repack "$deb" oldname.deb "cp test.asc $k && sed -i s/^Package:.*/Package:\\ dodobian-archive-keyring/ t/DEBIAN/control"
 		rm -rf t'
 
 	# Stand-ins for our other packages: labwc for two architectures with a debug package beside it,
@@ -131,19 +132,18 @@ fixtures() {
 	# What gh run download hands out: one directory per artifact, as CI names them.
 	art() { # <dir> <artifact name> <files...>
 		local d=$1/$2; shift 2; mkdir -p "$d"; cp "$@" "$d/"; }
-	# good: the keyring with the archive key and the empty transitional package. lying: a keyring
-	# with another key. smuggling: a key brought under the old name.
-	for set in good lying smuggling; do
+	# good: the keyring with the archive key. The others: the bad keyrings above, each alone, and
+	# oldname: the good keyring with a package of the old name beside it.
+	for set in good lying extra scripted wrongsrc oldname; do
 		a=$work/art-$set
 		art "$a" labwc-amd64 "$work"/pkgs/labwc_*_amd64.deb "$work"/pkgs/labwc-dbgsym_*.deb
 		art "$a" labwc-arm64 "$work"/pkgs/labwc_*_arm64.deb "$work"/pkgs/dodo-theme_*_all.deb
 		art "$a" dodo-session-all "$work"/pkgs/dodo-session_*.deb
 		art "$a" dodo-theme-all "$work"/pkgs/dodo-theme_*.deb
 		art "$a" dodotux-archive-keyring-all "$work"/kr/*.dsc "$work"/kr/*.tar.xz
-		case $set in lying) kr=lying.deb ;; *) kr=good.deb ;; esac
-		case $set in smuggling) old=smuggling.deb ;; *) old=empty.deb ;; esac
+		case $set in good | oldname) kr=good.deb ;; *) kr=$set.deb ;; esac
 		cp "$work/kr/$kr" "$a/dodotux-archive-keyring-all/$krdeb"
-		cp "$work/kr/$old" "$a/dodotux-archive-keyring-all/$olddeb"
+		[ "$set" != oldname ] || cp "$work/kr/oldname.deb" "$a/dodotux-archive-keyring-all/dodobian-archive-keyring_0.2.0_all.deb"
 	done
 
 	# gh: answers from STUB_* only. rsync: logs every call, then does the real thing.
@@ -234,10 +234,14 @@ case_build_guards() {
 	expect "fetch a keyring that lies" pass "CI run 1" "" rel f held fetch || return 1
 	fresh_target lie
 	expect "keyring carrying another key refused" fail "another key" "" rel lie lie build
-	run_as smuggling 1 "$repo push dev $dev success packages"
-	expect "fetch a transitional package that brings a key" pass "CI run 1" "" rel f held fetch || return 1
-	fresh_target smug
-	expect "a key under the old package name refused" fail "must be empty" "" rel smug smug build
+	for bad in "extra:files a keyring package does not" "scripted:carries maintainer scripts" \
+		"wrongsrc:does not name this archive" "oldname:no package of the old name"; do
+		set=${bad%%:*}
+		run_as "$set" 1 "$repo push dev $dev success packages"
+		expect "fetch a keyring set: $set" pass "CI run 1" "" rel f held fetch || return 1
+		fresh_target "$set"
+		expect "keyring set $set refused" fail "${bad#*:}" "" rel "$set" "$set" build
+	done
 	run_as good 1 "$repo push dev $dev success packages"
 	expect "fetch" pass "CI run 1" "" rel f held fetch || return 1
 	expect "empty state, target holds a release: refused" fail "holds a release" "" rel e1 held build

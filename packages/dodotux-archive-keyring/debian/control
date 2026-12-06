@@ -23,15 +23,3 @@ Description: Dodotux archive key, APT source and pin
  The source and the pin are links to /usr/share, not configuration files:
  they follow the package on upgrade and leave with it on remove, together
  with the key.
-
-Package: dodobian-archive-keyring
-Section: oldlibs
-Architecture: all
-Depends: dodotux-archive-keyring, ${misc:Depends}
-Description: transitional package for dodotux-archive-keyring
- The archive moved from apt.dodobian.org to apt.dodotux.org when Dodobian
- became Dodotux. This empty package brings dodotux-archive-keyring, which
- holds the same key and the source and pin of the new address; the source
- and pin of the old address leave with the files of the old package.
- .
- It can be removed once dodotux-archive-keyring is installed.

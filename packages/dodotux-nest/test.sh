@@ -19,11 +19,9 @@
 #   - remove gives everything back to Debian: os-release, the diversion, the dpkg vendor;
 #     and a vendor the administrator chose is left alone on install and on remove;
 #   - install and remove draw no warning from dpkg-divert (base-files' file is copied, not moved);
-#   - a machine set up with dodobian-desktop, the package this one replaces, becomes Dodotux Nest
-#     on upgrade: the diversion and the vendor are handed over, what the administrator changed is
-#     kept under the new names, nothing of the old name is left, and remove still gives Debian back;
-#   - an install aborted on such a machine leaves dodobian-desktop as it was, and an aborted
-#     upgrade of dodobian-desktop to its transitional version leaves base-files' os-release in place.
+#   - a machine set up with dodobian-desktop, the package of the project's old name, becomes
+#     Dodotux Nest when apt installs this one: the old package goes first (they conflict) and gives
+#     os-release back, and this one diverts it afresh.
 # The package is installed again at the end, so build.sh can go on with its remove and purge.
 apt-get install -y -qq --no-install-recommends dpkg-dev grub2-common ca-certificates curl >/dev/null
 
@@ -52,7 +50,6 @@ state() { dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null || true; }
 echo "maintainer scripts"
 for s in preinst postinst postrm; do
 	dash -n "/var/lib/dpkg/info/dodotux-nest.$s"
-	dash -n "/var/lib/dpkg/info/dodobian-desktop.$s"
 done
 
 echo "os-release"
@@ -99,6 +96,14 @@ grub_id() {
 }
 id=$(grub_id)
 [ "$id" = debian ] || fail "grub-install would name the boot loader '$id'"
+# An /etc/default/grub kept from before Debian 13 takes the name from lsb_release -i -s, which
+# says "Dodotux" on this system.
+real_main=$main
+main=$tmp/grub-lsb
+printf 'GRUB_DISTRIBUTOR=Dodotux\n' > "$main"
+id=$(grub_id)
+[ "$id" = debian ] || fail "with the name lsb_release gives, grub-install would name the boot loader '$id'"
+main=$real_main
 # An administrator's own name (here in a file read before ours) stays.
 printf 'GRUB_DISTRIBUTOR=Debian2\n' > /etc/default/grub.d/50-local.cfg
 id=$(grub_id)
@@ -193,7 +198,6 @@ quiet apt-get remove -y -qq dodotux-nest
 left=$(diversion)
 [ -z "$left" ] || fail "the diversion is left"
 [ "$(vendor_link)" = debian ] || fail "dpkg vendor is not Debian after remove"
-[ "$(state dodobian-desktop)" != installed ] || fail "the transitional dodobian-desktop outlived dodotux-nest"
 
 echo "a vendor chosen by the administrator"
 printf 'Vendor: Local\nParent: Debian\n' > /etc/dpkg/origins/local
@@ -204,9 +208,9 @@ quiet apt-get remove -y -qq dodotux-nest
 [ "$(vendor_link)" = local ] || fail "remove replaced the administrator's vendor"
 ln -sfn debian /etc/dpkg/origins/default
 rm /etc/dpkg/origins/local
-dpkg --purge dodotux-nest dodobian-desktop >/dev/null 2>&1
+dpkg --purge dodotux-nest >/dev/null 2>&1
 
-# The package this one replaces, as the archive published it: the machine before the rename.
+# The package of the old name, as the archive published it: the machine before the rename.
 echo "a machine with dodobian-desktop: fetch the package of the old name"
 old=$tmp/dodobian-desktop_0.1.1_all.deb
 sum=856a55e15b269102c63ec5e66d99666e2c8e799b4a4a553748a1395800d01625
@@ -218,7 +222,7 @@ done
 [ -n "$got" ] || { cat "$tmp/fetch.log" >&2; fail "could not fetch dodobian-desktop 0.1.1 from the archive"; }
 echo "$sum  $old" | sha256sum -c --quiet - || fail "dodobian-desktop 0.1.1 from $got is not the published package"
 
-# dodobian-desktop 0.1.1 on Debian, with what an administrator may have changed under its names.
+# dodobian-desktop 0.1.1 on Debian.
 old_machine() {
 	quiet dpkg -i "$old"
 	[ "$(field /etc/os-release ID)" = dodobian ] || fail "the old package did not set the machine up (ID)"
@@ -227,100 +231,25 @@ old_machine() {
 	[ "$(vendor_link)" = dodobian ] || fail "the old package did not become the vendor"
 }
 
-echo "an install aborted on a machine with dodobian-desktop leaves it as it was"
-old_machine
-sh /pkg/debian/dodotux-nest.preinst install >/dev/null || fail "preinst failed on a machine with dodobian-desktop"
-d=$(diversion)
-case $d in *" by dodotux-nest") ;; *) fail "preinst did not take the diversion over" ;; esac
-[ -e /var/lib/dodotux-nest/vendor-pending ] || fail "preinst left no mark for the vendor"
-sh /pkg/debian/dodotux-nest.postrm abort-install >/dev/null || fail "postrm abort-install failed"
-d=$(diversion)
-case $d in *" by dodobian-desktop") ;; *) fail "the diversion did not go back to dodobian-desktop" ;; esac
-[ "$(field /usr/lib/os-release.debian ID)" = debian ] || fail "base-files' copy is gone after the aborted install"
-[ "$(vendor_link)" = dodobian ] || fail "the vendor changed by the aborted install"
-[ ! -e /var/lib/dodotux-nest ] || fail "the aborted install left /var/lib/dodotux-nest"
-# The old package still removes itself as it always did.
-quiet apt-get remove -y -qq dodobian-desktop
-[ "$(field /etc/os-release ID)" = debian ] || fail "dodobian-desktop could not give os-release back after the aborted install"
-dpkg --purge dodobian-desktop >/dev/null 2>&1
-
-echo "the transitional dodobian-desktop does not go in before dodotux-nest"
-old_machine
-# It pre-depends on dodotux-nest: unpacked first, it would take the old package's os-release away
-# with nothing to replace it.
-if dpkg --unpack /out/dodobian-desktop_*.deb >"$tmp/early.log" 2>&1; then
-	fail "the transitional dodobian-desktop was unpacked before dodotux-nest"
-fi
-
-echo "an upgrade of dodobian-desktop aborted half-way keeps base-files' os-release"
-# dodotux-nest first, as the pre-dependency has it: unpacked with the old package set aside for it
-# (-B), then configured alone, as apt does before it touches dodobian-desktop.
-quiet dpkg -B --unpack /out/dodotux-nest_*.deb
-quiet dpkg --configure dodotux-nest
-[ "$(field /usr/lib/os-release.debian ID)" = debian ] || fail "base-files' copy is gone once dodotux-nest is in"
-sh /pkg/debian/dodobian-desktop.preinst upgrade 0.1.1 >/dev/null || fail "the transitional preinst failed"
-[ ! -e /usr/lib/os-release.debian ] || fail "the transitional preinst did not put base-files' copy aside"
-sh /pkg/debian/dodobian-desktop.postrm abort-upgrade 0.1.1 >/dev/null || fail "the transitional postrm abort-upgrade failed"
-[ "$(field /usr/lib/os-release.debian ID)" = debian ] || fail "base-files' copy did not come back after the aborted upgrade"
-# A copy base-files installed while ours was put aside is newer: it stays, on abort and on configure.
-cp -p /usr/lib/os-release.debian "$tmp/os-release.debian"
-for how in "postrm abort-upgrade 0.1.1" "postinst configure 0.1.1"; do
-	# Each round starts from base-files' own copy: one put aside from the round before would
-	# itself be the newer one, and putting it back could not be told from keeping it.
-	cp -p "$tmp/os-release.debian" /usr/lib/os-release.debian
-	sh /pkg/debian/dodobian-desktop.preinst upgrade 0.1.1 >/dev/null || fail "the transitional preinst failed"
-	printf 'ID=debian\nVERSION_CODENAME=newer\n' > /usr/lib/os-release.debian
-	# shellcheck disable=SC2086 # a script name and its arguments, split on purpose
-	sh /pkg/debian/dodobian-desktop.$how >/dev/null || fail "the transitional $how failed"
-	[ "$(field /usr/lib/os-release.debian VERSION_CODENAME)" = newer ] || fail "$how replaced a newer copy of base-files' os-release"
-	[ ! -e /usr/lib/os-release.debian.dodobian-desktop ] || fail "$how left the copy put aside"
+echo "dodotux-nest takes the place of dodobian-desktop"
+# The packages dodobian-desktop 0.1.1 depends on, as empty stand-ins: what they install is not
+# what is tested here.
+for stub in dodo-desktop:0.1.1 dodobian-archive-keyring:0.1.0; do
+	n=${stub%%:*}
+	mkdir -p "$tmp/$n/DEBIAN"
+	printf 'Package: %s\nVersion: %s\nArchitecture: all\nMaintainer: test <t@t>\nDescription: stand-in\n' \
+		"$n" "${stub#*:}" > "$tmp/$n/DEBIAN/control"
+	dpkg-deb -b "$tmp/$n" "$tmp/$n.deb" >/dev/null
+	quiet dpkg -i "$tmp/$n.deb"
 done
-cp -p "$tmp/os-release.debian" /usr/lib/os-release.debian
-# The upgrade then goes through as it would have.
-quiet dpkg -i /out/dodobian-desktop_*.deb
-[ "$(field /usr/lib/os-release.debian ID)" = debian ] || fail "base-files' copy is gone after the upgrade that followed"
-quiet apt-get remove -y -qq dodotux-nest
-[ "$(field /etc/os-release ID)" = debian ] || fail "os-release is not Debian's after remove"
-dpkg --purge dodotux-nest dodobian-desktop >/dev/null 2>&1
-
-echo "upgrade from dodobian-desktop"
 old_machine
-# What the administrator changed: the login screen, GRUB's file, zram replaced by a file in /etc.
-printf '\n[initial_session]\ncommand = "/usr/bin/dodo-session"\nuser = "tester"\n' >> /etc/greetd/dodobian.toml
-printf '# a local note\n' >> /etc/default/grub.d/dodobian.cfg
-mkdir -p /etc/systemd/zram-generator.conf.d
-ln -s /dev/null /etc/systemd/zram-generator.conf.d/dodobian.conf
-# As apt upgrades it: the new package, then the transitional one of the old name.
-quiet apt-get install -y -qq /out/dodotux-nest_*.deb /out/dodobian-desktop_*.deb
-[ "$(field /etc/os-release ID)" = dodotux ] || fail "ID is $(field /etc/os-release ID) after the upgrade"
+# As apt does it on a machine of the old name: the old package is removed for the new one.
+quiet apt-get install -y -qq /out/dodotux-nest_*.deb
+[ "$(state dodobian-desktop)" != installed ] || fail "dodobian-desktop is still installed next to dodotux-nest"
+[ "$(field /etc/os-release ID)" = dodotux ] || fail "ID is $(field /etc/os-release ID) after dodotux-nest took dodobian-desktop's place"
 d=$(diversion)
-case $d in *" by dodotux-nest") ;; *) fail "the diversion is not dodotux-nest's after the upgrade: $d" ;; esac
-[ "$(field /usr/lib/os-release.debian ID)" = debian ] || fail "base-files' copy is not Debian's after the upgrade"
-[ "$(vendor_link)" = dodotux ] || fail "the vendor link is $(vendor_link) after the upgrade"
-id=$(grub_id)
-[ "$id" = debian ] || fail "after the upgrade grub-install would name the boot loader '$id'"
-# The login screen the administrator set is kept under the new name; GRUB's file is ours anew and
-# the changed old one is put aside; the zram file in /etc follows our file's new name.
-grep -q '^\[initial_session\]' /etc/greetd/dodotux.toml || fail "the administrator's login screen was not kept"
-dpkg --verify dodotux-nest | grep -q ' /etc/default/grub.d/dodotux.cfg$' && fail "GRUB's file is not the one we ship"
-[ -e /etc/default/grub.d/dodobian.cfg.dpkg-bak ] || fail "the changed GRUB file of the old name was not put aside"
-[ -L /etc/systemd/zram-generator.conf.d/dodotux.conf ] || fail "the zram file in /etc did not follow the new name"
-# Nothing the system reads is left under the old name.
-for f in /etc/greetd/dodobian.toml /etc/default/grub.d/dodobian.cfg /etc/firefox-esr/dodobian.js \
-	/etc/firefox-esr/dodobian.js.dpkg-bak /etc/dpkg/origins/dodobian \
-	/etc/systemd/zram-generator.conf.d/dodobian.conf \
-	/usr/lib/systemd/system/greetd.service.d/dodobian.conf \
-	/usr/lib/systemd/zram-generator.conf.d/dodobian.conf; do
-	[ ! -e "$f" ] && [ ! -L "$f" ] || fail "$f is left after the upgrade"
-done
-
-echo "remove and purge after the upgrade"
-quiet apt-get remove -y -qq dodotux-nest
-dpkg --purge dodotux-nest dodobian-desktop >/dev/null 2>&1
-[ ! -e /etc/default/grub.d/dodobian.cfg.dpkg-bak ] || fail "purge left the GRUB file put aside"
-rm -r /etc/systemd/zram-generator.conf.d
-
-quiet dpkg -i /out/dodotux-nest_*.deb
-quiet dpkg -i /out/dodobian-desktop_*.deb
-[ "$(dpkg-vendor --query Vendor)" = Dodotux ] || fail "a reinstall after remove did not make the vendor Dodotux"
+case $d in *" by dodotux-nest") ;; *) fail "the diversion is not dodotux-nest's after it took the old package's place: $d" ;; esac
+[ "$(field /usr/lib/os-release.debian ID)" = debian ] || fail "base-files' copy is not Debian's after dodotux-nest took the old package's place"
+[ "$(vendor_link)" = dodotux ] || fail "the vendor link is $(vendor_link) after dodotux-nest took the old package's place"
+dpkg --purge dodobian-desktop dodo-desktop dodobian-archive-keyring >/dev/null 2>&1
 echo "ok"

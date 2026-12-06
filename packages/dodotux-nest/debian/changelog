@@ -5,17 +5,9 @@ dodotux-nest (0.2.0) unstable; urgency=medium
     vendor is Dodotux, and the files this package installs carry the new
     name (/etc/greetd/dodotux.toml, /etc/default/grub.d/dodotux.cfg,
     /etc/firefox-esr/dodotux.js, the zram and greetd drop-ins).
-  * It replaces dodobian-desktop on a machine that has it: the diversion of
-    base-files' os-release is handed over as it stands, the dpkg vendor
-    moves from Dodobian to Dodotux, a login screen or Firefox file the
-    administrator changed is kept under the new name, and so is a zram file
-    of the old name in /etc. GRUB's file is ours anew, so that it knows
-    the new name of the system and GRUB stays in EFI/debian.
-  * dodobian-desktop is an empty transitional package that pre-depends on
-    this one, so os-release is never missing while one replaces the other.
-    It puts base-files' diverted copy aside while dpkg removes the files of
-    the old dodobian-desktop, which would take that copy with them, and
-    puts it back.
+  * Conflicts with dodobian-desktop, the package of the old name: apt
+    removes it, and with it its diversion of os-release and its vendor,
+    before this one is installed afresh.
   * Depends on dodotux, the desktop's metapackage, and on
     dodotux-archive-keyring.
 

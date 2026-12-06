@@ -23,10 +23,10 @@ Configuration ships as packages here, so a local edit of either file does not su
 upgrade of `dodotux-archive-keyring`.
 
 Until December 2026 the archive was Dodobian's, at `apt.dodobian.org`, and its package was
-`dodobian-archive-keyring`. That name is now an empty transitional package that brings
-`dodotux-archive-keyring`: a machine set up from the old address moves to the new one on its next
-upgrade. The key is the same. The `Origin` and `Label` of the `Release` file changed with the name, so
-such a machine has to accept that once: `apt-get update --allow-releaseinfo-change`.
+`dodobian-archive-keyring`. No package of that name is published any more: a machine set up from
+the old address installs `dodotux-archive-keyring` and removes the old package by hand. The key is
+the same. The `Origin` and `Label` of the `Release` file changed with the name, so such a machine
+has to accept that once: `apt-get update --allow-releaseinfo-change`.
 
 The pin (`Pin: origin apt.dodotux.org`, priority 995) keeps our packages ahead of Debian's: some of
 them are Debian packages rebuilt with our patches (`+dodobian<N>`), and a new Debian revision would
@@ -64,10 +64,12 @@ apt/release.sh upload     # rsync to the server: files, indexes, Release, deleti
   forward only. A pull request from a fork never qualifies, whatever its branch is called. A new fetch
   voids the last check.
 - `build` adds only what the archive does not have yet: a version already published is never
-  replaced, a change ships as a new version. A keyring package must carry exactly the archive key,
-  and the transitional package of the old name must carry none. A suite published under another
+  replaced, a change ships as a new version. The keyring package must carry the archive key, the
+  source of this archive and its pin, the links to them and its documentation, and nothing else: no
+  other file, no maintainer script; no package of the old name is published. A suite published under another
   `Origin` and `Label` than the script's is published anew from the same snapshot.
-- `check` serves the tree as `apt.dodotux.org` over local http in a clean `debian:forky`, so the real
+- `check` serves the tree as `apt.dodotux.org` (and the old name, so nothing reaches the server)
+  over local http in a clean `debian:forky`, so the real
   source and pin are tested: `apt update` of the amd64, arm64 and source indexes with our key only,
   install, every installed package of ours comes from the archive, the pin beats a higher Debian
   version with and without `APT::Default-Release`, and removing the keyring leaves apt clean.

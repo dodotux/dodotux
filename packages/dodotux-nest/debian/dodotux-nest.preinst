@@ -6,9 +6,8 @@
 # /usr/lib/os-release.debian, where base-files keeps updating it. postrm puts it back.
 # base-files is Essential, so on install its file is copied, never moved: /etc/os-release, a link
 # to it, must not point at nothing. dpkg then replaces it with ours in one rename.
-#
-# On a machine that has dodobian-desktop, the package this one replaces, the diversion is that
-# package's: it is handed over as it stands, no file moves, and base-files' copy stays where it is.
+# dodobian-desktop, the package of the project's old name, diverts the same file: the two conflict,
+# so apt removes it, and its postrm gives base-files' file back, before this one is unpacked.
 #
 # A first install (or one after a remove) also leaves a mark for postinst to make Dodotux dpkg's
 # vendor; an upgrade leaves no mark, so the vendor stays as the administrator has it.
@@ -28,12 +27,6 @@ case "$1" in
 		diverted=$(dpkg-divert --list /usr/lib/os-release)
 		case $diverted in
 			*" by dodotux-nest") ;;
-			*" by dodobian-desktop")
-				dpkg-divert --package dodobian-desktop --remove --no-rename \
-					--divert /usr/lib/os-release.debian /usr/lib/os-release
-				dpkg-divert --package dodotux-nest --add --no-rename \
-					--divert /usr/lib/os-release.debian /usr/lib/os-release
-				;;
 			*)
 				cp -p /usr/lib/os-release /usr/lib/os-release.debian
 				dpkg-divert --package dodotux-nest --add --no-rename \

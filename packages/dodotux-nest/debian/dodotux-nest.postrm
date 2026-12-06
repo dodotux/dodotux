@@ -4,10 +4,6 @@
 #
 # Undoes postinst and preinst: dpkg's vendor goes back to Debian, if it is still ours, and
 # base-files' /usr/lib/os-release returns to its place.
-#
-# An install that is aborted on a machine that still has dodobian-desktop gives the diversion
-# back to that package instead: its os-release is still in place, and base-files' copy has to stay
-# beside it.
 set -eu
 
 case "$1" in
@@ -20,18 +16,11 @@ case "$1" in
 				rm -f "$link"
 			fi
 		fi
-		old=$(dpkg-query -W -f='${db:Status-Status}' dodobian-desktop 2>/dev/null) || old=
-		if [ "$1" = abort-install ] && [ -n "$old" ] && [ "$old" != not-installed ] &&
-			[ "$old" != config-files ]; then
-			dpkg-divert --package dodotux-nest --remove --no-rename \
-				--divert /usr/lib/os-release.debian /usr/lib/os-release
-			dpkg-divert --package dodobian-desktop --add --no-rename \
-				--divert /usr/lib/os-release.debian /usr/lib/os-release
 		# On remove our file is already gone and base-files' copy moves back in one rename (dpkg
 		# deletes ours before this runs, so /etc/os-release dangles for that moment). On an aborted
 		# install ours never arrived and base-files' file is still in place, so the copy preinst
 		# made is dropped instead.
-		elif [ -e /usr/lib/os-release ]; then
+		if [ -e /usr/lib/os-release ]; then
 			dpkg-divert --package dodotux-nest --remove --no-rename \
 				--divert /usr/lib/os-release.debian /usr/lib/os-release
 			rm -f /usr/lib/os-release.debian

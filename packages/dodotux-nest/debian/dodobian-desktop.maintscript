@@ -1,4 +1,0 @@
-rm_conffile /etc/greetd/dodobian.toml 0.2.0~ dodobian-desktop
-rm_conffile /etc/default/grub.d/dodobian.cfg 0.2.0~ dodobian-desktop
-rm_conffile /etc/firefox-esr/dodobian.js 0.2.0~ dodobian-desktop
-rm_conffile /etc/dpkg/origins/dodobian 0.2.0~ dodobian-desktop

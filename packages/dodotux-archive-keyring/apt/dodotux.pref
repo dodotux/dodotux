@@ -7,9 +7,3 @@
 Package: *
 Pin: origin apt.dodotux.org
 Pin-Priority: 995
-
-# The archive's address before December 2026. A machine set up from it reads it until this package
-# replaces its source; the lists it fetched there keep their priority until the next apt update.
-Package: *
-Pin: origin apt.dodobian.org
-Pin-Priority: 995

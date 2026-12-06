@@ -17,8 +17,7 @@ Depends: ${misc:Depends},
  greetd,
  systemd-zram-generator,
  tuigreet,
-Breaks: dodobian-desktop (<< 0.2.0~)
-Replaces: dodobian-desktop (<< 0.2.0~)
+Conflicts: dodobian-desktop
 Description: Dodotux Nest: the Dodotux desktop on Debian with the system's defaults
  Installs the Dodotux desktop and makes a Debian system Dodotux Nest:
   - the Dodotux package archive (key, source and pin);
@@ -36,18 +35,6 @@ Description: Dodotux Nest: the Dodotux desktop on Debian with the system's defau
  directory and boot entry stay where Debian put them. Disks, swap
  partitions and hibernation are left to the installation.
  .
- This package replaces dodobian-desktop: it takes over that package's
- diversion of os-release and dpkg vendor, a login screen or Firefox file
- the administrator changed, and a zram file of the old name in /etc.
-
-Package: dodobian-desktop
-Section: oldlibs
-Architecture: all
-Pre-Depends: dodotux-nest (>= 0.2.0)
-Depends: ${misc:Depends}
-Description: transitional package for dodotux-nest
- Dodobian is Dodotux now, and the system this package set up is Dodotux
- Nest. This empty package brings dodotux-nest, which takes over everything
- dodobian-desktop did; the files of the old name are removed.
- .
- It can be removed once dodotux-nest is installed.
+ It takes the place of dodobian-desktop, the package of the project's old
+ name: the two cannot be installed together, and that one gives
+ os-release and the vendor back to Debian when it goes.
