@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright (C) 2026 The Dodobian authors
+// Copyright (C) 2026 The Dodotux authors
 //
 // Test helper, loaded into xfce4-panel with LD_PRELOAD by test.sh: counts the menus the panel
 // creates with gtk_menu_new() and how many of them are still alive (not disposed), and writes

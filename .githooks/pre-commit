@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # Checks a commit before it is made. Enabled per clone: git config core.hooksPath .githooks
 #   1. text rules on what is staged (tools/check-text.sh --staged): no Cyrillic outside site/ru/,

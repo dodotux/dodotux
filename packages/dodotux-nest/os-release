@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # Dodotux Nest names itself here, as a derivative of Debian (ID_LIKE). This file replaces the one
 # from base-files, which dodotux-nest diverts to /usr/lib/os-release.debian and puts back when it

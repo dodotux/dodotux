@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 # The releases this package is built from, fetched and checked by packages/build.sh before the
 # build: "<name> <version> <url> <sha256>" a line. Each is unpacked into <name>/ of the source as a
 # component tarball. A new release: change its line and name it in a new debian/changelog entry.

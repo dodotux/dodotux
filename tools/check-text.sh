@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # Text rules of the repository, checked line by line:
 #   - no Cyrillic outside site/ru/ (everything published is English; the Russian site lives there);

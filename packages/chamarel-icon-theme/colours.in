@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 # The colours assemble.sh recolours the Tela folders to: the palette role "folder" for the folder,
 # "folder-paper" for its sheet and symbol (Tela draws them white).
 folder=@@folder@@

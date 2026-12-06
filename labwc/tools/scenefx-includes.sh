@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # Generate labwc/patches/0001-scenefx-scene-header.patch for a Labwc source tree.
 # Usage: labwc/tools/scenefx-includes.sh <labwc source> > labwc/patches/0001-scenefx-scene-header.patch

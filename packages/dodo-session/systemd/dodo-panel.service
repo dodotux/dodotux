@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 # The panels (xfce4-panel, the layout written at login by startup). Started by dodo-session.target.
 [Unit]
 Description=Dodo panels (xfce4-panel)

@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: GPL-3.0-only: the file manager of Kora (bikass), recoloured by The Dodobian authors -->
+<!-- SPDX-License-Identifier: GPL-3.0-only: the file manager of Kora (bikass), recoloured by The Dodotux authors -->
 <svg clip-rule="evenodd" fill-rule="evenodd" stroke-linejoin="round" stroke-miterlimit="2" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
  <!-- The file manager (Thunar) as a sage folder, so it matches the folders it shows. -->
  <linearGradient id="a" x2="1" gradientTransform="matrix(0 -41.6338 37.8697 0 33.3576 52.7218)" gradientUnits="userSpaceOnUse">

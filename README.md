@@ -28,7 +28,7 @@ Rules for changes: see `CONTRIBUTING.md`.
 
 ## License
 
-Copyright (C) 2026 The Dodobian authors (see `AUTHORS`).
+Copyright (C) 2026 The Dodotux authors (see `AUTHORS`).
 
 Dodotux is free software: you can redistribute it and/or modify it under the terms of the
 GNU General Public License as published by the Free Software Foundation, either version 2

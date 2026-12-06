@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
- * Copyright (C) 2026 The Dodobian authors
+ * Copyright (C) 2026 The Dodotux authors
  *
  * For test.sh: starts PROGRAM INFO through xfce_spawn in the ways Python cannot reach (the
  * introspection data gives xfce_spawn's argv as one string): the caller's spawn flags, an

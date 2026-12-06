@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 # shellcheck shell=sh
 #
 # Test of our xfce4-panel patches. Run by packages/build.sh inside the install-test container, after

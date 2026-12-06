@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # Build one of our Debian packages in a clean debian:forky container, check it, and test that it
 # installs and purges cleanly in a second clean container.

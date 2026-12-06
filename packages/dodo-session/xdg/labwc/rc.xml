@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <!--
   SPDX-License-Identifier: GPL-2.0-or-later
-  Copyright (C) 2026 The Dodobian authors
+  Copyright (C) 2026 The Dodotux authors
 
   Dodo defaults for labwc, read with merge-config: a user's ~/.config/labwc/rc.xml is read
   after this file and wins element by element (a key bound there replaces the binding here, an

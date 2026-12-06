@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # Runs shellcheck over every shell script in the repository. This script owns the list: the pre-commit
 # hook and CI both call it, so they never lint different sets of files.

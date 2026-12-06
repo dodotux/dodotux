@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # sized-window.py APP_ID WIDTH HEIGHT [MIN_WIDTH MIN_HEIGHT] : a window of one colour that asks
 # for server-side decorations, takes the size the compositor configures (never below its

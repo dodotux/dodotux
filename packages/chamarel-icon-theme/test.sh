@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 # shellcheck shell=sh
 #
 # Package test, run by packages/build.sh after install (as root, in a clean debian:forky container):

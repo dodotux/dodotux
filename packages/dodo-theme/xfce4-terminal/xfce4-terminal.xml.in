@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- SPDX-License-Identifier: GPL-2.0-or-later. Copyright (C) 2026 The Dodobian authors. -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later. Copyright (C) 2026 The Dodotux authors. -->
 <!-- The Dodo look of xfce4-terminal, "Night lagoon": xfconf defaults found through
      XDG_CONFIG_DIRS (/usr/share/dodo/xdg); a user's own settings win per property. -->
 <channel name="xfce4-terminal" version="1.0">

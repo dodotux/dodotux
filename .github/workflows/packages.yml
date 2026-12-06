@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # Build every package with packages/build.sh: config checks, lintian, source and binaries, and an
 # install/purge test in a clean container. The weekly run rebuilds the patched Debian packages

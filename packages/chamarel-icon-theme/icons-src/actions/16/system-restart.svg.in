@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: GPL-2.0-or-later. Copyright (C) 2026 The Dodobian authors -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later. Copyright (C) 2026 The Dodotux authors -->
 <svg width="16" height="16" version="1.1" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
  <!-- The restart button of the session: a dark symbol on a light circle, clear on the dark menu. -->
  <circle cx="8" cy="8" r="7.5" fill="@@session-button@@"/>

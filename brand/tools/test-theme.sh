@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # Tests brand/tools/theme.py on a palette of its own: a copy of the tool runs in a throwaway root
 # (the tool finds its root from where it lies) with a small palette, one template and its output.

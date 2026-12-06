@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # panel-defaults PRIMARY [OUTPUT...] : print the xfce4-panel channel (xfconf XML) of the Dodo
 # layout. The primary output gets two panels: a top one (Applications, Places, screenshot, tray,

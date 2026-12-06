@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # Release our packages to the Dodotux APT archive, https://apt.dodotux.org.
 # CI builds and tests the packages; signing and uploading happen here, on a machine that holds the

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # ext-workspace-v1 client for packages/labwc/workspaces.sh.
 #   workspaces.py              print one line per workspace group, sorted:

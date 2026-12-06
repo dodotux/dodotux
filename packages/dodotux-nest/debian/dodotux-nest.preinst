@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # Before our /usr/lib/os-release is unpacked, the one from base-files is diverted to
 # /usr/lib/os-release.debian, where base-files keeps updating it. postrm puts it back.

@@ -77,7 +77,7 @@ private tools. The hooks refuse any staged line or commit message that contains 
 - **This repository is public.** Do not commit research notes, session logs, machine details
   (disk serials, hostnames, IP addresses, home paths), server details, e-mail addresses or secrets.
   Working notes live outside the repository.
-- **Licence.** New files are GPL-2.0-or-later, `Copyright (C) <year> The Dodobian authors`.
+- **Licence.** New files are GPL-2.0-or-later, `Copyright (C) <year> The Dodotux authors`.
   Patches in `labwc/` modify Labwc and follow its licence, GPL-2.0-only.
 - **Commits** follow [Conventional Commits](https://www.conventionalcommits.org/):
   `<type>[optional scope]: <description>`, in English, imperative mood, lowercase, no trailing period.

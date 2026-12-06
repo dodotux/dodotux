@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-2.0-or-later
-     Copyright (C) 2026 The Dodobian authors
+     Copyright (C) 2026 The Dodotux authors
      The gtklock layout of the Dodo session: the stock one rearranged into one centred column, the
      password field as wide as the clock, messages and the Unlock button centred below it. gtklock
      looks every id up, so all of them stay; the "Password:" label is kept but never shown. -->

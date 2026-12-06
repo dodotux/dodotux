@@ -959,7 +959,7 @@ index 0000000..87ab456
 +/*
 + * Rounded corners on all four sides and drop shadows, drawn by SceneFX
 + *
-+ * Copyright (C) 2026 The Dodobian authors
++ * Copyright (C) 2026 The Dodotux authors
 + *
 + * Corners: SceneFX rounds each scene buffer on its own, so a corner radius
 + * is given to every client buffer that covers a corner of the window, for

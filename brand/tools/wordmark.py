@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 """The Dodotux wordmark: the D mark as the first letter, then "odotux" in Baloo 2 ExtraBold, as outlines.
 
 Run:    python3 brand/tools/wordmark.py   (needs fonttools and uharfbuzz: pip install fonttools uharfbuzz)

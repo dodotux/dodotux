@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* Copyright (C) 2026 The Dodobian authors */
+/* Copyright (C) 2026 The Dodotux authors */
 /* GTK 4 only, imported after apps.css; no colours of its own, only the names apps.css defines.
    adw-gtk3's libadwaita-tweaks.css sets the accent variable to libadwaita's blue after its own
    libadwaita.css has read our accent, so every GTK 4 suggested button, switch and focus ring came

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # The login screen of Dodotux Nest: greetd runs tuigreet, which starts the Dodotux session.
 # greetd reads this file, not /etc/greetd/config.toml: dodotux-nest points greetd.service

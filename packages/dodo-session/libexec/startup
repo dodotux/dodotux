@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # Run by labwc once it is up (labwc -s): the outputs exist now. Writes the per-output wallpaper
 # defaults for xfdesktop and the panel layout for xfce4-panel, hands the session environment to

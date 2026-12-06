@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # A debugging tool, started by hand: which drawing operation of SceneFX crashes Mesa llvmpipe on
 # amd64 (our Labwc crashes it on the first frame; arm64 draws). Runs labwc/tools/llvmpipe-probe/

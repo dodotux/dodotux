@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <!--
   SPDX-License-Identifier: GPL-2.0-or-later
-  Copyright (C) 2026 The Dodobian authors
+  Copyright (C) 2026 The Dodotux authors
 
   The desktop menu (right click on the desktop, Super+A). Under merge-config the first menu with a
   given id wins and the system layer is read before the user's, so ours has its own id: to use a

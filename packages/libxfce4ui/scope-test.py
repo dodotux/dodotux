@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 """Checks of patch programs-start-in-a-scope-of-their-own, run by test.sh inside a headless labwc
 session. A stand-in for systemd-run, first on PATH, records its pid and arguments, refuses unit
 names systemd refuses (longer than 255 characters, or a character outside [A-Za-z0-9:_.\\-]), and

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 # shellcheck shell=sh
 #
 # Test of the panels on two monitors, run by test.sh after the menu test. Labwc (Debian's,

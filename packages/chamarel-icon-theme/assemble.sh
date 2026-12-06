@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # assemble.sh <out>: put the Chamarel icon theme together in <out> (debian/rules gives it
 # debian/chamarel-icon-theme/usr/share/icons/Chamarel), from the source tree it lives in:

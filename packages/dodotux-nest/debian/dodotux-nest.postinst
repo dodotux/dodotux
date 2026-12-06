@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # On a first install (preinst left a mark), dpkg's vendor becomes Dodotux, whose parent is
 # Debian, unless the administrator had pointed /etc/dpkg/origins/default somewhere other than

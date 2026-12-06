@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # Tests the archive tooling (apt/test.sh): keygen, fetch's checks on where packages come from, the
 # guards that keep a release from overwriting the archive, signing, the check in a clean container

@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # Screenshot of an area chosen with the mouse, opened in swappy to mark up, save or copy.
 # Bound to Super+Shift+S and Print, and behind the panel's camera button. One place to change

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 # The screen lock: swayidle runs our lock script when the session is locked (loginctl lock-session:
 # Super+L, the Lock button) and before sleep, holding sleep back (-w) until the script returns, which
 # is once gtklock has locked the screen. No idle timeout and no screen blanking yet.

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 # shellcheck shell=sh
 #
 # Test of patch 0007: a floating window taken to a smaller output fits it. Run by test.sh after

@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # themes.sh OUTDIR : build the Chamarel theme directories listed in themes.list into OUTDIR, from
 # the layers brand/tools/theme.py generated (gtk/apps-*.css, gtk/shell-*.css, labwc/frames-*,

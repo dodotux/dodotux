@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copyright (C) 2026 The Dodobian authors
+// Copyright (C) 2026 The Dodotux authors
 //
 // Draw one frame of one case on software GLES2 (Mesa llvmpipe) and exit: 0 when the frame was
 // drawn and read back, 2 when the case could not be set up. A crash in llvmpipe kills the process

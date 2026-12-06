@@ -6,7 +6,7 @@ Comment: Kora (https://github.com/bikass/kora) and Tela
  tarballs, kora/ and tela/, fetched and checked by packages/build.sh.
 
 Files: *
-Copyright: 2026 The Dodobian authors
+Copyright: 2026 The Dodotux authors
 License: GPL-2.0-or-later
 
 Files: kora/*
@@ -23,14 +23,14 @@ Files: icons-src/places/scalable/default-user-home.svg.in
        icons/places/scalable/default-user-home.svg
        icons/places/scalable/default-user-desktop.svg
 Copyright: Vince Liuice <vinceliuice@hotmail.com> (the folder)
-           2026 The Dodobian authors (the pictures on it)
+           2026 The Dodotux authors (the pictures on it)
 License: GPL-3.0-only
 
 Files: icons-src/apps/scalable/file-manager-sage.svg.in
        icons/apps/scalable/file-manager-sage.svg
        index.theme
 Copyright: bikass (Kora icon theme)
-           2026 The Dodobian authors
+           2026 The Dodotux authors
 License: GPL-3.0-only
 
 License: GPL-2.0-or-later

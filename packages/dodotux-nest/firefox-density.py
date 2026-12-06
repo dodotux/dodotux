@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # firefox-density.py : ask a Firefox started with --marionette (it listens on localhost:2828) for the
 # density its browser window shows and the two preferences behind it, and print them as

@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: GPL-2.0-or-later. Copyright (C) 2026 The Dodobian authors -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later. Copyright (C) 2026 The Dodotux authors -->
 <svg width="64" height="64" version="1.1" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
  <!-- The trash: a palm bin as wide as the folders, so it lines up with them in a side pane. -->
  <!-- A light rim under the bin, so it reads on a dark, busy wallpaper too. -->

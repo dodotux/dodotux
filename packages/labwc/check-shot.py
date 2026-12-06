@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # Pixel checks for packages/labwc/test.sh, on binary PPM files from grim -t ppm. The test draws
 # blue windows (title, border and terminal background all one blue) on a white background.

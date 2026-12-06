@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
- * Copyright (C) 2026 The Dodobian authors
+ * Copyright (C) 2026 The Dodotux authors
  *
  * The Dodo lock screen, in the spirit of macOS: white type straight on the blurred wallpaper, no
  * card. gtklock loads this over the GTK theme (Chamarel), so only what differs is here. */

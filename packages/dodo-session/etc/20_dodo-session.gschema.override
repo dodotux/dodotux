@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 # Dodo defaults for GTK apps; a user's own gsettings choice wins.
 [org.gnome.desktop.interface]
 gtk-theme='Chamarel'

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # Whisker menu defaults of the Dodo session, found through XDG_CONFIG_DIRS. They live here and not
 # in the xfconf defaults written by panel-defaults: the panel stores an empty node for every plugin

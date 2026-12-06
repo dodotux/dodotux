@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Build dodotux.org into site/public/.
 

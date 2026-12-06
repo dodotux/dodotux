@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # Read labwc's scene dump (the Debug action) from stdin and print "app=workspace" for every
 # window, sorted, e.g. "a=HEADLESS-1/1 b=HEADLESS-2/1". Per-output workspaces are named

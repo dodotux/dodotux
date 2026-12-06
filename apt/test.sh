@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # Tests apt/release.sh and apt/keygen.sh end to end, failure paths first, without secrets, the
 # network to GitHub or the real server: the archive key is made by keygen.sh in a throwaway

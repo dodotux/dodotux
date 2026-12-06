@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # Tests the git hooks (.githooks/) by committing in a throwaway repository that holds exactly the
 # hooks and tools of this working tree. Each case is a commit that must go through or be refused.

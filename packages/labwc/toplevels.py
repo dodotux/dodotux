@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # Print "<identifier> <app-id>" for every toplevel the compositor lists through
 # ext-foreign-toplevel-list-v1. The identifier is what grim -T takes to capture

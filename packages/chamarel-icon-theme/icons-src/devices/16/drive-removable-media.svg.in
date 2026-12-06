@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: GPL-2.0-or-later. Copyright (C) 2026 The Dodobian authors -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later. Copyright (C) 2026 The Dodotux authors -->
 <svg width="16" height="16" version="1.1" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
  <!-- A small removable drive (a USB stick) in the style of the small hard disk. -->
  <rect x="1" y="5.5" width="3.5" height="5" rx=".6" fill="@@drive@@" opacity=".55"/>

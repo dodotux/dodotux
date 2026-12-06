@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 The Dodobian authors
+# Copyright (C) 2026 The Dodotux authors
 #
 # Undoes postinst and preinst: dpkg's vendor goes back to Debian, if it is still ours, and
 # base-files' /usr/lib/os-release returns to its place.
