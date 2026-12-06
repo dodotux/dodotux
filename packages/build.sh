@@ -26,11 +26,9 @@
 #   packages/<package>/series   a Debian package rebuilt with our patches: the source comes from
 #                               the archive, the patches listed in series are added to its quilt
 #                               stack, and the version gets "+dodotux<N>" (N from the file revision).
-#                               That sorts above the same Debian revision only: a newer Debian
-#                               revision (-2, an NMU like -1.1) sorts above ours and replaces it on
-#                               upgrade, so every new Debian revision has to be rebuilt. A stable
-#                               update (-1+deb14u1) sorts below ours ("deb" < "dod"): it does not
-#                               replace our build, and reaches users only when we rebuild on it.
+#                               Which build users get is the archive's pin's to decide, not the
+#                               version's: see apt/README.md. Every new Debian revision has to be
+#                               rebuilt.
 #                               Extra Build-Depends our patches need go in build-depends.
 #
 # Checks:
