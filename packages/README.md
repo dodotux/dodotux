@@ -29,8 +29,8 @@ project that is not in Debian: `upstream` names the release tarball and its sha2
 it on the host, refuses it if the sum differs, and builds it with our `debian/` on top. A directory with `series` is a Debian package rebuilt
 with our patches: `build.sh` fetches the source from the archive, adds the patches listed in `series`
 (from `patches/`, each with a header saying why) to its quilt stack, and appends `+dodotux<N>` to the
-version, N from `revision`. Which build users get is decided by the archive's pin, not by the version
-([apt/README.md](../apt/README.md)), so every new Debian revision has to be rebuilt. A patch that no longer applies fails the build. Extra Build-Depends the
+version, N from `revision`. What reaches users, and why every new Debian revision has to be rebuilt,
+is in [apt/README.md](../apt/README.md). A patch that no longer applies fails the build. Extra Build-Depends the
 patches need are listed in `build-depends`.
 
 Builds in a clean `debian:forky` container (Docker, pinned by digest), source and binaries, and leaves
@@ -57,10 +57,11 @@ maintainer scripts never touch `$HOME`. A user's own `~/.config` always wins.
 
 ## CI
 
-`.github/workflows/packages.yml` runs `build.sh` for every package on each push to `main` and each pull
+`.github/workflows/packages.yml` runs `build.sh` for every package on each push to `dev` and each pull
 request: architecture `all` packages on amd64, the others on amd64 and arm64. A weekly run rebuilds
-the patched Debian packages against the current archive source, so a new Debian revision or a patch
-that no longer applies turns the run red. The results (`.deb`, `.dsc`, `lintian.txt`) are kept as
+the patched Debian packages against the current archive source: a patch that no longer applies turns
+it red. A new Debian revision that our patches still apply to builds green, and nothing reports it
+yet. The results (`.deb`, `.dsc`, `lintian.txt`) are kept as
 run artifacts for 14 days. CI signs and publishes nothing. A new package is one more line in the
 workflow's matrix. GitHub pauses scheduled runs after 60 days without activity in the repository;
 re-enable the workflow if that happens.

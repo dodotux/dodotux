@@ -26,9 +26,8 @@
 #   packages/<package>/series   a Debian package rebuilt with our patches: the source comes from
 #                               the archive, the patches listed in series are added to its quilt
 #                               stack, and the version gets "+dodotux<N>" (N from the file revision).
-#                               Which build users get is the archive's pin's to decide, not the
-#                               version's: see apt/README.md. Every new Debian revision has to be
-#                               rebuilt.
+#                               What reaches users, and why every new Debian revision has to be
+#                               rebuilt: apt/README.md.
 #                               Extra Build-Depends our patches need go in build-depends.
 #
 # Checks:
