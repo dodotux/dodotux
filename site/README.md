@@ -1,7 +1,7 @@
 # site
 
-Source of [dodobian.org](https://dodobian.org): one static page in English (`/`) and Russian (`/ru/`).
-The page is a Dodo Desktop: a dark glass panel, light windows in the Dodo Labwc theme and the lagoon
+Source of [dodotux.org](https://dodotux.org): one static page in English (`/`) and Russian (`/ru/`).
+The page is a Dodotux desktop: a dark glass panel, light windows in the Dodo Labwc theme and the lagoon
 wallpaper behind them. The windows can be dragged, minimized and maximized; nothing animates.
 
 | Path | What |

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 The Dodobian authors
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Build dodobian.org into site/public/.
+"""Build dodotux.org into site/public/.
 
 The page is a Dodo Desktop: a dark glass panel, light windows in the Dodo Labwc theme and the lagoon
 wallpaper behind them. Texts live in text/en.json and ru/text.json; images come from brand/.
@@ -9,8 +9,8 @@ Needs python3, ImageMagick 7 (magick) and rsvg-convert.
 """
 import html, json, os, re, shutil, subprocess, sys
 
-SITE = "https://dodobian.org"
-GITHUB = "https://github.com/dodobian/dodobian"
+SITE = "https://dodotux.org"
+GITHUB = "https://github.com/dodotux/dodotux"
 HERE = os.path.dirname(os.path.abspath(__file__))
 BRAND = os.path.join(os.path.dirname(HERE), "brand")
 OUT = os.path.join(HERE, "public")
@@ -215,9 +215,9 @@ def page(lang):
     o = T[t["other"]]
     pre = "" if lang == "en" else "../"
     url = SITE + t["path"]
-    ld = [{"@context": "https://schema.org", "@type": "Organization", "name": "Dodobian", "url": SITE + "/",
-           "logo": SITE + "/assets/apple-touch-icon.png", "sameAs": ["https://github.com/dodobian"]},
-          {"@context": "https://schema.org", "@type": "WebSite", "name": "Dodobian", "url": SITE + "/", "inLanguage": ["en", "ru"]}]
+    ld = [{"@context": "https://schema.org", "@type": "Organization", "name": "Dodotux", "url": SITE + "/",
+           "logo": SITE + "/assets/apple-touch-icon.png", "sameAs": ["https://github.com/dodotux"]},
+          {"@context": "https://schema.org", "@type": "WebSite", "name": "Dodotux", "url": SITE + "/", "inLanguage": ["en", "ru"]}]
     about = (f'<span class="eyebrow">{t["eyebrow"]}</span><h1>{t["h1"]}</h1><p class="lead">{t["lead"]}</p><p class="hint">{t["hint"]}</p>'
              f'<div class="btns"><a class="btn btn-primary" href="{GITHUB}">{GH_ICON}{t["gh"]}</a>'
              f'<a class="btn btn-secondary" href="#w-progress" data-raise="w-progress">{t["prog_btn"]}</a></div>')
@@ -226,7 +226,7 @@ def page(lang):
         f'<li><h2><span class="dot" style="background:{c}"></span>{h}</h2><p>{p}</p></li>' for (h, p), c in zip(t["inside"], colours)) + '</ul>'
     progress = ('<div class="cols"><div><h2>' + t["done_h"] + '</h2><ul>' + "".join(f'<li><span class="ok">✓</span>{x}</li>' for x in t["done"]) +
                 '</ul></div><div><h2>' + t["next_h"] + '</h2><ul>' + "".join(f'<li><span class="nx">→</span>{x}</li>' for x in t["next"]) + '</ul></div></div>')
-    term = (f'<p><span class="pr">~$</span> sudo apt install dodobian-desktop</p><p class="er">{t["term_err"]}</p>'
+    term = (f'<p><span class="pr">~$</span> sudo apt install dodotux</p><p class="er">{t["term_err"]}</p>'
             f'<p><span class="pr">~$</span> <span class="cm">{t["term_note"]}</span></p>'
             f'<p><span class="pr">~$</span> xdg-open <a href="{GITHUB}">{GITHUB}</a></p>')
     tasks = "".join(f'<button type="button" data-win="{w}">{n}</button>' for w, n in
@@ -250,7 +250,7 @@ def page(lang):
 <link rel="apple-touch-icon" href="{pre}assets/apple-touch-icon.png">
 <link rel="preload" href="{pre}assets/fonts/nunito-{"latin" if lang == "en" else "cyrillic"}.woff2" as="font" type="font/woff2" crossorigin>
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Dodobian">
+<meta property="og:site_name" content="Dodotux">
 <meta property="og:title" content="{html.escape(t["title"])}">
 <meta property="og:description" content="{html.escape(t["desc"])}">
 <meta property="og:url" content="{url}">
@@ -340,7 +340,7 @@ def build_assets(a):
         "(", "-size", "630x1200", "gradient:rgba(14,38,32,0.92)-rgba(14,38,32,0)", "-rotate", "-90", ")", "-gravity", "west", "-composite",
         tmp, "-gravity", "northwest", "-geometry", "+64+70", "-composite",
         "-font", font, "-pointsize", "46", "-fill", "#F3E7C9", "-annotate", "+68+200", "The dodo is back.",
-        "-pointsize", "30", "-fill", "#9DB8A0", "-annotate", "+70+256", "dodobian.org",
+        "-pointsize", "30", "-fill", "#9DB8A0", "-annotate", "+70+256", "dodotux.org",
         "-strip", "-quality", "85", os.path.join(a, "og.jpg"))
     os.remove(tmp)
 
