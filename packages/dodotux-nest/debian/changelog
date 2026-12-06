@@ -1,3 +1,9 @@
+dodotux-nest (0.2.1) unstable; urgency=medium
+
+  * The copyright notices name The Dodotux authors. Nothing else changes.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sun, 06 Dec 2026 22:45:00 +0400
+
 dodotux-nest (0.2.0) unstable; urgency=medium
 
   * Dodobian is Dodotux now, and the system is Dodotux Nest: os-release says

@@ -1,3 +1,13 @@
+dodo-session (0.13.1) unstable; urgency=medium
+
+  * Depend on the rebuilds of libxfce4ui, xfce4-panel,
+    xfce4-whiskermenu-plugin and xfdesktop4 under the new suffix,
+    +dodotux. Rebuilds still carrying +dodobian are taken for ours.
+  * The copyright notices name The Dodotux authors, and a comment of the
+    labwc config names Dodotux's labwc.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sun, 06 Dec 2026 22:45:00 +0400
+
 dodo-session (0.13.0) unstable; urgency=medium
 
   * The project is now called Dodotux: the login screen offers the session
