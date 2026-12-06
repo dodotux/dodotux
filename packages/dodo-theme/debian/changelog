@@ -1,8 +1,7 @@
 dodo-theme (0.6.3) unstable; urgency=medium
 
   * The project is now called Dodotux: the copyright notices name The
-    Dodotux authors, and so does the comment of the small D mark. Nothing
-    else changes.
+    Dodotux authors. Nothing else changes.
 
  -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sun, 06 Dec 2026 22:45:00 +0400
 

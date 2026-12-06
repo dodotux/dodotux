@@ -30,8 +30,9 @@ it on the host, refuses it if the sum differs, and builds it with our `debian/` 
 with our patches: `build.sh` fetches the source from the archive, adds the patches listed in `series`
 (from `patches/`, each with a header saying why) to its quilt stack, and appends `+dodotux<N>` to the
 version, N from `revision`. That sorts above the same Debian revision only: a newer Debian revision
-(`-2`, an NMU, a stable update) sorts above ours and replaces it on upgrade, so every new Debian
-revision has to be rebuilt. A patch that no longer applies fails the build. Extra Build-Depends the
+(`-2`, an NMU like `-1.1`) sorts above ours and replaces it on upgrade, so every new Debian
+revision has to be rebuilt. A stable update (`-1+deb14u1`) sorts below ours (`deb` < `dod`): it
+does not replace our build and reaches users only when we rebuild on top of it. A patch that no longer applies fails the build. Extra Build-Depends the
 patches need are listed in `build-depends`.
 
 Builds in a clean `debian:forky` container (Docker, pinned by digest), source and binaries, and leaves

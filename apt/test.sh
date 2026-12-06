@@ -123,8 +123,8 @@ fixtures() {
 			printf "Package: %s\nVersion: %s\nArchitecture: %s\nMaintainer: test <test@example.org>\nDescription: test stand-in\n" "$1" "$2" "$3" >$d/DEBIAN/control
 			[ -z "${4:-}" ] || echo "Depends: $4" >>$d/DEBIAN/control
 			dpkg-deb --root-owner-group -b $d /w/pkgs/$1_$2_$3.deb >/dev/null; rm -rf $d; }
-		mk labwc 0.20.3-1+dodobian9 amd64; mk labwc 0.20.3-1+dodobian9 arm64
-		mk labwc-dbgsym 0.20.3-1+dodobian9 amd64
+		mk labwc 0.20.3-1+dodotux9 amd64; mk labwc 0.20.3-1+dodotux9 arm64
+		mk labwc-dbgsym 0.20.3-1+dodotux9 amd64
 		mk dodo-session 0.0.9 all labwc; mk dodo-theme 0.0.9 all'
 
 	# What gh run download hands out: one directory per artifact, as CI names them.
