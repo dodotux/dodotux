@@ -7,7 +7,7 @@ The page is a Dodo Desktop: a dark glass panel, light windows in the Dodo Labwc 
 wallpaper behind them. Texts live in text/en.json and ru/text.json; images come from brand/.
 Needs python3, ImageMagick 7 (magick) and rsvg-convert.
 """
-import html, json, os, re, shutil, subprocess, sys
+import hashlib, html, json, os, re, shutil, subprocess, sys
 
 SITE = "https://dodotux.org"
 GITHUB = "https://github.com/dodotux/dodotux"
@@ -335,7 +335,7 @@ def build_assets(a):
     run("rsvg-convert", "-w", "184", "-h", "184", "--keep-aspect-ratio", os.path.join(BRAND, "svg", "dmark.svg"), "-o", tmp)
     run("magick", tmp, "-background", "none", "-gravity", "center", "-extent", "192x192", "-strip", os.path.join(a, "icon-192.png"))
     run("rsvg-convert", "-w", "140", os.path.join(BRAND, "svg", "emblem.svg"), "-o", tmp)
-    run("magick", "-size", "180x180", "xc:#F3E7C9", tmp, "-gravity", "center", "-composite", os.path.join(a, "apple-touch-icon.png"))
+    run("magick", "-size", "180x180", "xc:#F3E7C9", tmp, "-gravity", "center", "-composite", "-strip", os.path.join(a, "apple-touch-icon.png"))
     # link preview, 1200x630: the wallpaper, a jungle gradient on the left, the light wordmark and the line
     run("rsvg-convert", "-w", "520", os.path.join(a, "wordmark-wallpaper.svg"), "-o", tmp)
     font = os.path.join(BRAND, "fonts", "Baloo2-ExtraBold.ttf")
@@ -358,13 +358,23 @@ SITEMAP = ('<?xml version="1.0" encoding="UTF-8"?>\n'
            + "</urlset>\n")
 
 
+def versioned(text):
+    """Add ?v=<hash of the file> to every link to assets/, so a changed file gets a new address and no
+    browser keeps showing its old copy (the server sends no Cache-Control)."""
+    def tag(m):
+        path = os.path.join(OUT, "assets", m.group(1))
+        with open(path, "rb") as f:
+            return f"assets/{m.group(1)}?v={hashlib.sha256(f.read()).hexdigest()[:10]}"
+    return re.sub(r"assets/([A-Za-z0-9._/-]+\.(?:svg|png|ico|jpg|webp|avif|woff2))(?![?\w])", tag, text)
+
+
 def main():
     shutil.rmtree(OUT, ignore_errors=True)
     os.makedirs(os.path.join(OUT, "ru"))
     build_assets(os.path.join(OUT, "assets"))
     for lang in ("en", "ru"):
         with open(os.path.join(OUT, "index.html" if lang == "en" else "ru/index.html"), "w", encoding="utf-8") as f:
-            f.write(page(lang))
+            f.write(versioned(page(lang)))
     with open(os.path.join(OUT, "robots.txt"), "w") as f:
         f.write(ROBOTS)
     with open(os.path.join(OUT, "sitemap.xml"), "w") as f:

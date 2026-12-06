@@ -15,5 +15,8 @@ Build with `python3 site/build.py` (needs ImageMagick 7 and `rsvg-convert`). `pu
 not committed. To publish, upload the whole of `public/` to the web root with
 `rsync -rt --delete --chmod=D755,F644`; `--delete` makes the server match the build exactly.
 
+Links to `assets/` carry `?v=` and the first ten hex digits of the file's sha256, so a changed image or font
+reaches returning visitors at once.
+
 No external fonts, scripts or counters. Russian browsers are sent to `/ru/` once, unless the visitor
 has picked a language with the EN/RU switch; crawlers are left alone and find both pages by `hreflang`.
