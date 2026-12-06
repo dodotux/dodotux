@@ -1,6 +1,6 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: chamarel-icon-theme
-Source: https://github.com/dodobian/dodobian
+Source: https://github.com/dodotux/dodotux
 Comment: Kora (https://github.com/bikass/kora) and Tela
  (https://github.com/vinceliuice/Tela-icon-theme) come as component
  tarballs, kora/ and tela/, fetched and checked by packages/build.sh.

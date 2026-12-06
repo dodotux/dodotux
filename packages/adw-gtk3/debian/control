@@ -5,8 +5,8 @@ Maintainer: dmitrax <4255553+dmitrax@users.noreply.github.com>
 Build-Depends: debhelper-compat (= 13), meson, dart-sass
 Standards-Version: 4.7.2
 Homepage: https://github.com/lassekongo83/adw-gtk3
-Vcs-Browser: https://github.com/dodobian/dodobian/tree/main/packages/adw-gtk3
-Vcs-Git: https://github.com/dodobian/dodobian.git
+Vcs-Browser: https://github.com/dodotux/dodotux/tree/main/packages/adw-gtk3
+Vcs-Git: https://github.com/dodotux/dodotux.git
 Rules-Requires-Root: no
 
 Package: adw-gtk3

@@ -1,6 +1,6 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: dodobian
-Source: https://github.com/dodobian/dodobian
+Upstream-Name: dodotux
+Source: https://github.com/dodotux/dodotux
 
 Files: *
 Copyright: 2026 The Dodobian authors
