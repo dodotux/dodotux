@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Traces the Dodobian marks from the GPT sheet into SVG.
+"""Traces the Dodotux marks from the GPT sheet into SVG.
 
 Run:    python brand/tools/trace.py  (needs pillow and vtracer; vtracer 0.6 on Python 3.14 takes positional arguments only)
 Source: brand/art/gpt-logo-sheet-hibiscus.png (the hibiscus is lime there; recoloured to red).

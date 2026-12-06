@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Dodobian swirl: one curve for the "d", the tail and the spinner.
+"""The Dodotux swirl: one curve for the "d", the tail and the spinner.
 
 Run:    python3 brand/tools/swirl.py  (stdlib only)
 Output: brand/svg/swirl.svg, brand/svg/dmark-swirl.svg, brand/svg/spinner.svg

@@ -17,7 +17,7 @@
    click on an application): GTK 3 styles a menu as a child of the widget it is attached to, so the
    panel's label colour reaches it; they take the shell's colours, like the Applications menu, and
    stay one layer with it over the applications. A menu attached to nothing matches none of these:
-   Dodobian's xfce4-panel attaches Places and its own menu. */
+   Dodotux's xfce4-panel attaches Places and its own menu. */
 .xfce4-panel.background menu,
 .xfce4-panel.background .menu,
 #whiskermenu-window menu,

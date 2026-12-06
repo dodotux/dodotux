@@ -53,7 +53,7 @@
   <windowSwitcher><osd show="yes" style="thumbnail" output="cursor"/></windowSwitcher>
   <!-- Every monitor has desktops of its own, named 1, 2, 3... The user adds and removes them, as
        on macOS: Super+= and Super+-, or Super+Right on the last desktop if it is not empty; empty
-       desktops stay. A switch slides sideways and a pill of dots shows where you are (Dodobian's
+       desktops stay. A switch slides sideways and a pill of dots shows where you are (Dodotux's
        labwc, patches 0004 and 0005; another labwc ignores these attributes). -->
   <desktops perOutput="yes" dynamic="yes" prefix="" slideTime="500" popupStyle="dots" popupTime="900"/>
   <focus><followMouse>no</followMouse><raiseOnFocus>no</raiseOnFocus></focus>

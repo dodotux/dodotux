@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 The Dodotux authors
-"""Raster exports of the Dodobian marks.
+"""Raster exports of the Dodotux marks.
 
 Run:    python3 brand/tools/export.py   (stdlib + the rsvg-convert binary from librsvg)
 Output: brand/png/avatar-1024.png        organisation avatar: D mark, transparent, square (reads at 20-40 px)
