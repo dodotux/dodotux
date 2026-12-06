@@ -1,5 +1,5 @@
 [Desktop Entry]
-Name=Dodo Desktop
+Name=Dodotux
 Comment=Classic desktop: labwc, xfce4-panel and xfdesktop
 Exec=/usr/bin/dodo-session
 Type=Application

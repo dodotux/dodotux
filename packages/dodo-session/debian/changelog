@@ -1,3 +1,13 @@
+dodo-session (0.13.0) unstable; urgency=medium
+
+  * The project is now called Dodotux: the login screen offers the session
+    as Dodotux, the log says "not a Dodotux build", and the package points
+    at github.com/dodotux/dodotux.
+  * Take rebuilds of Debian packages with either suffix, +dodobian or
+    +dodotux, for ours, so the move to +dodotux warns about nothing.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sun, 06 Dec 2026 18:37:18 +0400
+
 dodo-session (0.12.2) unstable; urgency=medium
 
   * Midnight Commander takes dodo-theme's chamarel skin, drawn in the

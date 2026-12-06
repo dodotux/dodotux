@@ -66,7 +66,7 @@ fi
 for p in labwc libxfce4windowing-0-0 libxfce4ui-2-0 xfce4-panel xfce4-whiskermenu-plugin xfdesktop4; do
 	v=$(dpkg-query -W -f='${Version}' "$p" 2>/dev/null) || continue
 	case $v in
-	*dodobian*) ;;
+	*dodobian*|*dodotux*) ;;
 	*)
 		case $p in
 		labwc) what="no rounded corners or shadows" ;;
@@ -76,7 +76,7 @@ for p in labwc libxfce4windowing-0-0 libxfce4ui-2-0 xfce4-panel xfce4-whiskermen
 		xfce4-whiskermenu-plugin) what="the applications menus of several panels show each other's buttons" ;;
 		*) what="the wallpaper settings miss monitors and a new wallpaper reaches one monitor only" ;;
 		esac
-		say "warning: $p $v is not a Dodobian build: $what"
+		say "warning: $p $v is not a Dodotux build: $what"
 		;;
 	esac
 done

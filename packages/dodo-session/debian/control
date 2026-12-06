@@ -4,9 +4,9 @@ Priority: optional
 Maintainer: dmitrax <4255553+dmitrax@users.noreply.github.com>
 Build-Depends: debhelper-compat (= 13)
 Standards-Version: 4.7.2
-Homepage: https://github.com/dodobian/dodobian
-Vcs-Browser: https://github.com/dodobian/dodobian/tree/main/packages/dodo-session
-Vcs-Git: https://github.com/dodobian/dodobian.git
+Homepage: https://github.com/dodotux/dodotux
+Vcs-Browser: https://github.com/dodotux/dodotux/tree/main/packages/dodo-session
+Vcs-Git: https://github.com/dodotux/dodotux.git
 Rules-Requires-Root: no
 
 Package: dodo-session
@@ -71,7 +71,7 @@ Description: Dodo Desktop session: labwc, xfce4-panel and xfdesktop defaults
  wins. Per-machine settings (the primary monitor) go in
  /etc/dodo/session.conf; the package names no monitor.
  .
- Rounded corners, shadows and desktops per monitor need the Dodobian
- build of labwc, and icons on the primary monitor the Dodobian build of
+ Rounded corners, shadows and desktops per monitor need the Dodotux
+ build of labwc, and icons on the primary monitor the Dodotux build of
  libxfce4windowing; with Debian's builds the session still works and says
  so in its log.
