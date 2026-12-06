@@ -29,7 +29,7 @@ files=$(list)
 if [ "${1:-}" = --list ]; then printf '%s\n' "$files"; exit 0; fi
 [ -n "$files" ] || { echo "shellcheck-all: found no shell scripts: checked nothing" >&2; exit 2; }
 # Named through a variable so tools/test-hooks.sh can point it at a missing binary.
-shellcheck=${DODOBIAN_SHELLCHECK:-shellcheck}
+shellcheck=${DODOTUX_SHELLCHECK:-shellcheck}
 if ! command -v "$shellcheck" >/dev/null; then
 	echo "shellcheck-all: shellcheck is missing: checked NOTHING. Install it (Debian: apt install shellcheck)." >&2
 	exit 2

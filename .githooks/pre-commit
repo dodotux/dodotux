@@ -22,7 +22,7 @@ set -eu
 export LC_ALL=C
 cd "$(git rev-parse --show-toplevel)"
 # Named through a variable so tools/test-hooks.sh can point it at a missing binary.
-gitleaks=${DODOBIAN_GITLEAKS:-gitleaks}
+gitleaks=${DODOTUX_GITLEAKS:-gitleaks}
 blocked=0
 refuse() { echo "pre-commit: $*" >&2; blocked=1; }
 stop() { echo "pre-commit: $*" >&2; echo "pre-commit: commit refused" >&2; exit 1; }
@@ -94,8 +94,8 @@ if [ -n "$theme" ]; then
 	fi
 fi
 if [ -n "$hooks" ]; then
-	if [ -n "${DODOBIAN_HOOK_TEST:-}" ]; then
-		echo "pre-commit: hook tests skipped: DODOBIAN_HOOK_TEST is set (inside tools/test-hooks.sh)" >&2
+	if [ -n "${DODOTUX_HOOK_TEST:-}" ]; then
+		echo "pre-commit: hook tests skipped: DODOTUX_HOOK_TEST is set (inside tools/test-hooks.sh)" >&2
 	elif ! clean_env "$snap/tools/test-hooks.sh" >"$logs/hooks" 2>&1; then
 		grep -e '^FAIL' -e 'failed$' "$logs/hooks" >&2 || tail -n 15 "$logs/hooks" >&2
 		refuse "the hook tests failed (above): tools/test-hooks.sh"

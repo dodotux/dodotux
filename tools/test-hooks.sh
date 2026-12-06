@@ -32,7 +32,7 @@ git commit -q --no-verify -m "chore: start"
 git config core.hooksPath .githooks
 printf '# test list\nzebrafinch\n' >"$(git rev-parse --git-path info/forbidden-words)"
 # The pre-commit hook runs these tests when tools/ changes; inside them it must not start them again.
-export DODOBIAN_HOOK_TEST=1
+export DODOTUX_HOOK_TEST=1
 cyr=$(printf '\320\224\320\276\320\264\320\276')
 
 # <label> <want: pass|fail> <message>: commit what is staged; a refused commit is unstaged again.
@@ -70,13 +70,13 @@ token=$(printf 'gh%s_%s' p "$(printf '%s' "Q7mK2vR9xT4nB8cW1zL6yH3jF5sD0aP" | cu
 put config/f.txt "token = $token"
 commit "a secret refused" fail "chore: add f"
 put docs/g.md "fine"
-export DODOBIAN_GITLEAKS=no-such-gitleaks
+export DODOTUX_GITLEAKS=no-such-gitleaks
 commit "gitleaks missing: refused" fail "docs: add g"
-unset DODOBIAN_GITLEAKS
+unset DODOTUX_GITLEAKS
 put docs/g.md "fine"
-export DODOBIAN_SHELLCHECK=no-such-shellcheck
+export DODOTUX_SHELLCHECK=no-such-shellcheck
 commit "shellcheck missing: refused" fail "docs: add g"
-unset DODOBIAN_SHELLCHECK
+unset DODOTUX_SHELLCHECK
 
 echo "== pre-commit: tests on a snapshot of the index"
 # A stand-in theme check that fails when brand/stale exists in the tree it is run from, and a
@@ -131,9 +131,9 @@ put tools/test-hooks.sh '#!/bin/sh
 chmod +x tools/test-hooks.sh && git add tools/test-hooks.sh
 git commit -q --no-verify -m "chore: a stand-in for the hook tests"
 put tools/fail "x"
-DODOBIAN_HOOK_TEST='' commit "tools/ staged, the hook tests fail: refused" fail "chore: break the hook tests"
+DODOTUX_HOOK_TEST='' commit "tools/ staged, the hook tests fail: refused" fail "chore: break the hook tests"
 put tools/note.txt "x"
-DODOBIAN_HOOK_TEST='' commit "tools/ staged, the hook tests pass: goes through" pass "chore: a note in tools"
+DODOTUX_HOOK_TEST='' commit "tools/ staged, the hook tests pass: goes through" pass "chore: a note in tools"
 put tools/fail "x"
 commit "inside the hook tests: they do not run themselves again" pass "chore: a note, from inside"
 # A stand-in for the archive tests that fails when apt/fail exists in the working tree.
@@ -184,7 +184,7 @@ commit "apt.yml changed: the archive tests run (and fail)" fail "ci: touch apt.y
 # tools/fail is already committed (above), so the only staged path is the non-ASCII name.
 git cat-file -e HEAD:tools/fail 2>/dev/null || bad "setup: tools/fail is not in HEAD"
 put "tools/caf$(printf '\303\251').txt" "x"
-DODOBIAN_HOOK_TEST='' commit "a non-ASCII name in tools/: the hook tests run (and fail)" fail "chore: a note with an accent"
+DODOTUX_HOOK_TEST='' commit "a non-ASCII name in tools/: the hook tests run (and fail)" fail "chore: a note with an accent"
 git rm -q apt/fail
 git commit -q --no-verify -m "chore: the archive tests pass again"
 git rm -q apt/test.sh

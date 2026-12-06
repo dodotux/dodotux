@@ -24,20 +24,20 @@
 # Channel: suite forky-testing, component main; amd64, arm64 and source. Debug symbols stay out.
 # A package whose name, version and architecture are already in the archive is skipped: another
 # build of the same version (the weekly CI rebuild) never replaces a published file.
-# State: aptly's database, its snapshots and the published tree live in $DODOBIAN_APTLY_ROOT
-# (default ~/.local/share/dodobian/aptly), outside the repository. That state is the archive: a
+# State: aptly's database, its snapshots and the published tree live in $DODOTUX_APTLY_ROOT
+# (default ~/.local/share/dodotux/aptly), outside the repository. That state is the archive: a
 # machine without it must not publish. Both guards ask the upload target itself, over the same
 # rsync and ssh the upload uses, never the web server in front of it: build goes on with an empty
 # state only when the target has no Release, and upload refuses a tree that lacks anything the
 # target publishes now, or when the target cannot be asked.
 # Needs docker and git; gh for fetch, gpg for sign, rsync and ssh for upload. Installs nothing
 # on the host. build (on an empty state) and upload read the target from
-# ~/.config/dodobian/release.conf (see below).
+# ~/.config/dodotux/release.conf (see below).
 set -eu
 
-# DODOBIAN_ROOT lets apt/test.sh run this script, or a sabotaged copy, in a throwaway clone whose
+# DODOTUX_ROOT lets apt/test.sh run this script, or a sabotaged copy, in a throwaway clone whose
 # origin is a throwaway remote.
-root=${DODOBIAN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}
+root=${DODOTUX_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}
 repo=dodotux/dodotux
 from=dev
 to=main
@@ -47,20 +47,20 @@ suite=forky-testing
 # Origin and Label of the signed Release file.
 origin=Dodotux
 site=https://apt.dodotux.org
-key=${DODOBIAN_ARCHIVE_KEY:-$root/packages/dodotux-archive-keyring/keyrings/dodotux-archive-keyring.asc}
-state=${DODOBIAN_APTLY_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/dodobian/aptly}
+key=${DODOTUX_ARCHIVE_KEY:-$root/packages/dodotux-archive-keyring/keyrings/dodotux-archive-keyring.asc}
+state=${DODOTUX_APTLY_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/dodotux/aptly}
 public=$state/public
-# DODOBIAN_INCOMING keeps apt/test.sh away from the packages of a real release.
-incoming=${DODOBIAN_INCOMING:-$root/build/apt/incoming}
+# DODOTUX_INCOMING keeps apt/test.sh away from the packages of a real release.
+incoming=${DODOTUX_INCOMING:-$root/build/apt/incoming}
 ci=$(dirname "$incoming")/ci
 # The commit the fetched packages were built from, for upload to move main to.
 released=$(dirname "$incoming")/commit
 # The image packages/build.sh builds in, plus aptly.
-image=${DODOBIAN_BUILD_IMAGE:-debian:forky@sha256:f3671d5a279b1ae356c7318ce6cdb84c600c2063d708ee97d3cce607bebfb85a}
-tool=dodobian-aptly:$(printf %s "$image" | sha256sum | cut -c1-12)
+image=${DODOTUX_BUILD_IMAGE:-debian:forky@sha256:f3671d5a279b1ae356c7318ce6cdb84c600c2063d708ee97d3cce607bebfb85a}
+tool=dodotux-aptly:$(printf %s "$image" | sha256sum | cut -c1-12)
 # Where upload sends the tree: not in this public repository. The file sets upload_to (an rsync
 # target, ending in the archive directory and a slash) and upload_ssh (the ssh command for -e).
-conf=${XDG_CONFIG_HOME:-$HOME/.config}/dodobian/release.conf
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/dodotux/release.conf
 
 die() { echo "$*" >&2; exit 1; }
 # The sha256 of the signed index of this tree: check records it, upload compares.

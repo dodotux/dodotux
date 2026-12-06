@@ -81,9 +81,9 @@ apt/release.sh upload     # rsync to the server: files, indexes, Release, deleti
   cut-off upload or a refused push says so and how to finish.
 
 aptly runs in the same pinned `debian:forky` image as `packages/build.sh`. Its database and snapshots
-are the archive's state and live outside the repository, in `~/.local/share/dodobian/aptly`, on the
+are the archive's state and live outside the repository, in `~/.local/share/dodotux/aptly`, on the
 machine that publishes. `build` starts from an empty state only when the upload target holds no
 Release: an empty state would drop every package published before. Both guards ask the target over
 the same rsync and ssh the upload uses, not the web server in front of it, and no answer is never
-read as "no release". The upload target is read from `~/.config/dodobian/release.conf`
+read as "no release". The upload target is read from `~/.config/dodotux/release.conf`
 (`upload_to=`, `upload_ssh=`), which is not part of this repository.

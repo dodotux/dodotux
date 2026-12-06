@@ -17,8 +17,8 @@ out="$root/build/llvmpipe-probe"
 rm -rf "$out" && mkdir -p "$out"
 # The same pinned image as packages/build.sh.
 # shellcheck disable=SC2016 # a literal ${ in the sed pattern
-image=$(sed -n 's/^image=\${DODOBIAN_BUILD_IMAGE:-\(.*\)}$/\1/p' "$root/packages/build.sh")
-image=${DODOBIAN_BUILD_IMAGE:-$image}
+image=$(sed -n 's/^image=\${DODOTUX_BUILD_IMAGE:-\(.*\)}$/\1/p' "$root/packages/build.sh")
+image=${DODOTUX_BUILD_IMAGE:-$image}
 [ -n "$image" ] || { echo "no image in packages/build.sh" >&2; exit 1; }
 
 envs=

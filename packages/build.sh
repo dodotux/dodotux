@@ -54,7 +54,7 @@ out="$root/build/$pkg"
 rm -rf "$out" && mkdir -p "$out"
 # Pinned to a multi-arch index digest (amd64 and arm64), so every build starts from the same image.
 # Refresh: docker buildx imagetools inspect debian:forky
-image=${DODOBIAN_BUILD_IMAGE:-debian:forky@sha256:f3671d5a279b1ae356c7318ce6cdb84c600c2063d708ee97d3cce607bebfb85a}
+image=${DODOTUX_BUILD_IMAGE:-debian:forky@sha256:f3671d5a279b1ae356c7318ce6cdb84c600c2063d708ee97d3cce607bebfb85a}
 
 # Theme files are generated from brand/palette.json: refuse to build from stale or hand-edited ones.
 python3 "$root/brand/tools/theme.py" --check

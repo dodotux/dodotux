@@ -21,7 +21,7 @@ set -u
 export LC_ALL=C
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-image=${DODOBIAN_BUILD_IMAGE:-debian:forky@sha256:f3671d5a279b1ae356c7318ce6cdb84c600c2063d708ee97d3cce607bebfb85a}
+image=${DODOTUX_BUILD_IMAGE:-debian:forky@sha256:f3671d5a279b1ae356c7318ce6cdb84c600c2063d708ee97d3cce607bebfb85a}
 # The repository whose CI runs a release takes, and the Origin and Label of its Release file.
 repo=dodotux/dodotux
 origin=Dodotux
@@ -64,7 +64,7 @@ fixtures() {
 	git clone -q --bare "$root" "$work/remote.git" || { say "cannot make the throwaway remote"; exit 2; }
 	# release.sh (or the copy under test) is run by rel() from inside its own clone, whose origin is
 	# that remote, with a throwaway HOME and XDG_DATA_HOME and git allowed local paths only: a copy
-	# that ignores DODOBIAN_ROOT or the state and config variables, or runs git without -C, still
+	# that ignores DODOTUX_ROOT or the state and config variables, or runs git without -C, still
 	# finds only the clone, never this repository, the real archive state, the server's
 	# release.conf or GitHub.
 	git clone -q "$root" "$work/clone" || { say "cannot clone this repository"; exit 2; }
@@ -89,7 +89,7 @@ fixtures() {
 	export GNUPGHOME=$work/kg-main/gnupg
 	key=$work/kg-main/packages/dodotux-archive-keyring/keyrings/dodotux-archive-keyring.asc
 	otherkey=$work/kg-other/packages/dodotux-archive-keyring/keyrings/dodotux-archive-keyring.asc
-	export DODOBIAN_ARCHIVE_KEY=$key
+	export DODOTUX_ARCHIVE_KEY=$key
 
 	# The keyring package as packages/build.sh builds it, with the test key put in its place.
 	sh "$root/packages/build.sh" dodotux-archive-keyring >"$work/keyring-build.log" 2>&1 ||
@@ -162,7 +162,7 @@ fixtures() {
 	export PATH=$work/bin:$PATH
 
 	# Upload targets: one empty, one that already holds a release, one that cannot be reached.
-	conf() { mkdir -p "$work/cfg-$1/dodobian"; printf "upload_to='%s'\nupload_ssh='%s'\n" "$2" "$3" >"$work/cfg-$1/dodobian/release.conf"; }
+	conf() { mkdir -p "$work/cfg-$1/dodotux"; printf "upload_to='%s'\nupload_ssh='%s'\n" "$2" "$3" >"$work/cfg-$1/dodotux/release.conf"; }
 	mkdir -p "$work/t-held/dists/$suite"; echo "Origin: $origin" >"$work/t-held/dists/$suite/Release"
 	conf held "$work/t-held/" ssh
 	conf down "nobody@127.0.0.1:apt/" "ssh -p 1 -o ConnectTimeout=3 -o BatchMode=yes"
@@ -179,15 +179,15 @@ rel() {
 	local st=$1 cf=$2; shift 2
 	(cd "$work/clone" || exit 2
 	 env -u SSH_AUTH_SOCK HOME="$work/home" XDG_DATA_HOME="$work/xdg-data" XDG_CONFIG_HOME="$work/cfg-$cf" \
-		DODOBIAN_ROOT="$work/clone" DODOBIAN_INCOMING="$work/incoming" DODOBIAN_APTLY_ROOT="$work/st-$st" \
+		DODOTUX_ROOT="$work/clone" DODOTUX_INCOMING="$work/incoming" DODOTUX_APTLY_ROOT="$work/st-$st" \
 		GIT_ALLOW_PROTOCOL=file sh apt/release.sh "$@")
 }
 run_as() { # <artifact set> <run> <repo event branch sha conclusion name [workflow path]>
 	local info=$3
 	[ "$(printf '%s' "$info" | wc -w)" -ge 7 ] || info="$info .github/workflows/packages.yml"
 	export STUB_ART=$work/art-$1 STUB_RUN=$2 STUB_INFO=$info; }
-fresh_target() { rm -rf "$work/t-$1"; mkdir -p "$work/t-$1"; mkdir -p "$work/cfg-$1/dodobian"
-	printf "upload_to='%s/'\nupload_ssh=ssh\n" "$work/t-$1" >"$work/cfg-$1/dodobian/release.conf"; }
+fresh_target() { rm -rf "$work/t-$1"; mkdir -p "$work/t-$1"; mkdir -p "$work/cfg-$1/dodotux"
+	printf "upload_to='%s/'\nupload_ssh=ssh\n" "$work/t-$1" >"$work/cfg-$1/dodotux/release.conf"; }
 
 # ---------------------------------------------------------------- cases
 
