@@ -1,13 +1,13 @@
-# Installing Dodobian
+# Installing Dodotux Nest
 
-Dodobian is Debian testing (Forky) with Dodo Desktop and the Dodobian package archive. You install
-plain Debian with Debian's own installer, then turn it into Dodobian with one command.
+Dodotux Nest is Debian testing (Forky) with the Dodotux desktop and the Dodotux package archive. You
+install plain Debian with Debian's own installer, then turn it into Dodotux Nest with one command.
 
 This guide is for people who have installed Debian before: its text-mode choices, manual
 partitioning and the command line. There is no live image with a graphical installer yet; it is
-planned, and until then Dodobian is not meant for someone installing Linux for the first time.
+planned, and until then Dodotux Nest is not meant for someone installing Linux for the first time.
 
-> Dodobian follows Debian testing, and testing does not get security updates in a timely manner.
+> Dodotux Nest follows Debian testing, and testing does not get security updates in a timely manner.
 
 ## 1. Debian
 
@@ -24,7 +24,7 @@ sha512sum --ignore-missing -c SHA512SUMS
 
 Install it as usual, with these choices:
 
-- **Partitioning:** manual, as you like. Dodobian needs nothing special; snapshots before every
+- **Partitioning:** manual, as you like. Dodotux Nest needs nothing special; snapshots before every
   `apt` (section 3) need `/` on Btrfs. If another disk holds another system, its EFI system
   partition shows up in the list too: set it to "do not use the partition", so that only the EFI
   partition of the disk you install to remains. GRUB goes to the EFI partition the installer
@@ -37,17 +37,17 @@ Install it as usual, with these choices:
 - **Boot loader:** GRUB, on the EFI system partition of the disk you install to. The installer
   finds other systems on other disks and adds them to the GRUB menu by itself.
 
-## 2. Dodobian, one command
+## 2. Dodotux Nest, one command
 
 Log in as your user, on the text console or over SSH, and run:
 
 ```sh
-wget -O /tmp/dodobian-archive-keyring.deb https://apt.dodobian.org/pool/main/d/dodobian-archive-keyring/dodobian-archive-keyring_0.1.0_all.deb && echo "122ac350dcf4e0c4ec0a7ec9103af90845dc9b82eef6931776eabdc62b6bb4ff  /tmp/dodobian-archive-keyring.deb" | sha256sum -c && sudo apt install /tmp/dodobian-archive-keyring.deb && sudo apt update && sudo apt install dodobian-desktop
+wget -O /tmp/dodotux-archive-keyring.deb https://apt.dodotux.org/pool/main/d/dodotux-archive-keyring/dodotux-archive-keyring_0.2.0_all.deb && echo "83ccbc128e6779a146e7ae784eabccbac82761bbb41f3ecefafb17c39f8edc86  /tmp/dodotux-archive-keyring.deb" | sha256sum -c && sudo apt install /tmp/dodotux-archive-keyring.deb && sudo apt update && sudo apt install dodotux-nest
 ```
 
-It downloads the package with the key of the Dodobian archive, refuses it unless its checksum is the
+It downloads the package with the key of the Dodotux archive, refuses it unless its checksum is the
 one above, installs it (the key, the APT source and a pin that keeps our builds ahead of Debian's),
-then installs `dodobian-desktop`. Reboot: greetd asks for your name and password and starts Dodo.
+then installs `dodotux-nest`. Reboot: greetd asks for your name and password and starts Dodotux.
 
 With more than one monitor, name the main one, where the desktop icons and the password field of
 the lock screen go, in `/etc/dodo/session.conf` (`wlr-randr` lists the names):
@@ -59,9 +59,9 @@ echo 'primary = DP-1' | sudo tee -a /etc/dodo/session.conf
 If the main monitor is unplugged and plugged back in, its desktop icons stay on the other monitor
 for now.
 
-`dodobian-desktop` brings Dodo Desktop, the login screen (greetd with tuigreet, set in
-`/etc/greetd/dodobian.toml`), compressed swap in memory (zram, half of the RAM) and Dodobian's name
-in `/etc/os-release`. GRUB keeps Debian's name, so the boot loader stays in `EFI/debian` and the
+`dodotux-nest` brings the Dodotux desktop, the login screen (greetd with tuigreet, set in
+`/etc/greetd/dodotux.toml`), compressed swap in memory (zram, half of the RAM) and Dodotux Nest's
+name in `/etc/os-release`. GRUB keeps Debian's name, so the boot loader stays in `EFI/debian` and the
 boot menu says Debian GNU/Linux. It never touches disks or swap partitions.
 
 ## 3. After the install
@@ -120,24 +120,24 @@ sudo update-grub
 **Another system in the boot menu.** The installer adds other systems it finds by itself. If one
 is missing (a disk that was unplugged at install time), plug it in and run `sudo update-grub`.
 
-## Removing Dodobian
+## Removing Dodotux Nest
 
-`sudo apt remove dodobian-desktop` gives `/etc/os-release` and dpkg's vendor back to Debian. To go
+`sudo apt remove dodotux-nest` gives `/etc/os-release` and dpkg's vendor back to Debian. To go
 further:
 
 ```sh
-sudo apt purge dodobian-desktop dodo-desktop greetd tuigreet systemd-zram-generator
+sudo apt purge dodotux-nest dodotux greetd tuigreet systemd-zram-generator
 sudo apt autoremove --purge
 ```
 
 A few Debian packages come from our archive as rebuilds with our patches: their versions end in
-`+dodobian<N>` (labwc, libxfce4ui-2-0 and the rest of libxfce4ui, libxfce4windowing-0-0,
+`+dodobian<N>` or `+dodotux<N>` (labwc, libxfce4ui-2-0 and the rest of libxfce4ui, libxfce4windowing-0-0,
 xfce4-panel with libxfce4panel-2.0-4, xfce4-whiskermenu-plugin, xfdesktop4). Remove them, or put
-Debian's versions back, **before** you remove `dodobian-archive-keyring`: without the archive
+Debian's versions back, **before** you remove `dodotux-archive-keyring`: without the archive
 nothing updates them. First list the ones still installed:
 
 ```sh
-dpkg-query -W -f='${db:Status-Abbrev} ${Package} ${Version}\n' | awk '$1 == "ii" && $3 ~ /\+dodobian/ { print $2 }'
+dpkg-query -W -f='${db:Status-Abbrev} ${Package} ${Version}\n' | awk '$1 == "ii" && $3 ~ /\+dodo(bian|tux)/ { print $2 }'
 ```
 
 Then ask apt for Debian's version of each package listed, with `/forky` after its name, for example:
