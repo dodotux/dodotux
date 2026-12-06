@@ -30,7 +30,7 @@ the same. The `Origin` and `Label` of the `Release` file changed with the name, 
 has to accept that once: `apt-get update --allow-releaseinfo-change`.
 
 The pin (`Pin: origin apt.dodotux.org`, priority 995) keeps our packages ahead of Debian's: some of
-them are Debian packages rebuilt with our patches (`+dodobian<N>`), and a new Debian revision would
+them are Debian packages rebuilt with our patches (`+dodotux<N>`), and a new Debian revision would
 otherwise replace them on upgrade. 995 is above the 990 that `APT::Default-Release` gives, and below
 1000, so nothing installed is ever downgraded. The prices: a Debian security update to a package we
 rebuild waits until we rebuild it on top of that update; and `apt install -t <release>` no longer

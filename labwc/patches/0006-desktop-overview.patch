@@ -35,8 +35,8 @@ Description: A desktop overview, as Mission Control on macOS
  Known limits: thumbnails are taken when the overview opens and do not
  follow the windows; a rotated output gets empty tiles, as it gets no
  slide; windows cannot be dragged onto a thumbnail yet.
-Author: The Dodobian authors
-Origin: vendor, https://github.com/dodobian/dodobian/tree/main/labwc
+Author: The Dodotux authors
+Origin: vendor, https://github.com/dodotux/dodotux/tree/main/labwc
 Forwarded: no
 ---
 diff --git a/docs/labwc-actions.5.scd b/docs/labwc-actions.5.scd

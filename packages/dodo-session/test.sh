@@ -34,7 +34,7 @@
 #     started from the panel a systemd scope of its own), the session hands it to the systemd
 #     units and takes it back at the end, and warns when Debian's libxfce4ui replaces ours (seen
 #     through stand-ins for systemctl, dbus-update-activation-environment and dpkg-query), but not
-#     about our builds under either suffix: +dodobian (xfce4-panel as installed) and +dodotux
+#     about our builds under either suffix: +dodotux (xfce4-panel as installed) and +dodobian
 #     (xfdesktop4, through the dpkg-query stand-in);
 #   - the login screen offers the session as Dodotux;
 #   - Midnight Commander: at the first login the session writes skin=chamarel (dodo-theme's skin)
@@ -153,12 +153,12 @@ EOF
 
 # Stand-ins first on PATH: each records its arguments and runs the real command, except that
 # dpkg-query reports Debian's version of libxfce4ui, to see the session warn about it, and a
-# +dodotux version of xfdesktop4, to see it taken for ours.
+# +dodobian version of xfdesktop4 (our builds before the rename), to see it taken for ours.
 mkdir -p "$run/stub"
 printf '#!/bin/sh\necho "systemctl $*" >> %s/calls\nexec /usr/bin/systemctl "$@"\n' "$run" > "$run/stub/systemctl"
 printf '#!/bin/sh\necho "activation $*" >> %s/calls\nexec /usr/bin/dbus-update-activation-environment "$@"\n' "$run" \
 	> "$run/stub/dbus-update-activation-environment"
-printf '#!/bin/sh\ncase " $* " in *" libxfce4ui-2-0 "*) echo 4.20.2-2 ;; *" xfdesktop4 "*) echo 4.20.2-2+dodotux1 ;; *) exec /usr/bin/dpkg-query "$@" ;; esac\n' \
+printf '#!/bin/sh\ncase " $* " in *" libxfce4ui-2-0 "*) echo 4.20.2-2 ;; *" xfdesktop4 "*) echo 4.20.2-2+dodobian2 ;; *) exec /usr/bin/dpkg-query "$@" ;; esac\n' \
 	> "$run/stub/dpkg-query"
 chmod +x "$run/stub/"*
 
@@ -189,13 +189,13 @@ grep -qx 'skin=chamarel' "$run/home/.config/mc/ini" 2>/dev/null \
 grep -q "mc skin: chamarel in " "$log" || { echo "the session log does not say it set mc's skin"; exit 1; }
 grep -q "warning: libxfce4ui-2-0 4.20.2-2 is not a Dodotux build" "$log" \
 	|| { echo "no warning when Debian's libxfce4ui replaces ours"; exit 1; }
-# our builds carry +dodobian now and +dodotux after their next rebuild: neither is warned about
+# our builds carry +dodotux, and +dodobian before the rename: neither is warned about
 case $(dpkg-query -W -f='${Version}' xfce4-panel) in
-*+dodobian*) ;;
-*) echo "the installed xfce4-panel is not our +dodobian build, so the check below sees nothing"; exit 1 ;;
+*+dodotux*) ;;
+*) echo "the installed xfce4-panel is not our +dodotux build, so the check below sees nothing"; exit 1 ;;
 esac
-! grep -q "warning: xfce4-panel " "$log" || { echo "the session warns about our +dodobian build of xfce4-panel"; exit 1; }
-! grep -q "warning: xfdesktop4 " "$log" || { echo "the session warns about a +dodotux build of xfdesktop4"; exit 1; }
+! grep -q "warning: xfce4-panel " "$log" || { echo "the session warns about our +dodotux build of xfce4-panel"; exit 1; }
+! grep -q "warning: xfdesktop4 " "$log" || { echo "the session warns about a +dodobian build of xfdesktop4"; exit 1; }
 grep -qx 'Name=Dodotux' /usr/share/wayland-sessions/dodo.desktop \
 	|| { echo "the login screen does not offer the session as Dodotux"; exit 1; }
 grep -q "ignoring pinned=" "$log"

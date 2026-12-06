@@ -31,8 +31,8 @@ Description: A window taken to a smaller output fits it, and gets its size back
  output that comes back with a smaller mode, or a maximized window
  evacuated with its large natural geometry, is not fitted; a resize from
  the keyboard leaves a fitted size counted as fitted.
-Author: The Dodobian authors
-Origin: vendor, https://github.com/dodobian/dodobian/tree/main/labwc
+Author: The Dodotux authors
+Origin: vendor, https://github.com/dodotux/dodotux/tree/main/labwc
 Forwarded: no
 ---
 diff --git a/include/view.h b/include/view.h

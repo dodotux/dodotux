@@ -12,7 +12,7 @@ Description: attach the Places menu and the panel's own menu to the panel
  Places menu is destroyed when it closes, which detaches it. The panel's menu
  was only unreferenced, so it is now detached first: otherwise every right
  click would leave a whole menu alive for as long as the panel.
-Author: The Dodobian authors
+Author: The Dodotux authors
 Forwarded: no
 Last-Update: 2026-12-03
 ---

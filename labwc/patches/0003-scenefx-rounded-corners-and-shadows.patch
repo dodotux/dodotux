@@ -33,8 +33,8 @@ Description: Round all four window corners and draw soft shadows with SceneFX
  .
  Upstream Labwc declined SceneFX (labwc/labwc pull request 3751), so this is
  carried downstream.
-Author: The Dodobian authors
-Origin: vendor, https://github.com/dodobian/dodobian/tree/main/labwc
+Author: The Dodotux authors
+Origin: vendor, https://github.com/dodotux/dodotux/tree/main/labwc
 Forwarded: not-needed
 ---
 diff --git a/docs/labwc-config.5.scd b/docs/labwc-config.5.scd

@@ -11,7 +11,7 @@ Description: each menu checks its own command buttons
  This patch makes a window remember the commands its buttons belong to and
  check those; the two commands without a button in the window (menu editor, profile),
  which appear in the panel's context menu, are still checked on every show as before.
-Author: The Dodobian authors
+Author: The Dodotux authors
 Forwarded: not-yet
 Last-Update: 2026-11-29
 ---

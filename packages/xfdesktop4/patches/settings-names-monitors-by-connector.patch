@@ -1,7 +1,7 @@
 Description: name monitors by connector in the wallpaper settings
  The desktop (xfdesktop) keeps each monitor's wallpaper under the monitor's
  connector name, DP-1 or HDMI-A-1, but its settings dialog looked the monitor up
- by the model GTK reports. Under wlroots compositors (labwc, for Dodobian) GTK 3
+ by the model GTK reports. Under wlroots compositors (labwc, for Dodotux) GTK 3
  gets "Unknown" for every monitor, so the dialog read and wrote wallpapers under
  "monitorUnknown": it opened on a missing default folder with an error, and a
  wallpaper chosen in it never reached the desktop.

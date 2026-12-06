@@ -25,7 +25,7 @@
 #                               names its version, and the revision is always -1.
 #   packages/<package>/series   a Debian package rebuilt with our patches: the source comes from
 #                               the archive, the patches listed in series are added to its quilt
-#                               stack, and the version gets "+dodobian<N>" (N from the file revision).
+#                               stack, and the version gets "+dodotux<N>" (N from the file revision).
 #                               That sorts above the same Debian revision only: a newer Debian
 #                               revision (-2, an NMU, a stable update) sorts above ours and replaces
 #                               it on upgrade, so every new Debian revision has to be rebuilt.
@@ -212,8 +212,8 @@ docker run --rm -v "$root:/src:ro" -v "$out:/out" -e PKG="$pkg" -e KIND="$kind" 
       done
       rev=$(cat "/src/packages/$PKG/revision" 2>/dev/null || echo 1)
       src=$(dpkg-parsechangelog -S Source); ver=$(dpkg-parsechangelog -S Version)
-      { printf "%s (%s+dodobian%s) unstable; urgency=medium\n\n" "$src" "$ver" "$rev"
-        grep -v -e "^#" -e "^$" "/src/packages/$PKG/series" | sed "s/^/  * Dodobian patch: /"
+      { printf "%s (%s+dodotux%s) unstable; urgency=medium\n\n" "$src" "$ver" "$rev"
+        grep -v -e "^#" -e "^$" "/src/packages/$PKG/series" | sed "s/^/  * Dodotux patch: /"
         printf "\n -- dmitrax <4255553+dmitrax@users.noreply.github.com>  %s\n\n" "$(date -R)"
         cat debian/changelog; } > debian/changelog.new
       mv debian/changelog.new debian/changelog

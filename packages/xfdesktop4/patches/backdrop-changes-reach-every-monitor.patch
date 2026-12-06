@@ -6,7 +6,7 @@ Description: change a wallpaper live on every monitor, not on the first one only
  When it changes, the backdrop manager announces it with workspace 0 itself,
  and each desktop compared that with the workspace it shows. With one
  workspace group for all monitors (Xfce's own session) they match; with a
- group per monitor (labwc in Dodobian gives every monitor desktops of its
+ group per monitor (labwc in Dodotux gives every monitor desktops of its
  own) only the monitor owning workspace 0 matches. The others dropped the
  change, so a wallpaper picked in the settings showed there only when that
  desktop next loaded its picture: a workspace switch on that monitor, a
@@ -15,7 +15,7 @@ Description: change a wallpaper live on every monitor, not on the first one only
  A desktop in single workspace mode now also takes the change when its
  number is the single workspace number. Upstream master still compares the
  workspaces only.
-Author: The Dodobian authors
+Author: The Dodotux authors
 Forwarded: no
 Last-Update: 2026-12-02
 ---

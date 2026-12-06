@@ -90,8 +90,8 @@ private tools. The hooks refuse any staged line or commit message that contains 
   `dodo-*`, commands, `/usr/share/dodo`, `/etc/dodo`, `DODO_*` variables; identifiers (settings
   schemas, D-Bus names, application IDs) are `org.dodotux.*`. What belongs to Debian packaging
   and our archive is `dodotux-*`: the `dodotux-nest` metapackage (`dodotux` plus the system's
-  defaults), the archive keyring, the installer. Rebuilds of Debian packages carry `+dodobian<N>`
-  until their next rebuild, then `+dodotux<N>`. The old names `dodobian-desktop`,
+  defaults), the archive keyring, the installer. Rebuilds of Debian packages carry `+dodotux<N>`
+  (`+dodobian<N>` until December 2026). The old names `dodobian-desktop`,
   `dodobian-archive-keyring` and `dodo-desktop` are no longer built.
   Chamarel is the visual style of the desktop (GTK and labwc themes, icons): made to be installed on
   any distribution on its own, it ships as `chamarel-*` packages that the `dodo-*` ones depend on.

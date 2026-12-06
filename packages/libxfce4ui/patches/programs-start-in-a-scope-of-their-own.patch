@@ -44,7 +44,7 @@ Description: programs start in a systemd scope of their own
  the session, not only the panel; programs opened through GIO
  (g_app_info_launch: the Places menu opening a folder or file, "Open With" on
  the desktop) do not go through xfce_spawn.
-Author: The Dodobian authors
+Author: The Dodotux authors
 Forwarded: not-yet
 Last-Update: 2026-12-04
 ---

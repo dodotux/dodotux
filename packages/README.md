@@ -28,7 +28,7 @@ A directory with `debian/` is our own package. A directory with `upstream` and `
 project that is not in Debian: `upstream` names the release tarball and its sha256, `build.sh` fetches
 it on the host, refuses it if the sum differs, and builds it with our `debian/` on top. A directory with `series` is a Debian package rebuilt
 with our patches: `build.sh` fetches the source from the archive, adds the patches listed in `series`
-(from `patches/`, each with a header saying why) to its quilt stack, and appends `+dodobian<N>` to the
+(from `patches/`, each with a header saying why) to its quilt stack, and appends `+dodotux<N>` to the
 version, N from `revision`. That sorts above the same Debian revision only: a newer Debian revision
 (`-2`, an NMU, a stable update) sorts above ours and replaces it on upgrade, so every new Debian
 revision has to be rebuilt. A patch that no longer applies fails the build. Extra Build-Depends the

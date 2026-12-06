@@ -25,8 +25,8 @@ Description: Slide between workspaces, and a pill of dots as their OSD
  .
  Known limits: windows are frozen during a slide (a video pauses for half a
  second); omnipresent windows slide out and back in.
-Author: The Dodobian authors
-Origin: vendor, https://github.com/dodobian/dodobian/tree/main/labwc
+Author: The Dodotux authors
+Origin: vendor, https://github.com/dodotux/dodotux/tree/main/labwc
 Forwarded: no
 ---
 diff --git a/docs/labwc-config.5.scd b/docs/labwc-config.5.scd

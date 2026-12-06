@@ -9,7 +9,7 @@ Description: a removed menu deletes only its own settings
  This patch keeps a list of each instance's settings: an instance deletes only
  its own, and if they were the global ones, the global passes to an instance
  still alive.
-Author: The Dodobian authors
+Author: The Dodotux authors
 Forwarded: not-yet
 Last-Update: 2026-11-29
 ---

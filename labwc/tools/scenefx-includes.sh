@@ -23,16 +23,16 @@ files=$(git grep -l -F "$old" -- '*.c' '*.h' || true)
 version=$(sed -n "s/^ *version: '\([^']*\)'.*/\1/p" meson.build | head -n1)
 cat <<EOF
 Description: Include the SceneFX scene-graph header instead of the wlroots one
- Dodobian renders Labwc's scene graph through SceneFX, for rounded corners and
+ Dodotux renders Labwc's scene graph through SceneFX, for rounded corners and
  soft shadows. libscenefx exports the same wlr_scene_* API as wlroots, with
  extra node types, so every file that uses the scene graph must see the
  SceneFX header. Mechanical: generated for Labwc $version by
- labwc/tools/scenefx-includes.sh in the Dodobian repository.
+ labwc/tools/scenefx-includes.sh in the Dodotux repository.
  .
  Upstream Labwc declined SceneFX (labwc/labwc pull request 3751), so this is
  carried downstream. The approach follows grigio/labwc (labwc-blur).
-Author: The Dodobian authors
-Origin: vendor, https://github.com/dodobian/dodobian/tree/main/labwc
+Author: The Dodotux authors
+Origin: vendor, https://github.com/dodotux/dodotux/tree/main/labwc
 Forwarded: not-needed
 ---
 EOF

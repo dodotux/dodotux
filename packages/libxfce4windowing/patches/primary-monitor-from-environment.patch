@@ -1,7 +1,7 @@
 Description: let the session choose the primary monitor
  Over Wayland, libxfce4windowing learns the primary output only from Xfce's own
  compositor, through a private protocol. Under any other compositor (labwc, for
- Dodobian) it guesses: a laptop panel, else the monitor at 0,0, else the first.
+ Dodotux) it guesses: a laptop panel, else the monitor at 0,0, else the first.
  With a monitor on the left that is not the main one, the guess is wrong, and
  xfdesktop puts the desktop icons there.
  .
@@ -11,7 +11,7 @@ Description: let the session choose the primary monitor
  .
  This patch reads XFW_PRIMARY_MONITOR before guessing: a connector name, or
  several separated by commas, the first connected one winning.
-Author: The Dodobian authors
+Author: The Dodotux authors
 Forwarded: not-yet
 Last-Update: 2026-11-24
 ---

@@ -1,6 +1,6 @@
 Description: Render the scene graph with SceneFX
  Link Labwc against libscenefx-0.5 and create the SceneFX renderer instead of
- the wlroots one, so later Dodobian patches can round all window corners and
+ the wlroots one, so later Dodotux patches can round all window corners and
  draw soft shadows. On its own this patch changes nothing visible.
  .
  libscenefx must come before wlroots in the link order: it exports the same
@@ -11,8 +11,8 @@ Description: Render the scene graph with SceneFX
  Upstream Labwc declined SceneFX (labwc/labwc pull request 3751), so this is
  carried downstream. The approach follows grigio/labwc (labwc-blur), without
  its blur support.
-Author: The Dodobian authors
-Origin: vendor, https://github.com/dodobian/dodobian/tree/main/labwc
+Author: The Dodotux authors
+Origin: vendor, https://github.com/dodotux/dodotux/tree/main/labwc
 Forwarded: not-needed
 ---
 diff --git a/meson.build b/meson.build
