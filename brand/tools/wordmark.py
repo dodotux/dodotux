@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 The Dodobian authors
-"""The Dodobian wordmark: the D mark as the first letter, then "odobian" in Baloo 2 ExtraBold, as outlines.
+"""The Dodotux wordmark: the D mark as the first letter, then "odotux" in Baloo 2 ExtraBold, as outlines.
 
 Run:    python3 brand/tools/wordmark.py   (needs fonttools and uharfbuzz: pip install fonttools uharfbuzz)
 Font:   brand/fonts/Baloo2-ExtraBold.ttf (SIL OFL 1.1, see brand/fonts/OFL.txt)
@@ -13,7 +13,7 @@ Alignment, all in the font's own units:
   of the "d" ascender, so the D stands as tall as "d" and "b";
 - the D mark is outlined in the text colour. On light backgrounds the outline merges with the green D;
   on dark ones it lifts the D off the background. One rule for both themes;
-- the gap after the D and the kerning are the font's: "Dodobian" is shaped with HarfBuzz and the mark
+- the gap after the D and the kerning are the font's: "Dodotux" is shaped with HarfBuzz and the mark
   takes the place of the font's own "D", keeping the font's spacing between "D" and "o".
 """
 import re
@@ -29,7 +29,7 @@ BRAND = Path(__file__).resolve().parents[1]
 FONT = BRAND / "fonts" / "Baloo2-ExtraBold.ttf"
 MARK = BRAND / "svg" / "dmark.svg"
 
-WORD = "Dodobian"
+WORD = "Dodotux"
 OUTLINE = 0.045  # outline width around the D, as a fraction of the ascender height
 VARIANTS = {"light": "#1F6B45", "dark": "#4CA874"}  # palm, and palm lightened for dark backgrounds
 
@@ -84,7 +84,7 @@ def main() -> None:
     body = re.sub(r"<\?xml[^>]*\?>|<!--.*?-->|</?svg[^>]*>", "", mark_svg, flags=re.S).strip()
     silhouette = re.search(r"<path[^>]*/>", body).group(0)  # the first layer is the solid green D
 
-    # Glyphs of "odobian", shifted so they follow the mark at the font's distance.
+    # Glyphs of "odotux", shifted so they follow the mark at the font's distance.
     shift = mark_w + gap - first_x
     xmin, xmax, ymin, ymax = 0.0, mark_w, 0.0, asc
     glyphs = []
@@ -119,7 +119,7 @@ def main() -> None:
         doc = (
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {fmt(width)} {fmt(height)}" '
             f'width="{fmt(width / 10)}" height="{fmt(height / 10)}">\n'
-            f"<title>Dodobian</title>\n"
+            f"<title>Dodotux</title>\n"
             f'<svg x="{fmt(-xmin)}" y="{fmt(mark_y)}" width="{fmt(mark_w)}" height="{fmt(asc)}" '
             f'viewBox="{fmt(vx - rm)} {fmt(vy - rm)} {fmt(vw + 2 * rm)} {fmt(vh + 2 * rm)}">\n'
             f"{outline}\n{body}\n</svg>\n"

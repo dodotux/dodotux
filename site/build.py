@@ -13,6 +13,9 @@ SITE = "https://dodotux.org"
 GITHUB = "https://github.com/dodotux/dodotux"
 HERE = os.path.dirname(os.path.abspath(__file__))
 BRAND = os.path.join(os.path.dirname(HERE), "brand")
+# The wallpaper wordmark's size on the page: the wordmark's own, rounded (it changes with the word).
+_wm = open(os.path.join(BRAND, "svg", "wordmark-light.svg"), encoding="utf-8").read()
+WM_W, WM_H = (round(float(re.search(f' {k}="([0-9.]+)"', _wm).group(1))) for k in ("width", "height"))
 OUT = os.path.join(HERE, "public")
 
 T = {}
@@ -259,7 +262,7 @@ def page(lang):
 <meta property="og:image" content="{SITE}/assets/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Dodobian">
+<meta property="og:image:alt" content="Dodotux">
 <meta name="twitter:card" content="summary_large_image">
 {LANG_JS if lang == "en" else ""}<script type="application/ld+json">{json.dumps(ld, ensure_ascii=False)}</script>
 <style>{CSS % {"pre": pre}}</style>
@@ -276,7 +279,7 @@ def page(lang):
 </header>
 <picture><source type="image/avif" srcset="{srcset(pre, "avif")}" sizes="100vw"><source type="image/webp" srcset="{srcset(pre, "webp")}" sizes="100vw">
 <img class="wall" src="{pre}assets/lagoon-1672.webp" width="1672" height="941" alt="{html.escape(t["alt"])}" fetchpriority="high"></picture>
-<div class="wallmark"><img src="{pre}assets/wordmark-wallpaper.svg" width="440" height="73" alt="Dodobian"></div>
+<div class="wallmark"><img src="{pre}assets/wordmark-wallpaper.svg" width="{WM_W}" height="{WM_H}" alt="Dodotux"></div>
 <main class="wins">
 <div class="col col-1">
 {win("w-about", t["about_t"], about, t, pre, "on")}
@@ -299,7 +302,7 @@ def page(lang):
 def recolour_wordmark(text, d_body):
     """The wordmark for the wallpaper: light text and a bright D body; the D keeps its dark outline and its dodo."""
     s = open(os.path.join(BRAND, "svg", "wordmark-light.svg"), encoding="utf-8").read()
-    i = s.index('<path fill="#1F6B45" d="M1247')            # the outlines of "odobian"
+    i = s.index('<path fill="#1F6B45" d="M1247')            # the outlines of the letters after the D
     s = s[:i] + s[i:].replace('fill="#1F6B45"', f'fill="{text}"', 1)
     p1 = s.index("<path d=", s.index('<svg x="0"'))            # D outline: stays dark, it edges the bright D
     e1 = s.index(">", p1)
