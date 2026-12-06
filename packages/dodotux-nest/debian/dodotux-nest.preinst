@@ -24,13 +24,19 @@ esac
 
 case "$1" in
 	install|upgrade)
-		diverted=$(dpkg-divert --list /usr/lib/os-release)
-		case $diverted in
-			*" by dodotux-nest") ;;
-			*)
+		# Who diverts it, by package name: --list says it in the user's language, and a reinstall
+		# from a Russian session took our own diversion for none and copied our file over Debian's.
+		owner=$(dpkg-divert --listpackage /usr/lib/os-release)
+		case $owner in
+			dodotux-nest) ;;
+			"")
 				cp -p /usr/lib/os-release /usr/lib/os-release.debian
 				dpkg-divert --package dodotux-nest --add --no-rename \
 					--divert /usr/lib/os-release.debian /usr/lib/os-release
+				;;
+			*)
+				echo "dodotux-nest: /usr/lib/os-release is diverted by $owner; remove that first" >&2
+				exit 1
 				;;
 		esac
 		;;

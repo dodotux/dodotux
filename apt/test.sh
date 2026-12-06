@@ -112,6 +112,7 @@ fixtures() {
 		# stops it in check); a package of the old name.
 		repack "$deb" oldhost.deb "cp test.asc $k && sed -i s/apt.dodotux.org/apt.dodobian.org/ t/usr/share/dodotux-archive-keyring/dodotux.sources t/usr/share/dodotux-archive-keyring/dodotux.pref"
 		repack "$deb" oldname.deb "cp test.asc $k && sed -i s/^Package:.*/Package:\\ dodobian-archive-keyring/ t/DEBIAN/control"
+		repack "$deb" olddesk.deb "cp test.asc $k && sed -i s/^Package:.*/Package:\\ dodo-desktop/ t/DEBIAN/control"
 		rm -rf t'
 
 	# Stand-ins for our other packages: labwc for two architectures with a debug package beside it,
@@ -129,9 +130,9 @@ fixtures() {
 	# What gh run download hands out: one directory per artifact, as CI names them.
 	art() { # <dir> <artifact name> <files...>
 		local d=$1/$2; shift 2; mkdir -p "$d"; cp "$@" "$d/"; }
-	# good: the keyring with the archive key. lying: one with another key. oldname: the good keyring
-	# with a package of the old name beside it, in a file named like another package.
-	for set in good lying oldname; do
+	# good: the keyring with the archive key. lying: one with another key. oldname, olddesk: the good
+	# keyring with a package of an old name beside it, in a file named like another package.
+	for set in good lying oldname olddesk; do
 		a=$work/art-$set
 		art "$a" labwc-amd64 "$work"/pkgs/labwc_*_amd64.deb "$work"/pkgs/labwc-dbgsym_*.deb
 		art "$a" labwc-arm64 "$work"/pkgs/labwc_*_arm64.deb "$work"/pkgs/dodo-theme_*_all.deb
@@ -141,6 +142,7 @@ fixtures() {
 		case $set in lying) kr=lying.deb ;; *) kr=good.deb ;; esac
 		cp "$work/kr/$kr" "$a/dodotux-archive-keyring-all/$krdeb"
 		[ "$set" != oldname ] || cp "$work/kr/oldname.deb" "$a/dodotux-archive-keyring-all/zz-not-a-keyring_0.2.0_all.deb"
+		[ "$set" != olddesk ] || cp "$work/kr/olddesk.deb" "$a/dodotux-archive-keyring-all/zz-desk_0.2.0_all.deb"
 	done
 
 	# gh: answers from STUB_* only. rsync: logs every call, then does the real thing.
@@ -235,6 +237,10 @@ case_build_guards() {
 	expect "fetch a package of the old name under another file name" pass "CI run 1" "" rel f held fetch || return 1
 	fresh_target oldname
 	expect "a package of the old name refused by its Package field" fail "no package of the old names" "" rel oldname oldname build
+	run_as olddesk 1 "$repo push dev $dev success packages"
+	expect "fetch dodo-desktop under another file name" pass "CI run 1" "" rel f held fetch || return 1
+	fresh_target olddesk
+	expect "dodo-desktop refused by its Package field" fail "is dodo-desktop: no package of the old names" "" rel olddesk olddesk build
 	run_as good 1 "$repo push dev $dev success packages"
 	expect "fetch" pass "CI run 1" "" rel f held fetch || return 1
 	expect "empty state, target holds a release: refused" fail "holds a release" "" rel e1 held build
@@ -357,7 +363,7 @@ case_oldhost() { # a keyring whose source still names the old host fails check, 
 	fresh_target oldhost
 	expect "build with the old host in the source" pass "next: apt/release.sh sign" "" rel oldhost oldhost build || return 1
 	expect "sign with the old host in the source" pass "signed with" "" rel oldhost oldhost sign || return 1
-	expect "check fails on a source of the old host" fail "apt.dodobian.org" "" rel oldhost oldhost check
+	expect "check fails on a source of the old host" fail "Unable to connect to apt.dodobian.org" "" rel oldhost oldhost check
 }
 
 case_keygen() {

@@ -11,7 +11,11 @@ dodotux-nest (0.2.0) unstable; urgency=medium
   * Depends on dodotux, the desktop's metapackage, and on
     dodotux-archive-keyring.
   * The first configure makes Dodotux dpkg's vendor even when preinst left
-    no mark, as after an unpack cut short and taken up again.
+    no mark, as after a first install cut short and taken up again.
+  * preinst knows its diversion of os-release by package name: dpkg-divert
+    --list is translated, and a reinstall from a Russian session copied our
+    os-release over base-files' copy. Another package's diversion of the
+    file makes the install refuse, and postrm leaves it alone.
 
  -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sun, 06 Dec 2026 15:50:00 +0400
 

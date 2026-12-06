@@ -8,7 +8,10 @@
 #     base-files' file sits diverted at /usr/lib/os-release.debian, still saying Debian;
 #   - dpkg's vendor is Dodotux, derived from Debian, and dpkg-buildflags give exactly what they
 #     give for Debian (dpkg's vendor hooks follow the Parent chain);
-#   - a reinstalled base-files leaves our os-release in place and updates its own diverted copy;
+#   - a reinstalled base-files leaves our os-release in place and updates its own diverted copy, and a
+#     reinstall from a Russian session (dpkg-divert --list translated) leaves base-files' copy alone;
+#   - another package's diversion of os-release makes the install refuse, naming that package,
+#     and leaves its diversion and os-release as they were;
 #   - GRUB keeps Debian's name, so grub-install keeps EFI/debian as its boot loader id, and a
 #     GRUB_DISTRIBUTOR the administrator set stays;
 #   - greetd starts with our config, whose greeter and session commands exist, and logs no one in;
@@ -24,7 +27,7 @@
 #     Dodotux Nest when apt installs this one: the old package goes first (they conflict) and gives
 #     os-release back, and this one diverts it afresh.
 # The package is installed again at the end, so build.sh can go on with its remove and purge.
-apt-get install -y -qq --no-install-recommends dpkg-dev grub2-common ca-certificates curl >/dev/null
+apt-get install -y -qq --no-install-recommends dpkg-dev grub2-common ca-certificates curl locales >/dev/null
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -74,6 +77,18 @@ rm /usr/lib/os-release.debian
 apt-get install -y -qq --reinstall base-files >/dev/null
 [ "$(field /etc/os-release ID)" = dodotux ] || fail "base-files overwrote our os-release"
 [ "$(field /usr/lib/os-release.debian ID)" = debian ] || fail "base-files did not update its diverted copy"
+
+echo "a reinstall from a Russian session"
+# dpkg-divert --list speaks the user's language; preinst must still know its own diversion and leave
+# base-files' copy alone.
+sed -i 's/^# *ru_RU.UTF-8 UTF-8/ru_RU.UTF-8 UTF-8/' /etc/locale.gen
+locale-gen >/dev/null
+ru=$(env LANG=ru_RU.UTF-8 dpkg-divert --list /usr/lib/os-release)
+case $ru in
+*" by dodotux-nest" | "") fail "dpkg-divert does not speak Russian here, so the check below would see nothing" ;;
+esac
+quiet env LANG=ru_RU.UTF-8 dpkg -i /out/dodotux-nest_*.deb
+[ "$(field /usr/lib/os-release.debian ID)" = debian ] || fail "a reinstall from a Russian session overwrote base-files' copy"
 
 echo "grub"
 # As grub-efi-amd64's postinst names the boot loader: config_item GRUB_DISTRIBUTOR, lower case,
@@ -196,7 +211,7 @@ echo "a first configure without preinst's mark"
 # An unpack cut short before preinst left its mark is taken up again as an upgrade, which leaves no
 # mark; the first configure has no version to configure from, and still makes Dodotux the vendor.
 ln -sfn debian /etc/dpkg/origins/default
-sh /var/lib/dpkg/info/dodotux-nest.postinst configure >/dev/null || fail "postinst configure failed"
+sh /var/lib/dpkg/info/dodotux-nest.postinst configure "" >/dev/null || fail "postinst configure failed"
 [ "$(vendor_link)" = dodotux ] || fail "a first configure without preinst's mark left the vendor $(vendor_link)"
 
 echo "remove"
@@ -217,6 +232,22 @@ quiet apt-get remove -y -qq dodotux-nest
 ln -sfn debian /etc/dpkg/origins/default
 rm /etc/dpkg/origins/local
 dpkg --purge dodotux-nest >/dev/null 2>&1
+
+echo "another package's diversion of os-release"
+dpkg-divert --package someone-else --add --no-rename --divert /usr/lib/os-release.other /usr/lib/os-release >/dev/null
+cp -p /usr/lib/os-release "$tmp/os-release.before"
+# dpkg itself would not put our file over another package's diversion; preinst says why, first.
+dpkg -i /out/dodotux-nest_*.deb >"$tmp/foreign.log" 2>&1 || true
+grep -q 'diverted by someone-else' "$tmp/foreign.log" || fail "the refusal does not name the package that diverts os-release"
+[ "$(dpkg-divert --listpackage /usr/lib/os-release)" = someone-else ] || fail "the refused install touched the other package's diversion"
+cmp -s /usr/lib/os-release "$tmp/os-release.before" || fail "the refused install changed os-release"
+[ ! -e /usr/lib/os-release.debian ] || fail "the refused install left a copy of os-release"
+case $(state dodotux-nest) in
+"" | not-installed) ;;
+*) fail "the refused install left dodotux-nest $(state dodotux-nest), not cleanly out" ;;
+esac
+dpkg-divert --package someone-else --remove --no-rename --divert /usr/lib/os-release.other /usr/lib/os-release >/dev/null
+dpkg --purge dodotux-nest >/dev/null 2>&1 || true
 
 # The package of the old name, as the archive published it: the machine before the rename.
 echo "a machine with dodobian-desktop: fetch the package of the old name"

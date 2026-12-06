@@ -20,7 +20,11 @@ case "$1" in
 		# deletes ours before this runs, so /etc/os-release dangles for that moment). On an aborted
 		# install ours never arrived and base-files' file is still in place, so the copy preinst
 		# made is dropped instead.
-		if [ -e /usr/lib/os-release ]; then
+		# Only our own diversion: an install refused because another package diverts the file
+		# leaves that one, and its copy, as they are.
+		if [ "$(dpkg-divert --listpackage /usr/lib/os-release)" != dodotux-nest ]; then
+			:
+		elif [ -e /usr/lib/os-release ]; then
 			dpkg-divert --package dodotux-nest --remove --no-rename \
 				--divert /usr/lib/os-release.debian /usr/lib/os-release
 			rm -f /usr/lib/os-release.debian
