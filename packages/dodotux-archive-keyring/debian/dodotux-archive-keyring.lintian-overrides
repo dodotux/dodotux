@@ -1,0 +1,4 @@
+# Setting up the Dodotux archive is what this package is for: its APT source and its pin are the
+# point. Both are symlinks to /usr/share, not conffiles, so they leave with the key on remove.
+dodotux-archive-keyring: package-installs-apt-sources [etc/apt/sources.list.d/dodotux.sources]
+dodotux-archive-keyring: package-installs-apt-preferences [etc/apt/preferences.d/dodotux.pref]

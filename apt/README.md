@@ -1,6 +1,6 @@
 # apt
 
-The Dodobian APT archive, https://apt.dodobian.org: how its key is made and how packages get into it.
+The Dodotux APT archive, https://apt.dodotux.org: how its key is made and how packages get into it.
 
 CI builds and tests the packages (`.github/workflows/packages.yml`). Signing and uploading are done by
 hand on a machine that holds the archive signing subkey, so neither CI nor the server can sign.
@@ -16,13 +16,19 @@ Debian release they are built against, because our binaries link against that re
 
 ## Using it
 
-The package `dodobian-archive-keyring` installs the key in `/usr/share/keyrings`, the source and a
-pin. The source and the pin are symlinks from `/etc/apt` to `/usr/share/dodobian-archive-keyring`,
+The package `dodotux-archive-keyring` installs the key in `/usr/share/keyrings`, the source and a
+pin. The source and the pin are symlinks from `/etc/apt` to `/usr/share/dodotux-archive-keyring`,
 not conffiles: they change with the package and leave with it on remove, together with the key.
 Configuration ships as packages here, so a local edit of either file does not survive the next
-upgrade of `dodobian-archive-keyring`.
+upgrade of `dodotux-archive-keyring`.
 
-The pin (`Pin: origin apt.dodobian.org`, priority 995) keeps our packages ahead of Debian's: some of
+Until December 2026 the archive was Dodobian's, at `apt.dodobian.org`, and its package was
+`dodobian-archive-keyring`. That name is now an empty transitional package that brings
+`dodotux-archive-keyring`: a machine set up from the old address moves to the new one on its next
+upgrade. The key is the same. The `Origin` and `Label` of the `Release` file changed with the name, so
+such a machine has to accept that once: `apt-get update --allow-releaseinfo-change`.
+
+The pin (`Pin: origin apt.dodotux.org`, priority 995) keeps our packages ahead of Debian's: some of
 them are Debian packages rebuilt with our patches (`+dodobian<N>`), and a new Debian revision would
 otherwise replace them on upgrade. 995 is above the 990 that `APT::Default-Release` gives, and below
 1000, so nothing installed is ever downgraded. The prices: a Debian security update to a package we
@@ -36,10 +42,10 @@ covered: a mirror will need its own pin line when there is one.
 `keygen.sh`, run once by hand: an ed25519 primary key that can only certify, and an ed25519 signing
 subkey that expires after two years. The primary secret and the revocation certificate go to a password
 manager and leave the machine; only the subkey stays in the keyring. The public key is committed as
-`packages/dodobian-archive-keyring/keyrings/dodobian-archive-keyring.asc`.
+`packages/dodotux-archive-keyring/keyrings/dodotux-archive-keyring.asc`.
 
 Renewing the subkey or replacing it needs the primary key back from the password manager, and a new
-`dodobian-archive-keyring` release before the old subkey expires.
+`dodotux-archive-keyring` release before the old subkey expires.
 
 ## A release
 
@@ -58,8 +64,10 @@ apt/release.sh upload     # rsync to the server: files, indexes, Release, deleti
   forward only. A pull request from a fork never qualifies, whatever its branch is called. A new fetch
   voids the last check.
 - `build` adds only what the archive does not have yet: a version already published is never
-  replaced, a change ships as a new version. A keyring package must carry exactly the archive key.
-- `check` serves the tree as `apt.dodobian.org` over local http in a clean `debian:forky`, so the real
+  replaced, a change ships as a new version. A keyring package must carry exactly the archive key,
+  and the transitional package of the old name must carry none. A suite published under another
+  `Origin` and `Label` than the script's is published anew from the same snapshot.
+- `check` serves the tree as `apt.dodotux.org` over local http in a clean `debian:forky`, so the real
   source and pin are tested: `apt update` of the amd64, arm64 and source indexes with our key only,
   install, every installed package of ours comes from the archive, the pin beats a higher Debian
   version with and without `APT::Default-Release`, and removing the keyring leaves apt clean.

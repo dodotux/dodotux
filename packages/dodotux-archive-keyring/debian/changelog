@@ -1,0 +1,17 @@
+dodotux-archive-keyring (0.2.0) unstable; urgency=medium
+
+  * Dodobian is Dodotux now, and the archive is at https://apt.dodotux.org.
+    The package is dodotux-archive-keyring: the same key, as
+    /usr/share/keyrings/dodotux-archive-keyring.asc, the source of the new
+    address and a pin by its host name. The pin names the old host too, so
+    lists fetched from it keep their priority until the next apt update.
+  * dodobian-archive-keyring is an empty transitional package that depends
+    on this one: its source and pin of the old address leave with it.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sun, 06 Dec 2026 15:25:00 +0400
+
+dodobian-archive-keyring (0.1.0) unstable; urgency=medium
+
+  * First release: the archive key, the forky-testing source and the origin pin.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sat, 28 Nov 2026 18:00:00 +0400

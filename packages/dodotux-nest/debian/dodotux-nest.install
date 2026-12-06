@@ -1,0 +1,7 @@
+os-release                usr/lib/
+dpkg/dodotux              etc/dpkg/origins/
+greetd/dodotux.toml       etc/greetd/
+zram/dodotux.conf         usr/lib/systemd/zram-generator.conf.d/
+systemd/greetd.service.d/dodotux.conf usr/lib/systemd/system/greetd.service.d/
+grub/dodotux.cfg          etc/default/grub.d/
+firefox/dodotux.js        etc/firefox-esr/

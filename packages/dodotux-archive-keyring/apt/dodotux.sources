@@ -1,0 +1,7 @@
+# Dodotux archive, installed by dodotux-archive-keyring.
+# forky-testing: our packages for Debian forky while they are being tested.
+Types: deb
+URIs: https://apt.dodotux.org
+Suites: forky-testing
+Components: main
+Signed-By: /usr/share/keyrings/dodotux-archive-keyring.asc

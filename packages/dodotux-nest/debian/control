@@ -1,0 +1,53 @@
+Source: dodotux-nest
+Section: metapackages
+Priority: optional
+Maintainer: dmitrax <4255553+dmitrax@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.2
+Homepage: https://dodotux.org/
+Vcs-Browser: https://github.com/dodotux/dodotux/tree/main/packages/dodotux-nest
+Vcs-Git: https://github.com/dodotux/dodotux.git
+Rules-Requires-Root: no
+
+Package: dodotux-nest
+Architecture: all
+Depends: ${misc:Depends},
+ dodotux (>= 0.2.0),
+ dodotux-archive-keyring,
+ greetd,
+ systemd-zram-generator,
+ tuigreet,
+Breaks: dodobian-desktop (<< 0.2.0~)
+Replaces: dodobian-desktop (<< 0.2.0~)
+Description: Dodotux Nest: the Dodotux desktop on Debian with the system's defaults
+ Installs the Dodotux desktop and makes a Debian system Dodotux Nest:
+  - the Dodotux package archive (key, source and pin);
+  - Dodotux as dpkg's vendor, derived from Debian, and Dodotux Nest in
+    /etc/os-release (ID=dodotux, ID_LIKE=debian); base-files' os-release is
+    diverted and comes back when this package is removed;
+  - the login screen: greetd with tuigreet, starting the Dodotux session,
+    configured in /etc/greetd/dodotux.toml;
+  - compressed swap in memory (zram): half of the RAM, zstd, used before any
+    swap on disk;
+  - Firefox ESR in compact density by default (/etc/firefox-esr/dodotux.js;
+    a user's own choice wins).
+ .
+ GRUB keeps Debian's name (/etc/default/grub.d/dodotux.cfg), so its EFI
+ directory and boot entry stay where Debian put them. Disks, swap
+ partitions and hibernation are left to the installation.
+ .
+ This package replaces dodobian-desktop: it takes over that package's
+ diversion of os-release and dpkg vendor, a login screen or Firefox file
+ the administrator changed, and a zram file of the old name in /etc.
+
+Package: dodobian-desktop
+Section: oldlibs
+Architecture: all
+Pre-Depends: dodotux-nest (>= 0.2.0)
+Depends: ${misc:Depends}
+Description: transitional package for dodotux-nest
+ Dodobian is Dodotux now, and the system this package set up is Dodotux
+ Nest. This empty package brings dodotux-nest, which takes over everything
+ dodobian-desktop did; the files of the old name are removed.
+ .
+ It can be removed once dodotux-nest is installed.

@@ -1,0 +1,3 @@
+keyrings/dodotux-archive-keyring.asc  usr/share/keyrings/
+apt/dodotux.sources                   usr/share/dodotux-archive-keyring/
+apt/dodotux.pref                      usr/share/dodotux-archive-keyring/

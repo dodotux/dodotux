@@ -1,0 +1,42 @@
+dodotux-nest (0.2.0) unstable; urgency=medium
+
+  * Dodobian is Dodotux now, and the system is Dodotux Nest: os-release says
+    NAME="Dodotux Nest" and ID=dodotux (ID_LIKE=debian as before), dpkg's
+    vendor is Dodotux, and the files this package installs carry the new
+    name (/etc/greetd/dodotux.toml, /etc/default/grub.d/dodotux.cfg,
+    /etc/firefox-esr/dodotux.js, the zram and greetd drop-ins).
+  * It replaces dodobian-desktop on a machine that has it: the diversion of
+    base-files' os-release is handed over as it stands, the dpkg vendor
+    moves from Dodobian to Dodotux, a login screen or Firefox file the
+    administrator changed is kept under the new name, and so is a zram file
+    of the old name in /etc. GRUB's file is ours anew, so that it knows
+    the new name of the system and GRUB stays in EFI/debian.
+  * dodobian-desktop is an empty transitional package that pre-depends on
+    this one, so os-release is never missing while one replaces the other.
+    It puts base-files' diverted copy aside while dpkg removes the files of
+    the old dodobian-desktop, which would take that copy with them, and
+    puts it back.
+  * Depends on dodotux, the desktop's metapackage, and on
+    dodotux-archive-keyring.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sun, 06 Dec 2026 15:50:00 +0400
+
+dodobian-desktop (0.1.1) unstable; urgency=medium
+
+  * Firefox ESR opens in compact density by default, its tabs and toolbars as
+    low as the 32 px title bars of the rest of the desktop
+    (/etc/firefox-esr/dodobian.js; a user's own choice wins). The package test
+    checks that each new ESR still applies it.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Thu, 03 Dec 2026 22:20:00 +0400
+
+dodobian-desktop (0.1.0) unstable; urgency=medium
+
+  * First release: Dodo Desktop with the Dodobian archive and the
+    distribution's defaults. dpkg's vendor is Dodobian (parent Debian) and
+    /etc/os-release names Dodobian, like Debian (base-files' file is
+    diverted and comes back on remove). The login screen is greetd with
+    tuigreet, set in /etc/greetd/dodobian.toml. Compressed swap in memory
+    with zram: half of the RAM, zstd, ahead of swap on disk.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Mon, 30 Nov 2026 11:00:00 +0400

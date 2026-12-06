@@ -2,32 +2,32 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 The Dodobian authors
 #
-# Create the Dodobian archive key, once, by hand, in your own terminal.
+# Create the Dodotux archive key, once, by hand, in your own terminal.
 #
 # The key is a primary key that can only certify, plus a signing subkey that signs releases.
 # The primary secret goes to the password manager and leaves this machine; only the signing
 # subkey stays in the keyring, so a stolen laptop can sign until the subkey is revoked but can
 # never mint a new one. Another machine that should sign releases imports subkey-secret.asc.
 #
-# Usage: apt/keygen.sh [output-dir]       (default: ~/dodobian-archive-key)
+# Usage: apt/keygen.sh [output-dir]       (default: ~/dodotux-archive-key)
 # Leaves in output-dir: primary-secret.asc, subkey-secret.asc, revoke.asc (all three go to the
 # password manager, then delete the directory), and writes the public key to
-# packages/dodobian-archive-keyring/keyrings/dodobian-archive-keyring.asc in this repository.
+# packages/dodotux-archive-keyring/keyrings/dodotux-archive-keyring.asc in this repository.
 # gpg asks for a passphrase through pinentry; use a strong one and store it with the files.
 
 set -eu
 
-uid='Dodobian Archive Signing Key'
+uid='Dodotux Archive Signing Key'
 subkey_expiry=2y
 repo=$(cd "$(dirname "$0")/.." && pwd)
-out=${1:-$HOME/dodobian-archive-key}
+out=${1:-$HOME/dodotux-archive-key}
 
 if gpg --with-colons --list-keys "=$uid" >/dev/null 2>&1; then
 	echo "a key \"$uid\" already exists in this keyring; refusing to make a second one" >&2
 	exit 1
 fi
 [ ! -e "$out" ] || { echo "$out already exists; move it away first" >&2; exit 1; }
-pub=$repo/packages/dodobian-archive-keyring/keyrings/dodobian-archive-keyring.asc
+pub=$repo/packages/dodotux-archive-keyring/keyrings/dodotux-archive-keyring.asc
 [ ! -e "$pub" ] || { echo "$pub already exists: the archive has a key" >&2; exit 1; }
 
 umask 077

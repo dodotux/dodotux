@@ -170,14 +170,14 @@ printf 'x\n' >apt/stray.ign
 commit "apt/ staged with an ignored file in apt/ (an editor's swap file): goes through" pass "chore: apt and an ignored file"
 rm -f apt/stray.ign
 put apt/other.txt "z"
-mkdir -p packages/dodobian-archive-keyring && printf 'x\n' >packages/dodobian-archive-keyring/stray.ign
+mkdir -p packages/dodotux-archive-keyring && printf 'x\n' >packages/dodotux-archive-keyring/stray.ign
 commit "apt/ staged with an ignored file in the keyring package: refused" fail "chore: apt and an ignored key file"
-rm -f packages/dodobian-archive-keyring/stray.ign
+rm -f packages/dodotux-archive-keyring/stray.ign
 put apt/fail "x"
 git commit -q --no-verify -m "chore: the archive tests fail from here on"
 git mv apt/note.txt docs/apt-note.txt
 commit "a file moved out of apt/: the archive tests run (and fail)" fail "chore: move a note out of apt"
-put packages/dodobian-archive-keyring/x "x"
+put packages/dodotux-archive-keyring/x "x"
 commit "the keyring package changed: the archive tests run (and fail)" fail "chore: touch the keyring package"
 put .github/workflows/apt.yml "x"
 commit "apt.yml changed: the archive tests run (and fail)" fail "ci: touch apt.yml"

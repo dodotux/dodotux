@@ -1,0 +1,2 @@
+usr/share/dodotux-archive-keyring/dodotux.sources  etc/apt/sources.list.d/dodotux.sources
+usr/share/dodotux-archive-keyring/dodotux.pref     etc/apt/preferences.d/dodotux.pref

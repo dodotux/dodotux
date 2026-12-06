@@ -1,4 +1,0 @@
-# Setting up the Dodobian archive is what this package is for: its APT source and its pin are the
-# point. Both are symlinks to /usr/share, not conffiles, so they leave with the key on remove.
-dodobian-archive-keyring: package-installs-apt-sources [etc/apt/sources.list.d/dodobian.sources]
-dodobian-archive-keyring: package-installs-apt-preferences [etc/apt/preferences.d/dodobian.pref]

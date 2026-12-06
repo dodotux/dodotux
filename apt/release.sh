@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 The Dodobian authors
 #
-# Release our packages to the Dodobian APT archive, https://apt.dodobian.org.
+# Release our packages to the Dodotux APT archive, https://apt.dodotux.org.
 # CI builds and tests the packages; signing and uploading happen here, on a machine that holds the
 # archive signing subkey (apt/keygen.sh). Neither CI nor the server ever sees the key.
 #
@@ -12,7 +12,7 @@
 #                   runs on main), whose commit must have main in its history: main moves forward only
 #   build           add what is new to the aptly repo, snapshot it, publish the snapshot unsigned
 #   sign            sign the Release file (InRelease, Release.gpg) with the archive subkey
-#   check           in a clean debian:forky container, served as apt.dodobian.org over local http:
+#   check           in a clean debian:forky container, served as apt.dodotux.org over local http:
 #                   install the keyring package, apt update (amd64, arm64, sources) with that key only,
 #                   install our packages, prove the pin beats a higher Debian version, remove the keyring
 #   upload          rsync the checked tree to the server (asks first): files, then indexes, then Release;
@@ -38,14 +38,16 @@ set -eu
 # DODOBIAN_ROOT lets apt/test.sh run this script, or a sabotaged copy, in a throwaway clone whose
 # origin is a throwaway remote.
 root=${DODOBIAN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}
-repo=dodobian/dodobian
+repo=dodotux/dodotux
 from=dev
 to=main
 # The git remote dev and main are read from and main is pushed to: the clone's origin.
 remote=origin
 suite=forky-testing
-site=https://apt.dodobian.org
-key=${DODOBIAN_ARCHIVE_KEY:-$root/packages/dodobian-archive-keyring/keyrings/dodobian-archive-keyring.asc}
+# Origin and Label of the signed Release file.
+origin=Dodotux
+site=https://apt.dodotux.org
+key=${DODOBIAN_ARCHIVE_KEY:-$root/packages/dodotux-archive-keyring/keyrings/dodotux-archive-keyring.asc}
 state=${DODOBIAN_APTLY_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/dodobian/aptly}
 public=$state/public
 # DODOBIAN_INCOMING keeps apt/test.sh away from the packages of a real release.
@@ -183,7 +185,7 @@ build() {
 		printf '{"rootDir": "/aptly", "architectures": ["amd64", "arm64"], "gpgDisableSign": true, "gpgDisableVerify": true}\n' \
 			>"$state/aptly.conf"
 	snap=$suite-$(date -u +%Y%m%dT%H%M%SZ)
-	docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e SUITE="$suite" -e SNAP="$snap" \
+	docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e SUITE="$suite" -e SNAP="$snap" -e ORIGIN="$origin" \
 		-v "$state:/aptly" -v "$incoming:/incoming:ro" -v "$key:/key.asc:ro" "$tool" sh -euc '
 		a() { aptly -config=/aptly/aptly.conf "$@"; }
 		a repo show "$SUITE" >/dev/null 2>&1 || a repo create -distribution="$SUITE" -component=main "$SUITE"
@@ -203,33 +205,57 @@ build() {
 			sed -n "/^Files:/,/^[^ ]/{/^ /p}" "$f" | awk "{ print \$3 }" | while read -r s; do cp "$s" /tmp/add/; done
 		done
 		# A keyring package must carry exactly the key this release is signed with.
+		for f in /tmp/add/dodotux-archive-keyring_*.deb; do
+			[ -e "$f" ] || continue
+			rm -rf /tmp/kr && dpkg-deb -x "$f" /tmp/kr
+			cmp -s /tmp/kr/usr/share/keyrings/dodotux-archive-keyring.asc /key.asc ||
+				{ echo "$(basename "$f") carries another key than the archive key" >&2; exit 1; }
+		done
+		# The package of the archive of the old name is an empty transitional one: under that name
+		# no key, source or pin may come at all.
 		for f in /tmp/add/dodobian-archive-keyring_*.deb; do
 			[ -e "$f" ] || continue
 			rm -rf /tmp/kr && dpkg-deb -x "$f" /tmp/kr
-			cmp -s /tmp/kr/usr/share/keyrings/dodobian-archive-keyring.asc /key.asc ||
-				{ echo "$(basename "$f") carries another key than the archive key" >&2; exit 1; }
+			for d in usr/share/keyrings etc/apt usr/share/dodobian-archive-keyring; do
+				[ ! -e "/tmp/kr/$d" ] ||
+					{ echo "$(basename "$f") is the transitional package and must be empty, but carries $d" >&2; exit 1; }
+			done
 		done
 		if [ -n "$(ls /tmp/add)" ]; then a repo add "$SUITE" /tmp/add; else echo "nothing new"; fi
 		a snapshot create "$SNAP" from repo "$SUITE" >/dev/null
-		if a publish list -raw | grep -qx ". $SUITE"; then
-			a publish switch -skip-signing "$SUITE" "$SNAP" >/dev/null
-		else
+		publish() {
 			a publish snapshot -skip-signing -distribution="$SUITE" -component=main \
-				-architectures=amd64,arm64,source -origin=Dodobian -label=Dodobian -acquire-by-hash \
+				-architectures=amd64,arm64,source -origin="$ORIGIN" -label="$ORIGIN" -acquire-by-hash \
 				"$SNAP" >/dev/null
+		}
+		if a publish list -raw | grep -qx ". $SUITE"; then
+			# aptly keeps the Origin and Label a suite was first published with. When they are not
+			# the ones of this script (the archive was renamed), the suite is published anew from the
+			# snapshot: the same package files, a Release that names the archive as it is called now.
+			rel=/aptly/public/dists/$SUITE/Release
+			if grep -qx "Origin: $ORIGIN" "$rel" && grep -qx "Label: $ORIGIN" "$rel"; then
+				a publish switch -skip-signing "$SUITE" "$SNAP" >/dev/null
+			else
+				echo "the published Release is not of $ORIGIN: publishing $SUITE anew"
+				a publish drop -skip-cleanup "$SUITE" >/dev/null
+				publish
+			fi
+		else
+			publish
 		fi
 		echo "published snapshot $SNAP:"
 		a snapshot show -with-packages "$SNAP" | sed -n "/^Packages:/,\$p"
 	'
-	cp "$key" "$public/dodobian-archive-keyring.asc"
+	cp "$key" "$public/dodotux-archive-keyring.asc"
+	rm -f "$public/dodobian-archive-keyring.asc"
 	cat >"$public/README" <<-'EOF'
-	Dodobian APT archive. https://github.com/dodobian/dodobian
+	Dodotux APT archive. https://github.com/dodotux/dodotux
 
 	Channel: forky-testing (Debian forky), component main, amd64 and arm64. Packages are being
 	tested; nothing here is ready for daily use yet.
 
-	The archive is signed with the key in dodobian-archive-keyring.asc. The package
-	dodobian-archive-keyring installs that key, the APT source and the pin.
+	The archive is signed with the key in dodotux-archive-keyring.asc. The package
+	dodotux-archive-keyring installs that key, the APT source and the pin.
 	EOF
 	echo "next: apt/release.sh sign"
 }
@@ -251,20 +277,20 @@ check() {
 		export DEBIAN_FRONTEND=noninteractive
 		apt-get update -qq
 		apt-get install -y -qq --no-install-recommends busybox apt-utils >/dev/null
-		# The archive under its own name, so the pin (Pin: origin apt.dodobian.org) is the one users get.
-		echo "127.0.0.1 apt.dodobian.org" >>/etc/hosts
+		# The archive under its own name, so the pin (Pin: origin apt.dodotux.org) is the one users get.
+		echo "127.0.0.1 apt.dodotux.org" >>/etc/hosts
 		busybox httpd -p 127.0.0.1:80 -h /repo
 		dpkg --add-architecture arm64
-		kr=$(ls /repo/pool/main/d/dodobian-archive-keyring/*.deb | sort -V | tail -n1)
+		kr=$(ls /repo/pool/main/d/dodotux-archive-keyring/dodotux-archive-keyring_*.deb | sort -V | tail -n1)
 		dpkg -i "$kr" >/dev/null
 		# The shipped source, over http instead of https (no certificate here) and with deb-src, so the
 		# arm64 and source indexes are fetched and checked against InRelease too.
-		src=/etc/apt/sources.list.d/dodobian.sources
+		src=/etc/apt/sources.list.d/dodotux.sources
 		# Edited through the link, so apt reads the shipped symlink and remove takes the link away.
 		sed -i --follow-symlinks "s|^URIs: https://|URIs: http://|; s|^Types: deb$|Types: deb deb-src|" "$src"
 		[ -L "$src" ] || { echo "$src is not the shipped symlink"; exit 1; }
 		echo "--- apt update with the archive key from the keyring package"
-		apt-get update --error-on=any 2>&1 | grep -e apt.dodobian.org -e "^[EW]:" || true
+		apt-get update --error-on=any 2>&1 | grep -e apt.dodotux.org -e "^[EW]:" || true
 		apt-get update -qq --error-on=any
 		pk=/repo/dists/$SUITE/main/binary-$(dpkg --print-architecture)/Packages
 		awk "/^Package: /{ p = \$2 } /^Version: /{ print p, \$2 }" "$pk" | sort -u >/tmp/ours
@@ -294,8 +320,8 @@ check() {
 		done
 		rm /etc/apt/sources.list.d/fake-debian.list
 		echo "--- remove the keyring package: its source and pin go with it, apt update stays clean"
-		apt-get remove -y -qq dodobian-archive-keyring >/dev/null
-		for f in /etc/apt/sources.list.d/dodobian.sources /etc/apt/preferences.d/dodobian.pref; do
+		apt-get remove -y -qq dodotux-archive-keyring >/dev/null
+		for f in /etc/apt/sources.list.d/dodotux.sources /etc/apt/preferences.d/dodotux.pref; do
 			[ ! -e "$f" ] && [ ! -L "$f" ] || { echo "$f left after remove"; exit 1; }
 		done
 		apt-get update -qq --error-on=any

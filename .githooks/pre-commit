@@ -63,7 +63,7 @@ clean_env() {
 theme=; hooks=; archive=
 if changes brand/ packages/; then theme=1; fi
 if changes .githooks/ tools/; then hooks=1; fi
-apt_paths="apt/ packages/build.sh packages/dodobian-archive-keyring/ .github/workflows/apt.yml" # as apt.yml
+apt_paths="apt/ packages/build.sh packages/dodotux-archive-keyring/ .github/workflows/apt.yml" # as apt.yml
 # shellcheck disable=SC2086 # paths without spaces
 if changes $apt_paths; then archive=1; fi
 if [ -n "$theme$hooks$archive" ]; then
@@ -107,8 +107,8 @@ if [ -n "$archive" ]; then
 	# untracked files anywhere, and no ignored ones in the keyring package, which is built by copying
 	# its directory as it is.
 	if ! git diff --quiet || [ -n "$(git ls-files --others --exclude-standard)" ] ||
-		[ -n "$(git ls-files --others -- packages/dodobian-archive-keyring/)" ]; then
-		refuse "unstaged or untracked files (or ignored ones in packages/dodobian-archive-keyring/): the archive tests run on the working tree, so stage, stash or remove them"
+		[ -n "$(git ls-files --others -- packages/dodotux-archive-keyring/)" ]; then
+		refuse "unstaged or untracked files (or ignored ones in packages/dodotux-archive-keyring/): the archive tests run on the working tree, so stage, stash or remove them"
 	elif [ ! -f apt/test.sh ]; then
 		echo "pre-commit: apt/test.sh is not in this commit: the archive tests did NOT run" >&2
 	elif ! clean_env apt/test.sh >"$logs/apt" 2>&1; then

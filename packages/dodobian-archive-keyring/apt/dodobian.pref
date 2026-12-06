@@ -1,9 +1,0 @@
-# Installed by dodobian-archive-keyring.
-# Packages from the Dodobian archive win over Debian's even when Debian has a higher version: we
-# rebuild some Debian packages with our patches (version +dodobian<N>), and a new Debian revision
-# would otherwise replace our build on upgrade. Above 990, so a system with APT::Default-Release
-# keeps them too; below 1000, so apt never downgrades what is installed. Matched by host name, which
-# only the archive's own source (signed by our key only) can claim.
-Package: *
-Pin: origin apt.dodobian.org
-Pin-Priority: 995

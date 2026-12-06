@@ -1,5 +1,0 @@
-dodobian-archive-keyring (0.1.0) unstable; urgency=medium
-
-  * First release: the archive key, the forky-testing source and the origin pin.
-
- -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sat, 28 Nov 2026 18:00:00 +0400

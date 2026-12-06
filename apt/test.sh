@@ -7,12 +7,12 @@
 # keyring, gh is a stub that hands out prepared "CI runs", and the upload target is a local
 # directory reached through the same rsync an upload uses.
 #
-# Usage: apt/test.sh [case...]     every case, or the named ones (fetch build_guards release pin keygen)
+# Usage: apt/test.sh [case...]     every case, or the named ones (fetch build_guards release rename pin keygen)
 # APT_TEST_RELEASE and APT_TEST_KEYGEN run the cases against another copy of a script: that is how a
 # new case is proven to fail, once, by breaking its guard in a copy (the result goes in the commit
 # message; the broken copies are not kept).
 # Needs docker, bash, git (this clone's history: HEAD and two parents), gpg, rsync. Installs nothing on the host;
-# leaves only build/dodobian-archive-keyring, a normal build of the package; the packages of a real
+# leaves only build/dodotux-archive-keyring, a normal build of the package; the packages of a real
 # release in build/apt/ are never touched.
 # SC2015: ok and bad always return 0, so "test && ok || bad" is an if-then-else here.
 # SC2016: the single-quoted strings are scripts run inside the container, expanded there.
@@ -22,8 +22,11 @@ export LC_ALL=C
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 image=${DODOBIAN_BUILD_IMAGE:-debian:forky@sha256:f3671d5a279b1ae356c7318ce6cdb84c600c2063d708ee97d3cce607bebfb85a}
+# The repository whose CI runs a release takes, and the Origin and Label of its Release file.
+repo=dodotux/dodotux
+origin=Dodotux
 suite=forky-testing
-work=$(mktemp -d "${TMPDIR:-/tmp}/dodobian-apt-test.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/dodotux-apt-test.XXXXXX")
 cleanup() {
 	gpgconf --homedir "$work/gnupg" --kill gpg-agent 2>/dev/null
 	for d in "$work"/kg-*/gnupg; do [ -d "$d" ] && gpgconf --homedir "$d" --kill gpg-agent 2>/dev/null; done
@@ -84,24 +87,33 @@ fixtures() {
 			{ say "keygen failed:"; tail -5 "$kg/log"; exit 2; }
 	done
 	export GNUPGHOME=$work/kg-main/gnupg
-	key=$work/kg-main/packages/dodobian-archive-keyring/keyrings/dodobian-archive-keyring.asc
-	otherkey=$work/kg-other/packages/dodobian-archive-keyring/keyrings/dodobian-archive-keyring.asc
+	key=$work/kg-main/packages/dodotux-archive-keyring/keyrings/dodotux-archive-keyring.asc
+	otherkey=$work/kg-other/packages/dodotux-archive-keyring/keyrings/dodotux-archive-keyring.asc
 	export DODOBIAN_ARCHIVE_KEY=$key
 
 	# The keyring package as packages/build.sh builds it, with the test key put in its place.
-	sh "$root/packages/build.sh" dodobian-archive-keyring >"$work/keyring-build.log" 2>&1 ||
+	sh "$root/packages/build.sh" dodotux-archive-keyring >"$work/keyring-build.log" 2>&1 ||
 		{ say "keyring package build failed:"; tail -5 "$work/keyring-build.log"; exit 2; }
 	mkdir -p "$work/kr"
-	cp "$root"/build/dodobian-archive-keyring/*.deb "$root"/build/dodobian-archive-keyring/*.dsc \
-		"$root"/build/dodobian-archive-keyring/*.tar.xz "$work/kr/"
+	cp "$root"/build/dodotux-archive-keyring/*.deb "$root"/build/dodotux-archive-keyring/*.dsc \
+		"$root"/build/dodotux-archive-keyring/*.tar.xz "$work/kr/"
+	# The file names of the two packages the source builds: the keyring and the empty transitional
+	# package of the archive's old name.
+	krdeb=$(basename "$work"/kr/dodotux-archive-keyring_*_all.deb)
+	olddeb=$(basename "$work"/kr/dodobian-archive-keyring_*_all.deb)
+	[ -f "$work/kr/$krdeb" ] && [ -f "$work/kr/$olddeb" ] || { say "the keyring build did not give both packages"; exit 2; }
 	cp "$key" "$work/kr/test.asc"; cp "$otherkey" "$work/kr/other.asc"
 	in_image '
-		cd /w/kr; deb=$(ls dodobian-archive-keyring_*_all.deb)
-		repack() { # <out> <edit>
-			rm -rf t && dpkg-deb -R "$deb" t && eval "$2" && dpkg-deb --root-owner-group -b t "$1" >/dev/null; }
-		k=t/usr/share/keyrings/dodobian-archive-keyring.asc
-		repack good.deb "cp test.asc $k"
-		repack lying.deb "cp other.asc $k"
+		cd /w/kr
+		repack() { # <package file> <out> <edit>
+			rm -rf t && dpkg-deb -R "$1" t && eval "$3" && dpkg-deb --root-owner-group -b t "$2" >/dev/null; }
+		deb=$(ls dodotux-archive-keyring_*_all.deb); old=$(ls dodobian-archive-keyring_*_all.deb)
+		k=t/usr/share/keyrings/dodotux-archive-keyring.asc
+		repack "$deb" good.deb "cp test.asc $k"
+		repack "$deb" lying.deb "cp other.asc $k"
+		# The transitional package as built (empty), and one that brings a key under the old name.
+		cp "$old" empty.deb
+		repack "$old" smuggling.deb "mkdir -p t/usr/share/keyrings && cp other.asc t/usr/share/keyrings/dodobian-archive-keyring.asc"
 		rm -rf t'
 
 	# Stand-ins for our other packages: labwc for two architectures with a debug package beside it,
@@ -119,14 +131,19 @@ fixtures() {
 	# What gh run download hands out: one directory per artifact, as CI names them.
 	art() { # <dir> <artifact name> <files...>
 		local d=$1/$2; shift 2; mkdir -p "$d"; cp "$@" "$d/"; }
-	for set in good lying; do
+	# good: the keyring with the archive key and the empty transitional package. lying: a keyring
+	# with another key. smuggling: a key brought under the old name.
+	for set in good lying smuggling; do
 		a=$work/art-$set
 		art "$a" labwc-amd64 "$work"/pkgs/labwc_*_amd64.deb "$work"/pkgs/labwc-dbgsym_*.deb
 		art "$a" labwc-arm64 "$work"/pkgs/labwc_*_arm64.deb "$work"/pkgs/dodo-theme_*_all.deb
 		art "$a" dodo-session-all "$work"/pkgs/dodo-session_*.deb
 		art "$a" dodo-theme-all "$work"/pkgs/dodo-theme_*.deb
-		art "$a" dodobian-archive-keyring-all "$work/kr/$set.deb" "$work"/kr/*.dsc "$work"/kr/*.tar.xz
-		mv "$a/dodobian-archive-keyring-all/$set.deb" "$a/dodobian-archive-keyring-all/dodobian-archive-keyring_0.1.0_all.deb"
+		art "$a" dodotux-archive-keyring-all "$work"/kr/*.dsc "$work"/kr/*.tar.xz
+		case $set in lying) kr=lying.deb ;; *) kr=good.deb ;; esac
+		case $set in smuggling) old=smuggling.deb ;; *) old=empty.deb ;; esac
+		cp "$work/kr/$kr" "$a/dodotux-archive-keyring-all/$krdeb"
+		cp "$work/kr/$old" "$a/dodotux-archive-keyring-all/$olddeb"
 	done
 
 	# gh: answers from STUB_* only. rsync: logs every call, then does the real thing.
@@ -147,7 +164,7 @@ fixtures() {
 
 	# Upload targets: one empty, one that already holds a release, one that cannot be reached.
 	conf() { mkdir -p "$work/cfg-$1/dodobian"; printf "upload_to='%s'\nupload_ssh='%s'\n" "$2" "$3" >"$work/cfg-$1/dodobian/release.conf"; }
-	mkdir -p "$work/t-held/dists/$suite"; echo "Origin: Dodobian" >"$work/t-held/dists/$suite/Release"
+	mkdir -p "$work/t-held/dists/$suite"; echo "Origin: $origin" >"$work/t-held/dists/$suite/Release"
 	conf held "$work/t-held/" ssh
 	conf down "nobody@127.0.0.1:apt/" "ssh -p 1 -o ConnectTimeout=3 -o BatchMode=yes"
 }
@@ -177,7 +194,6 @@ fresh_target() { rm -rf "$work/t-$1"; mkdir -p "$work/t-$1"; mkdir -p "$work/cfg
 
 case_fetch() {
 	step "fetch: only this repository's push or manual runs on dev's history, or scheduled rebuilds, ahead of main"
-	local repo=dodobian/dodobian
 	reset_remote
 	run_as good 1 "$repo push dev $dev success packages"
 	expect "run of dev" pass "CI run 1" "" rel f held fetch &&
@@ -214,11 +230,15 @@ case_fetch() {
 
 case_build_guards() {
 	step "build: an empty state publishes only where the target holds nothing"
-	run_as lying 1 "dodobian/dodobian push dev $dev success packages"
+	run_as lying 1 "$repo push dev $dev success packages"
 	expect "fetch a keyring that lies" pass "CI run 1" "" rel f held fetch || return 1
 	fresh_target lie
 	expect "keyring carrying another key refused" fail "another key" "" rel lie lie build
-	run_as good 1 "dodobian/dodobian push dev $dev success packages"
+	run_as smuggling 1 "$repo push dev $dev success packages"
+	expect "fetch a transitional package that brings a key" pass "CI run 1" "" rel f held fetch || return 1
+	fresh_target smug
+	expect "a key under the old package name refused" fail "must be empty" "" rel smug smug build
+	run_as good 1 "$repo push dev $dev success packages"
 	expect "fetch" pass "CI run 1" "" rel f held fetch || return 1
 	expect "empty state, target holds a release: refused" fail "holds a release" "" rel e1 held build
 	expect "empty state, target unreachable: refused" fail "cannot ask" "" rel e2 down build
@@ -226,7 +246,7 @@ case_build_guards() {
 
 case_release() {
 	step "build, sign, check, upload into an empty target"
-	run_as good 1 "dodobian/dodobian push dev $dev success packages"
+	run_as good 1 "$repo push dev $dev success packages"
 	expect "fetch" pass "CI run 1" "" rel f held fetch || return 1
 	fresh_target a
 	expect "build on an empty state, empty target" pass "next: apt/release.sh sign" "" rel a a build || return 1
@@ -234,9 +254,9 @@ case_release() {
 	expect "check" pass "checked; next" "" rel a a check || return 1
 	# A refused fetch (a typo in the run id, a red run) keeps what was signed and checked.
 	run_as good 2 "someone/fork push dev $dev success packages"
-	expect "a refused fetch after check" fail "not dodobian/dodobian" "" rel a a fetch 2
+	expect "a refused fetch after check" fail "not $repo" "" rel a a fetch 2
 	[ -s "$work/st-a/checked" ] && ok "a refused fetch keeps the check" || bad "a refused fetch voided the check"
-	run_as good 1 "dodobian/dodobian push dev $dev success packages"
+	run_as good 1 "$repo push dev $dev success packages"
 	expect "upload refused when the target cannot be asked" fail "cannot ask" "yes" rel a down upload
 	expect "upload answered no sends nothing" fail "not uploaded" "no" rel a a upload
 	[ -z "$(ls -A "$work/t-a")" ] && ok "target still empty after no" || bad "files sent after no"
@@ -290,11 +310,42 @@ case_release() {
 	expect "upload after an unsigned rebuild refused" fail "not checked" "yes" rel a a upload
 }
 
+# The archive was published as Dodobian before it was renamed: aptly keeps the Origin and Label of
+# the first publication, so a build must publish the suite anew, and lose no package doing it.
+case_rename() {
+	step "a suite published under the old Origin and Label is published anew"
+	run_as good 1 "$repo push dev $dev success packages"
+	expect "fetch" pass "CI run 1" "" rel f held fetch || return 1
+	fresh_target r
+	# The state as the old release.sh left it: this script with the old name in its place.
+	sed "s/^origin=$origin\$/origin=Dodobian/" "$work/clone/apt/release.sh" >"$work/clone/apt/release-old.sh"
+	grep -qx 'origin=Dodobian' "$work/clone/apt/release-old.sh" || { bad "could not make the release.sh of the old name"; return 1; }
+	cp "$work/clone/apt/release.sh" "$work/release-new.sh"
+	cp "$work/clone/apt/release-old.sh" "$work/clone/apt/release.sh"
+	expect "build under the old name" pass "next: apt/release.sh sign" "" rel r r build
+	cp "$work/release-new.sh" "$work/clone/apt/release.sh"; rm -f "$work/clone/apt/release-old.sh"
+	local rel_file=$work/st-r/public/dists/$suite/Release
+	grep -qx 'Origin: Dodobian' "$rel_file" && ok "the old state says Origin: Dodobian" || { bad "the old state has no Origin: Dodobian"; return 1; }
+	local before; before=$(awk '/^Package: /{ p = $2 } /^Version: /{ print p, $2 }' "$work/st-r/public/dists/$suite/main/binary-amd64/Packages" | sort -u)
+	# A snapshot is named by the second it is made in: the second build must not share one with the first.
+	sleep 1
+	expect "build after the rename publishes anew" pass "publishing $suite anew" "" rel r r build || return 1
+	grep -qx "Origin: $origin" "$rel_file" && grep -qx "Label: $origin" "$rel_file" &&
+		ok "Release names $origin" || bad "Release after the rename: $(grep -e '^Origin' -e '^Label' "$rel_file" | tr '\n' ' ')"
+	local after; after=$(awk '/^Package: /{ p = $2 } /^Version: /{ print p, $2 }' "$work/st-r/public/dists/$suite/main/binary-amd64/Packages" | sort -u)
+	[ -n "$before" ] && [ "$before" = "$after" ] && ok "every package is still published" || bad "packages changed by the rename: before [$before] after [$after]"
+	local missing=0 f
+	while read -r f; do [ -f "$work/st-r/public/$f" ] || missing=1; done < <(sed -n 's/^Filename: //p' "$work/st-r/public/dists/$suite/main/binary-amd64/Packages")
+	[ "$missing" = 0 ] && ok "every published file is in the pool" || bad "a file the index names is not in the pool"
+	expect "sign after the rename" pass "signed with" "" rel r r sign || return 1
+	expect "check after the rename" pass "checked; next" "" rel r r check
+}
+
 case_pin() { # <keyring deb> : a release whose keyring is that package must pass check
 	step "check with keyring $1"
-	run_as good 1 "dodobian/dodobian push dev $dev success packages"
+	run_as good 1 "$repo push dev $dev success packages"
 	expect "fetch" pass "CI run 1" "" rel f held fetch || return 1
-	cp "$work/kr/$1" "$work/incoming/dodobian-archive-keyring_0.1.0_all.deb"
+	cp "$work/kr/$1" "$work/incoming/$krdeb"
 	fresh_target "p$1"
 	expect "build with $1" pass "next: apt/release.sh sign" "" rel "p$1" "p$1" build || return 1
 	expect "sign with $1" pass "signed with" "" rel "p$1" "p$1" sign || return 1
@@ -320,7 +371,7 @@ case_keygen() {
 			apt-get update -qq >/dev/null && apt-get install -y -qq gnupg >/dev/null 2>&1
 			chown -R root /k/gnupg; export GNUPGHOME=/k/gnupg; set -m
 			PATH=/k/bin:$PATH '"$sh"' /k/apt/keygen.sh /k/out 2>/k/err & p=$!
-			while ! gpg --list-keys "=Dodobian Archive Signing Key" >/dev/null 2>&1; do sleep 0.2; done
+			while ! gpg --list-keys "=Dodotux Archive Signing Key" >/dev/null 2>&1; do sleep 0.2; done
 			sleep 1; kill -INT -$p; wait $p; echo "exit $?" >>/k/err; chown -R '"$(id -u):$(id -g)"' /k' >/dev/null 2>&1
 		if grep -q 'To start over' "$k/err" && grep -q 'exit 130' "$k/err"; then ok "Ctrl-C under $sh says how to start over"
 		else bad "Ctrl-C under $sh: $(tail -n 2 "$k/err" 2>/dev/null | tr '\n' ' ')"; fi
@@ -332,11 +383,11 @@ case_keygen() {
 RELEASE=${APT_TEST_RELEASE:-$root/apt/release.sh}
 KEYGEN=${APT_TEST_KEYGEN:-$root/apt/keygen.sh}
 fixtures
-if [ $# -eq 0 ]; then set -- fetch build_guards release pin keygen; fi
+if [ $# -eq 0 ]; then set -- fetch build_guards release rename pin keygen; fi
 for c in "$@"; do
 	case $c in
 	pin) case_pin good.deb ;;
-	fetch | build_guards | release | keygen) "case_$c" ;;
+	fetch | build_guards | release | rename | keygen) "case_$c" ;;
 	*) say "no such case: $c"; exit 2 ;;
 	esac
 done

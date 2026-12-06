@@ -1,3 +1,0 @@
-keyrings/dodobian-archive-keyring.asc  usr/share/keyrings/
-apt/dodobian.sources                   usr/share/dodobian-archive-keyring/
-apt/dodobian.pref                      usr/share/dodobian-archive-keyring/

@@ -1,0 +1,75 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodobian authors
+#
+# On a first install (preinst left a mark), dpkg's vendor becomes Dodotux, whose parent is
+# Debian, unless the administrator had pointed /etc/dpkg/origins/default somewhere other than
+# Debian or Dodobian, the vendor of the package this one replaces. No package owns that link:
+# base-files only creates it when it is missing. An upgrade never touches it, so an
+# administrator who set it back to Debian keeps that.
+#
+# The same first install, on a machine that has dodobian-desktop, takes over what the
+# administrator changed under that package's file names: its login screen and Firefox settings,
+# and a zram file of the old name in /etc. dodobian-desktop is still unpacked then (its
+# transitional version pre-depends on this package), so its files are where it left them.
+#
+# systemd rereads units for the greetd drop-in; greetd itself is not restarted, as that would end
+# a running session.
+set -eu
+
+pending=/var/lib/dodotux-nest/vendor-pending
+
+# The md5sum dpkg recorded for a conffile of a package, or nothing.
+recorded() { # <package> <conffile>
+	dpkg-query -W -f='${Conffiles}\n' "$1" 2>/dev/null | awk -v f="$2" '$1 == f { print $2 }'
+}
+
+# A conffile of dodobian-desktop the administrator changed becomes ours of the new name, as long
+# as ours is still the one we ship: nobody is asked, and nothing an administrator already wrote
+# under the new name is replaced.
+carry() { # <old conffile> <new conffile>
+	[ -f "$1" ] && [ -f "$2" ] || return 0
+	was=$(recorded dodobian-desktop "$1")
+	ours=$(recorded dodotux-nest "$2")
+	[ -n "$was" ] && [ -n "$ours" ] || return 0
+	[ "$(md5sum < "$1" | cut -d' ' -f1)" != "$was" ] || return 0
+	[ "$(md5sum < "$2" | cut -d' ' -f1)" = "$ours" ] || return 0
+	cp -p "$1" "$2"
+	echo "dodotux-nest: kept your $1 as $2"
+}
+
+case "$1" in
+	configure)
+		if [ -e "$pending" ]; then
+			link=/etc/dpkg/origins/default
+			if [ ! -e "$link" ] && [ ! -L "$link" ]; then
+				ln -s dodotux "$link"
+			elif [ -L "$link" ]; then
+				case $(readlink "$link") in
+					debian|dodobian) ln -sfn dodotux "$link" ;;
+				esac
+			fi
+			carry /etc/greetd/dodobian.toml /etc/greetd/dodotux.toml
+			carry /etc/firefox-esr/dodobian.js /etc/firefox-esr/dodotux.js
+			# Not the GRUB file: the old one knows only the old name of the system, and under the
+			# new name it would let GRUB move to another EFI directory. A changed one is kept beside
+			# ours as dodobian.cfg.dpkg-bak when dodobian-desktop goes.
+			# A zram file of the old name in /etc replaced ours of that name; ours has a new name.
+			z=/etc/systemd/zram-generator.conf.d
+			if { [ -e "$z/dodobian.conf" ] || [ -L "$z/dodobian.conf" ]; } &&
+				[ ! -e "$z/dodotux.conf" ] && [ ! -L "$z/dodotux.conf" ]; then
+				mv "$z/dodobian.conf" "$z/dodotux.conf"
+				echo "dodotux-nest: renamed your $z/dodobian.conf to dodotux.conf"
+			fi
+			rm -f "$pending"
+			rmdir "${pending%/*}" 2>/dev/null || true
+		fi
+		if [ -d /run/systemd/system ]; then
+			systemctl daemon-reload || true
+		fi
+		;;
+esac
+
+#DEBHELPER#
+
+exit 0

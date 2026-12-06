@@ -1,0 +1,22 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodobian authors
+#
+# An upgrade from dodobian-desktop before 0.2.0 that is aborted puts base-files' os-release back,
+# as postinst would have.
+set -eu
+
+keep=/usr/lib/os-release.debian.dodobian-desktop
+
+case "$1" in
+	abort-upgrade)
+		if [ -e "$keep" ] && [ ! -e /usr/lib/os-release.debian ]; then
+			mv "$keep" /usr/lib/os-release.debian
+		fi
+		rm -f "$keep"
+		;;
+esac
+
+#DEBHELPER#
+
+exit 0

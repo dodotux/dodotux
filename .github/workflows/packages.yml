@@ -37,9 +37,9 @@ jobs:
           - { package: chamarel-icon-theme, arch: all, runner: ubuntu-24.04 }
           - { package: dodo-theme, arch: all, runner: ubuntu-24.04 }
           - { package: dodo-session, arch: all, runner: ubuntu-24.04 }
-          - { package: dodo-desktop, arch: all, runner: ubuntu-24.04 }
-          - { package: dodobian-desktop, arch: all, runner: ubuntu-24.04 }
-          - { package: dodobian-archive-keyring, arch: all, runner: ubuntu-24.04 }
+          - { package: dodotux, arch: all, runner: ubuntu-24.04 }
+          - { package: dodotux-nest, arch: all, runner: ubuntu-24.04 }
+          - { package: dodotux-archive-keyring, arch: all, runner: ubuntu-24.04 }
           - { package: libxfce4windowing, arch: amd64, runner: ubuntu-24.04 }
           - { package: libxfce4windowing, arch: arm64, runner: ubuntu-24.04-arm }
           - { package: libxfce4ui, arch: amd64, runner: ubuntu-24.04 }

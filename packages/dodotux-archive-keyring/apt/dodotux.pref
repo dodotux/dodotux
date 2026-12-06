@@ -1,0 +1,15 @@
+# Installed by dodotux-archive-keyring.
+# Packages from the Dodotux archive win over Debian's even when Debian has a higher version: we
+# rebuild some Debian packages with our patches, and a new Debian revision would otherwise replace
+# our build on upgrade. Above 990, so a system with APT::Default-Release keeps them too; below 1000,
+# so apt never downgrades what is installed. Matched by host name, which only the archive's own
+# source (signed by our key only) can claim.
+Package: *
+Pin: origin apt.dodotux.org
+Pin-Priority: 995
+
+# The archive's address before December 2026. A machine set up from it reads it until this package
+# replaces its source; the lists it fetched there keep their priority until the next apt update.
+Package: *
+Pin: origin apt.dodobian.org
+Pin-Priority: 995
