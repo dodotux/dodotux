@@ -31,7 +31,8 @@ Exit:   0 every needle turned its check red (or is marked "twice"); 1 a needle s
 First the test runs in an unbroken copy, once for each trim the needles use (and once untrimmed if a
 needle has none): it must pass (exit 0, no failed line), or no needle can mean anything (a file
 missing from "copy" fails every check in every copy). Then each needle:
-  red        the test printed a failed line for "check": the check is proven
+  red        the test printed a failed line for "check" (its label is the check, or the check and then
+             ":" or " (", so "refuses" is not "refuses an unknown operation"): the check is proven
   GREEN      the test answered (exit 0 or 1) without failing "check": the check is not proven
   twice      green as above, and the needle says why (the code is guarded twice)
   MISS       "old" (or a trim marker) does not occur exactly once: the needle did not go in
@@ -39,7 +40,8 @@ missing from "copy" fails every check in every copy). Then each needle:
              --timeout, or the needle's file or the test leads out of its copy through a link
 Each copy lives in a directory of its own under $TMPDIR; the test runs there with TMPDIR set to a
 directory of the copy's own, without the caller's git variables, in a process group of its own
-that is killed when it ends, at --timeout and on an interrupt. Its stdout and stderr go to files,
+that is killed when it ends, at --timeout and on TERM, INT or HUP (a child that leaves the group,
+with setsid or as a daemon, is beyond it). Its stdout and stderr go to files,
 and the tail of stderr is shown for an outcome that needs a look. The copy is removed; a copy that
 cannot be (files a container wrote as root) is named on stderr. Containers a test starts are not
 stopped by this tool.
@@ -71,7 +73,7 @@ class Refused(Exception):
 
 
 class Interrupted(BaseException):
-    """SIGTERM, raised in the main thread: like KeyboardInterrupt, never caught as an error."""
+    """A stop was asked: raised by the main thread after the sweep, never caught as an error."""
 
 
 def relative(value, what):
@@ -154,6 +156,12 @@ def tail(path, lines=2):
     return " / ".join(text[-lines:])
 
 
+def names(label, check):
+    """Is this failed line's label that check? The whole label, or the check and then ':' or ' (':
+    'refuses' is not 'refuses an unknown operation', but 'adds' is 'adds: got 1'."""
+    return label == check or label.startswith(check + ":") or label.startswith(check + " (")
+
+
 def kill(proc):
     try:
         os.killpg(proc.pid, signal.SIGKILL)
@@ -199,11 +207,15 @@ def attempt(n, test, copy, fail, timeout):
         env["TMPDIR"] = str(tmp)
         out, err = base / "stdout", base / "stderr"
         with open(out, "wb") as fo, open(err, "wb") as fe:
-            # A process group of its own: a timeout, an interrupt or the test's end stops all of it.
-            proc = subprocess.Popen([str(script)], cwd=tree, env=env, stdin=subprocess.DEVNULL,
-                                    stdout=fo, stderr=fe, start_new_session=True)
-        with LOCK:
-            LIVE.add(proc)
+            # Started and registered in one step under the lock, and only while no stop is asked: the
+            # main thread's sweep (under the same lock) either sees it or prevents it.
+            with LOCK:
+                if STOP.is_set():
+                    return "NO TEST", "interrupted before it started"
+                # A process group of its own: a timeout, a stop or the test's end kills all of it.
+                proc = subprocess.Popen([str(script)], cwd=tree, env=env, stdin=subprocess.DEVNULL,
+                                        stdout=fo, stderr=fe, start_new_session=True)
+                LIVE.add(proc)
         try:
             try:
                 rc = proc.wait(timeout=timeout)
@@ -219,7 +231,7 @@ def attempt(n, test, copy, fail, timeout):
             return "NO TEST", "interrupted"
         failed = [line[len(fail):].lstrip(" :")
                   for line in out.read_text(encoding="utf-8", errors="replace").splitlines()
-                  if line.startswith(fail)]
+                  if line.startswith(fail) and line[len(fail):len(fail) + 1] in ("", " ", ":")]
         if rc not in (0, 1):
             why = f"exit {rc}" if rc >= 0 else f"killed by signal {-rc}"
             return "NO TEST", f"{why}: no answer; stderr: {tail(err)}"
@@ -228,7 +240,7 @@ def attempt(n, test, copy, fail, timeout):
                 return "NO TEST", (f"the unbroken test fails ({len(failed)} failed, exit {rc}): "
                                    f"{' / '.join(failed[:2])}; stderr: {tail(err)}")
             return "red", "passes unbroken"
-        if any(f.startswith(n["check"]) for f in failed):
+        if any(names(f, n["check"]) for f in failed):
             return "red", f"{len(failed)} failed"
         if "twice" in n:
             return "twice", n["twice"]
@@ -253,13 +265,30 @@ def cell(text):
     return " ".join(text.split()).replace("|", "\\|")
 
 
-def stop_everything(signum=None, frame=None):
+def asked_to_stop(signum, frame):
+    """TERM, INT, HUP: only the flag. The main thread does the stopping, outside any handler, so a
+    signal can never land in the middle of the lock or of a start."""
     STOP.set()
+
+
+def sweep():
+    """Kill every running test's group; a worker not yet started sees the flag under the lock."""
     with LOCK:
         for proc in list(LIVE):
             kill(proc)
-    if signum is not None:
-        raise Interrupted()
+
+
+def run_all(pool, jobs):
+    """Submit jobs {key: args} to the pool and wait for all of them, watching for a stop."""
+    futures = {key: pool.submit(run, *a) for key, a in jobs.items()}
+    while True:
+        done, pending = concurrent.futures.wait(futures.values(), timeout=0.2)
+        if STOP.is_set():
+            sweep()
+            pool.shutdown(wait=True, cancel_futures=True)  # the workers remove their copies
+            raise Interrupted()
+        if not pending:
+            return {key: f.result() for key, f in futures.items()}
 
 
 def main():
@@ -281,30 +310,27 @@ def main():
         if not wanted <= set(numbers):
             raise Refused(f"--only: the file has needles 1 to {len(needles)}")
         numbers = sorted(wanted)
-    signal.signal(signal.SIGTERM, stop_everything)
+    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(s, asked_to_stop)
     trims = []
     for k in numbers:
         t = needles[k - 1].get("trim")
         if t not in trims:
             trims.append(t)
-    for t in trims:
-        unbroken = {"file": test, "old": None, "check": ""}
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=args.j)
+    unbroken = {}
+    for i, t in enumerate(trims):
+        u = {"file": test, "old": None, "check": ""}
         if t is not None:
-            unbroken["trim"] = t
-        outcome, note = run(0, unbroken, test, copy, fail, args.timeout)
-        if outcome == "MISS" and t is not None:
+            u["trim"] = t
+        unbroken[i] = (0, u, test, copy, fail, args.timeout)
+    for i, (outcome, note) in run_all(pool, unbroken).items():
+        if outcome == "MISS" and trims[i] is not None:
             continue  # the needles with this trim will say MISS themselves
         if outcome != "red":
+            pool.shutdown(wait=True)
             raise Refused(f"no needle can mean anything: {note}")
-    pool = concurrent.futures.ThreadPoolExecutor(max_workers=args.j)
-    try:
-        futures = {k: pool.submit(run, k, needles[k - 1], test, copy, fail, args.timeout) for k in numbers}
-        results = {k: f.result() for k, f in futures.items()}
-    except (KeyboardInterrupt, Interrupted):
-        stop_everything()
-        pool.shutdown(wait=True, cancel_futures=True)
-        print("needles: interrupted: the running tests were stopped and their copies removed", file=sys.stderr)
-        return 130
+    results = run_all(pool, {k: (k, needles[k - 1], test, copy, fail, args.timeout) for k in numbers})
     pool.shutdown(wait=True)
     print("| # | file | needle | check | outcome |")
     print("|---|---|---|---|---|")
@@ -330,8 +356,8 @@ if __name__ == "__main__":
         print(f"needles: {e}", file=sys.stderr)
         code = 2
     except (KeyboardInterrupt, Interrupted):
-        stop_everything()
-        print("needles: interrupted", file=sys.stderr)
+        print("needles: interrupted: the running tests were stopped and their copies removed",
+              file=sys.stderr)
         code = 130
     except BrokenPipeError:
         code = 2

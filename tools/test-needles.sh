@@ -39,11 +39,12 @@ cat >"$r/t/test-calc.sh" <<'EOF'
 #!/bin/sh
 here=$(cd "$(dirname "$0")" && pwd)
 f=0
-c() { got=$("$here/calc.sh" $2 2>/dev/null) || got=refused; if [ "$got" = "$3" ]; then echo "PASS $1"; else printf 'FAIL %s \377\n' "$1"; f=$((f + 1)); fi; }
+c() { got=$("$here/calc.sh" $2 2>/dev/null) || got=refused; if [ "$got" = "$3" ]; then echo "PASS $1"; else printf 'FAIL %s: got %s \377\n' "$1" "$got"; f=$((f + 1)); fi; }
 c "adds" "add 2 3" 5
 c "negates" "neg 4" -4
 c "refuses an unknown operation" "mul 2 3" refused
 [ -z "${GIT_DIR:-}${GIT_INDEX_FILE:-}" ] || { echo "FAIL git variables of the caller"; f=$((f + 1)); }
+echo "FAILURES: $f"
 # --- slow
 sleep "${SLOW:-0}"
 # --- end
@@ -53,14 +54,15 @@ EOF
 sed 's/FAIL/NOT OK/' "$r/t/test-calc.sh" >"$r/t/test-notok.sh"
 # The same checks, but the failures go to stderr, where a failed line does not count.
 # shellcheck disable=SC2016 # a sed program, $1 is the test's own
-sed 's/printf .FAIL %s \\377\\n. "\$1"/echo "FAIL $1" >\&2/' "$r/t/test-calc.sh" >"$r/t/test-stderr.sh"
+sed 's/printf .FAIL %s: got %s \\377\\n. "\$1" "\$got"/echo "FAIL $1" >\&2/' "$r/t/test-calc.sh" >"$r/t/test-stderr.sh"
 # shellcheck disable=SC2016 # the scripts are text; $!, $0 and $SLOWPID are theirs
 {
 	# Crashes (exit 127) when calc.sh adds into the word "crash", else passes.
 	printf '#!/bin/sh\n[ "$(sh "$(dirname "$0")/calc.sh" add 1 1)" != crash ] || exit 127\necho "PASS adds"\n' >"$r/t/test-crash.sh"
 	printf '#!/bin/sh\nsleep 60 &\necho $! >"$SLOWPID"\nwait\n' >"$r/t/hang.sh"
 	# A child that leaves the group and keeps stdout and stderr open: the runner must not wait for it.
-	printf '#!/bin/sh\nsetsid sleep 30 &\nsleep 60\n' >"$r/t/hang-setsid.sh"
+	# It is beyond the runner's reach (needles.py says so); this test kills it itself.
+	printf '#!/bin/sh\nsetsid sleep 30 &\necho $! >"$SETSIDPID"\nsleep 60\n' >"$r/t/hang-setsid.sh"
 	# A test that passes and leaves a child behind in its group.
 	printf '#!/bin/sh\nsleep 60 &\necho $! >"$SLOWPID"\n"$(dirname "$0")/test-calc.sh"\n' >"$r/t/leave.sh"
 }
@@ -74,7 +76,7 @@ run() {
 	label=$1 want=$2 pats=$3
 	printf '%s\n' "$4" >"$work/n.json"
 	shift 4
-	TMPDIR=$work/tmp SLOW=${slow:-0} SLOWPID=$work/slow.pid python3 "$r/tools/needles.py" "$work/n.json" "$@" \
+	TMPDIR=$work/tmp SLOW=${slow:-0} SLOWPID=$work/slow.pid SETSIDPID=$work/setsid.pid python3 "$r/tools/needles.py" "$work/n.json" "$@" \
 		>"$work/out" 2>"$work/err" && rc=0 || rc=$?
 	why=
 	[ "$rc" = "$want" ] || why="exit $rc, want $want"
@@ -100,6 +102,8 @@ zero='{"file": "t/calc.sh", "old": "$(($2 + $3))", "new": "0", "check": "adds"}'
 echo "== outcomes"
 run "a break its check sees: red, exit 0" 0 "| 1 | t/calc.sh | add subtracts | adds | red=1;needles: 1 red, 0 twice, 0 GREEN, 0 MISS, 0 NO TEST=1" "{$head, \"needles\": [$red]}"
 run "a break no check sees: GREEN, exit 1" 1 "| GREEN (=1" "{$head, \"needles\": [$quiet]}"
+# shellcheck disable=SC2016 # JSON with shell code in it, kept literal
+run "a check is a whole label: 'refuses' is not 'refuses an unknown operation': GREEN" 1 "| GREEN (=1" "{$head, \"needles\": [{\"file\": \"t/calc.sh\", \"old\": \"*) echo \\\"calc: unknown operation\\\" >&2; exit 2 ;;\", \"new\": \"*) echo 6 ;;\", \"check\": \"refuses\"}]}"
 run "red, but not on its own check: GREEN" 1 "| GREEN (=1" "{$head, \"needles\": [{\"file\": \"t/calc.sh\", \"old\": \"\$((\$2 + \$3))\", \"new\": \"0\", \"check\": \"negates\"}]}"
 run "a check is the start of the failed line's label, not any part of it: GREEN" 1 "| GREEN (=1" "{$head, \"needles\": [{\"file\": \"t/calc.sh\", \"old\": \"\$((\$2 + \$3))\", \"new\": \"0\", \"check\": \"dds\"}]}"
 run "green and marked twice: twice, exit 0, with its reason" 0 "| twice (stderr is not looked at)=1" "{$head, \"needles\": [{\"file\": \"t/calc.sh\", \"old\": \"calc: unknown operation\", \"new\": \"calc: ?\", \"check\": \"refuses\", \"twice\": \"stderr is not looked at\"}]}"
@@ -121,13 +125,19 @@ echo "== processes, time, copies"
 started=$(date +%s)
 run "a test past --timeout: refused at the unbroken run, exit 2" 2 "| =0" '{"test": "t/hang.sh", "copy": ["t/calc.sh", "t/hang.sh"], "needles": [{"file": "t/calc.sh", "old": "add)", "new": "plus)", "check": "adds"}]}' --timeout 2
 took=$(($(date +%s) - started))
-if [ "$took" -lt 20 ]; then ok "... and it ends at the timeout (${took} s)"; else bad "... and it ends at the timeout: ${took} s"; fi
+if [ "$took" -lt 20 ]; then ok "... and it ends at the timeout"; else bad "... and it ends at the timeout: ${took} s"; fi
 if gone "$work/slow.pid"; then ok "... and its processes are gone"; else bad "... and its processes are gone: pid $(cat "$work/slow.pid" 2>/dev/null) lives on"; fi
 if grep -q 'ran past 2 s' "$work/err"; then ok "... saying it ran past the timeout"; else bad "... saying it ran past the timeout: $(tail -n 1 "$work/err")"; fi
-started=$(date +%s)
-run "a child out of the group holding stdout: the runner does not wait for it" 2 "| =0" '{"test": "t/hang-setsid.sh", "copy": ["t/calc.sh", "t/hang-setsid.sh"], "needles": [{"file": "t/calc.sh", "old": "add)", "new": "plus)", "check": "adds"}]}' --timeout 2
-took=$(($(date +%s) - started))
-if [ "$took" -lt 20 ]; then ok "... done in ${took} s"; else bad "... done in ${took} s"; fi
+if command -v setsid >/dev/null; then
+	started=$(date +%s)
+	run "a child out of the group holding stdout: the runner does not wait for it" 2 "| =0" '{"test": "t/hang-setsid.sh", "copy": ["t/calc.sh", "t/hang-setsid.sh"], "needles": [{"file": "t/calc.sh", "old": "add)", "new": "plus)", "check": "adds"}]}' --timeout 2
+	took=$(($(date +%s) - started))
+	if [ "$took" -lt 20 ]; then ok "... and the runner was not held"; else bad "... and the runner was not held: ${took} s"; fi
+	pid=$(cat "$work/setsid.pid" 2>/dev/null) || pid=
+	[ -z "$pid" ] || kill "$pid" 2>/dev/null || true
+else
+	echo "SKIP a child out of the group: no setsid here"
+fi
 run "a test that passes and leaves a child: the child is killed" 0 "| red (=1" "{\"test\": \"t/leave.sh\", \"copy\": [\"t/calc.sh\", \"t/test-calc.sh\", \"t/leave.sh\"], \"needles\": [$red]}"
 if gone "$work/slow.pid"; then ok "... and it is gone"; else bad "... and it is gone: pid $(cat "$work/slow.pid") lives on"; fi
 slow=60
@@ -136,21 +146,25 @@ slow=
 run "trim markers not in the test: MISS" 1 "| MISS (trim markers=1" "{$head, \"needles\": [{\"file\": \"t/calc.sh\", \"old\": \"\$((\$2 + \$3))\", \"new\": \"0\", \"check\": \"adds\", \"trim\": {\"from\": \"# --- nowhere\\n\", \"to\": \"# --- end\\n\"}}]}"
 run "a needle's file through a link out of its copy: NO TEST, the outside untouched" 2 "| NO TEST (the needle's file leads out=1" "{\"test\": \"t/test-calc.sh\", \"copy\": [\"t/calc.sh\", \"t/test-calc.sh\", \"u\"], \"needles\": [{\"file\": \"u/out/f.txt\", \"old\": \"keep\", \"new\": \"clobbered\", \"check\": \"adds\"}]}"
 if [ "$(cat "$work/outside/f.txt")" = keep ]; then ok "... the file beyond the link is as it was"; else bad "... the file beyond the link is as it was: $(cat "$work/outside/f.txt")"; fi
-# Interrupted by TERM (a background job of a non-interactive shell ignores INT, docs/shell.md 16).
-# The unbroken run passes (test-calc), then the needle's run hangs (its trim leaves SLOW's sleep in).
-printf '%s\n' "{$head, \"needles\": [{\"file\": \"t/test-calc.sh\", \"old\": \"sleep \\\"\${SLOW:-0}\\\"\", \"new\": \"sleep 60 & echo \$! >\\\"\$SLOWPID\\\"; wait\", \"check\": \"adds\"}]}" >"$work/n.json"
-rm -f "$work/slow.pid"
-TMPDIR=$work/tmp SLOWPID=$work/slow.pid python3 "$r/tools/needles.py" "$work/n.json" --timeout 60 >"$work/out" 2>"$work/err" &
-runner=$!
-n=0
-until [ -s "$work/slow.pid" ]; do n=$((n + 1)); [ "$n" -le 100 ] || break; sleep 0.1; done
-started=$(date +%s)
-kill -TERM "$runner"
-wait "$runner" && rc=0 || rc=$?
-took=$(($(date +%s) - started))
-left=$(find "$work/tmp" -mindepth 1 -maxdepth 1 -name 'needle.*' | wc -l)
-if [ "$rc" = 130 ] && [ "$took" -lt 10 ] && [ "$left" = 0 ] && gone "$work/slow.pid"; then ok "TERM: exit 130 at once, tests stopped, copies removed"
-else bad "TERM: exit $rc in ${took} s, $left copies left, test gone: $(gone "$work/slow.pid" && echo yes || echo no); err: $(tail -n 1 "$work/err")"; fi
+# Interrupted by TERM, INT or HUP. A background job of a non-interactive shell starts with INT
+# ignored (docs/shell.md 16); the runner sets its own handler, so INT reaches it all the same.
+# The unbroken run passes (test-calc), then the needle's run hangs (its break replaces the sleep).
+for sig in TERM INT HUP; do
+	printf '%s\n' "{$head, \"needles\": [{\"file\": \"t/test-calc.sh\", \"old\": \"sleep \\\"\${SLOW:-0}\\\"\", \"new\": \"sleep 60 & echo \$! >\\\"\$SLOWPID\\\"; wait\", \"check\": \"adds\"}]}" >"$work/n.json"
+	rm -f "$work/slow.pid"
+	TMPDIR=$work/tmp SLOWPID=$work/slow.pid python3 "$r/tools/needles.py" "$work/n.json" --timeout 60 >"$work/out" 2>"$work/err" &
+	runner=$!
+	n=0
+	until [ -s "$work/slow.pid" ]; do n=$((n + 1)); [ "$n" -le 100 ] || break; sleep 0.1; done
+	started=$(date +%s)
+	kill -"$sig" "$runner"
+	wait "$runner" && rc=0 || rc=$?
+	took=$(($(date +%s) - started))
+	left=$(find "$work/tmp" -mindepth 1 -maxdepth 1 -name 'needle.*' | wc -l)
+	label="$sig: exit 130 at once, tests stopped, copies removed"
+	if [ "$rc" = 130 ] && [ "$took" -lt 10 ] && [ "$left" = 0 ] && gone "$work/slow.pid"; then ok "$label"
+	else bad "$label: exit $rc in ${took} s, $left copies left, test gone: $(gone "$work/slow.pid" && echo yes || echo no); err: $(tail -n 1 "$work/err")"; fi
+done
 
 echo "== order, --only, output"
 run "five at once: rows in file order" 0 "| 1 | =1;| 2 | =1;| 3 | =1;| 4 | =1;| 5 | =1;needles: 5 red=1" "{$head, \"needles\": [$red, $red, $red, $red, $red]}" -j 4
@@ -159,11 +173,19 @@ run "--only runs the needles named" 0 "| 2 | =1;| 1 | =0;| 3 | =0" "{$head, \"ne
 run "a failed check marked as the file says (fail): red" 0 "| red (=1" "{\"test\": \"t/test-notok.sh\", \"copy\": [\"t/calc.sh\", \"t/test-notok.sh\"], \"fail\": \"NOT OK\", \"needles\": [$zero]}"
 run "... and FAIL is then no failed line: GREEN" 1 "| GREEN (=1" "{\"test\": \"t/test-notok.sh\", \"copy\": [\"t/calc.sh\", \"t/test-notok.sh\"], \"needles\": [$zero]}"
 run "a | in a needle's words keeps the table's columns" 0 "a\\|b=1" "{$head, \"needles\": [{\"file\": \"t/calc.sh\", \"old\": \"\$((\$2 + \$3))\", \"new\": \"0\", \"check\": \"adds\", \"what\": \"a|b\"}]}"
-printf '%s\n' "{$head, \"needles\": [$red]}" >"$work/n.json"
-TMPDIR=$work/tmp python3 "$r/tools/needles.py" "$work/n.json" >/dev/full 2>"$work/err" && rc=0 || rc=$?
-if [ "$rc" = 2 ]; then ok "a table that cannot be written: exit 2"; else bad "a table that cannot be written: exit $rc"; fi
+if [ -e /dev/full ]; then
+	printf '%s\n' "{$head, \"needles\": [$red]}" >"$work/n.json"
+	TMPDIR=$work/tmp python3 "$r/tools/needles.py" "$work/n.json" >/dev/full 2>"$work/err" && rc=0 || rc=$?
+	if [ "$rc" = 2 ]; then ok "a table that cannot be written: exit 2"; else bad "a table that cannot be written: exit 2: exit $rc"; fi
+else
+	echo "SKIP a table that cannot be written: no /dev/full here"
+fi
 
 echo "== refusals"
+ln -s "$work/outside/test.sh" "$r/u/test.sh"
+printf '#!/bin/sh\necho "PASS adds"\n' >"$work/outside/test.sh" && chmod +x "$work/outside/test.sh"
+errwant="the test leads out of its copy" run "a test reached through a link out of its copy: refused at the unbroken run" 2 "| =0" '{"test": "u/test.sh", "copy": ["t/calc.sh", "u"], "needles": [{"file": "t/calc.sh", "old": "add)", "new": "plus)", "check": "adds"}]}'
+errwant="named twice" run "a copy named twice: refused" 2 "| =0" '{"test": "t/test-calc.sh", "copy": ["t/calc.sh", "t/test-calc.sh", "t/calc.sh"], "needles": [{"file": "t/calc.sh", "old": "a", "new": "b", "check": "c"}]}' 
 : >"$work/x"
 errwant="cannot read" run "not JSON: refused" 2 "| =0" "{$head,"
 errwant="needles: a list is needed" run "no needles: refused" 2 "| =0" "{$head, \"needles\": []}"

@@ -294,7 +294,7 @@ printf '429\n--\n{}\n' >"$work/github/repos/c/kora/releases/latest.status"
 keep=1
 check "GitHub limiting us on the first project: could not check" upstream 2 ""
 keep=
-if grep -q '^/repos/up/' "$work/requests"; then bad "... and nothing more was asked: $(tr '\n' ' ' <"$work/requests")"
+if grep -q '^/repos/up/' "$work/requests"; then bad "... and nothing more was asked after the limit: $(tr '\n' ' ' <"$work/requests")"
 else ok "... and nothing more was asked after the limit"; fi
 reset
 printf '200\n--\n<html>maintenance</html>\n' >"$st"
@@ -438,7 +438,7 @@ printf '' >"$work/open"
 fake "$root/packages/watch-issues.sh" debian "$work/report" --weekly >"$work/out" 2>"$work/err" && rc=0 || rc=$?
 judge "a third argument: refused" 2 "label create=0"
 fake "$root/packages/watch-issues.sh" both "$work/report" >"$work/out" 2>"$work/err" && rc=0 || rc=$?
-judge "a side of another name: refused" 2 "label create=0"
+judge "issues: a side of another name: refused" 2 "label create=0"
 
 # --- watch-build.sh
 echo "== watch-build.sh"
@@ -481,7 +481,7 @@ if grep -q "$esc" "$work/err"; then bad "... and not echoed into the log (build)
 build "a finding of the upstream side: no rebuild started" 2 "$reb
 upstream up v1.0 v1.1
 " "workflow run=0"
-build "a word is never globbed into a name" 2 "rebuild p[a] 1.0-1 1.0-2
+build "build: a word is never globbed into a name" 2 "rebuild p[a] 1.0-1 1.0-2
 " "workflow run=0"
 fail="workflow run"
 build "packages.yml cannot be started: refused" 2 "$reb
