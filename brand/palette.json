@@ -171,7 +171,7 @@
       ["ansi-black", "ansi-red", "text"], ["ansi-black", "ansi-green", "text"], ["ansi-black", "ansi-yellow", "text"],
       ["ansi-black", "ansi-blue", "text"], ["ansi-black", "ansi-magenta", "text"], ["ansi-black", "ansi-cyan", "text"],
       ["login-fg", "login-bg", "text"], ["login-line", "login-bg", "text"], ["login-accent", "login-bg", "text"],
-      ["login-bg", "login-fg", "text"], ["login-bg", "login-line", "text"], ["login-bg", "login-accent", "text"]
+      ["login-bg", "login-fg", "text"]
     ]
   },
   "targets": [

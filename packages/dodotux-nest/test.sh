@@ -17,8 +17,8 @@
 #   - greetd starts with our config, whose greeter and session commands exist, and logs no one in;
 #     tuigreet, asked what it made of our settings, offers only the Dodotux session (no X
 #     sessions, none remembered), keeps F2 and F4 off its key line and greets with Dodotux Nest;
-#     the greeter runs tuigreet with them (its palette on a virtual terminal is checked by hand,
-#     in a VM);
+#     the greeter runs tuigreet with them, and on a virtual terminal first puts each login colour
+#     on the console entry tuigreet's colour names use (how the console shows them: by hand, in a VM);
 #   - Firefox ESR opens in compact density by default, and a user's own density wins;
 #   - zram-generator reads our config (half of the RAM), and a file of the same name in /etc
 #     replaces it;
@@ -169,17 +169,11 @@ if sed -n '/^\[session\]$/,/^\[/p' "$tmp/tuigreet.conf" | grep -q '^command = ';
 fi
 sessions=$(ls /usr/share/dodotux-nest/sessions) || fail "no /usr/share/dodotux-nest/sessions"
 [ "$sessions" = dodo.desktop ] || fail "the sessions offered are: $sessions"
-# The session file is read once (a link to dodo-session's file: one that leads nowhere fails here).
+# The session offered is dodo-session's own file, through our link; what it says (Name=Dodotux)
+# and that it starts are dodo-session's to test, and its test does.
 desktop=/usr/share/dodotux-nest/sessions/dodo.desktop
-name='' exec_cmd=''
-while IFS= read -r line; do
-	case $line in
-	Name=*) name=${line#Name=} ;;
-	Exec=*) exec_cmd=${line#Exec=} ;;
-	esac
-done <"$desktop" || fail "cannot read $desktop"
-[ "$name" = Dodotux ] || fail "the session offered is not named Dodotux"
-command -v "$exec_cmd" >/dev/null || fail "the session's command $exec_cmd is missing"
+[ "$(readlink -f "$desktop")" = /usr/share/wayland-sessions/dodo.desktop ] && [ -r "$desktop" ] ||
+	fail "$desktop does not lead to dodo-session's /usr/share/wayland-sessions/dodo.desktop"
 # The greeter, off a virtual terminal, sends no colour escapes and becomes tuigreet with our file
 # (a stand-in tuigreet first in PATH prints its arguments).
 mkdir "$tmp/bin" "$tmp/vt"
@@ -187,18 +181,26 @@ printf '#!/bin/sh\necho "tuigreet $*"\n' >"$tmp/bin/tuigreet"
 chmod +x "$tmp/bin/tuigreet"
 got=$(PATH="$tmp/bin:$PATH" /usr/libexec/dodotux-nest/greeter </dev/null) || fail "the greeter failed"
 [ "$got" = "tuigreet --config /etc/greetd/dodotux-tuigreet.toml" ] || fail "the greeter ran: $got"
-# On a virtual terminal (a stand-in tty says /dev/tty1) it first sets the console palette: ESC ] P,
-# the entry, six hex digits (no "#"), for entries 0, 7, F, 2, 3 (the colours come from the
-# palette's login roles, which theme.py checks), clears the screen, then becomes tuigreet. How the
-# console shows them was seen on the login screen of a VM.
+# On a virtual terminal (a stand-in tty says /dev/tty1) it first sets the console palette, each
+# login role on the entry tuigreet's named colour uses (ESC ] P, the entry, six hex digits without
+# "#"): login-bg on 0 (black), login-fg on 7 and F (white, bright white), login-line on 2 (green),
+# login-accent on 3 (yellow); then it clears the screen and becomes tuigreet. The roles' values are
+# the ones theme.py wrote into the greeter; how the console shows them was seen in a VM.
 printf '#!/bin/sh\necho /dev/tty1\n' >"$tmp/vt/tty"
 chmod +x "$tmp/vt/tty"
 got=$(PATH="$tmp/vt:$tmp/bin:$PATH" /usr/libexec/dodotux-nest/greeter </dev/null) ||
 	fail "the greeter failed on a virtual terminal"
-x='[0-9A-Fa-f]\{6\}'
-printf '%s\n' "$got" | tr '\033' '~' |
-	grep -qx "~]P0$x~]P7$x~]PF$x~]P2$x~]P3$x~\\[H~\\[2Jtuigreet --config /etc/greetd/dodotux-tuigreet.toml" ||
-	fail "the greeter's palette escapes are not ESC ] P, an entry and six hex digits: $(printf '%s' "$got" | tr '\033' '~')"
+# The escapes wanted, entry by entry, from the role values theme.py wrote into the greeter.
+want=''
+for e in 0:bg 7:fg F:fg 2:line 3:accent; do
+	v=$(sed -n "s/^${e#*:}='#\\([0-9A-Fa-f]\\{6\\}\\)'\$/\\1/p" /usr/libexec/dodotux-nest/greeter) ||
+		fail "cannot read the greeter"
+	[ -n "$v" ] || fail "the greeter holds no colour for ${e#*:}"
+	want="$want~]P${e%%:*}$v"
+done
+want="$want~[H~[2Jtuigreet --config /etc/greetd/dodotux-tuigreet.toml"
+seen=$(printf '%s' "$got" | tr '\033' '~')
+[ "$seen" = "$want" ] || fail "the greeter's palette escapes: got $seen, want $want"
 
 echo "firefox"
 # Debian's Firefox ESR, started headless with a new profile, shows its window in compact density
