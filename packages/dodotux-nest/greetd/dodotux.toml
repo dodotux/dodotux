@@ -2,7 +2,8 @@
 # Copyright (C) 2026 The Dodotux authors
 #
 # The login screen of Dodotux Nest: greetd runs our greeter (tuigreet in the Chamarel colours; its
-# settings are in /etc/greetd/dodotux-tuigreet.toml), which starts the Dodotux session.
+# settings are in /etc/greetd/dodotux-tuigreet.toml, and only there: options added to the command
+# below are ignored), which starts the Dodotux session.
 # greetd reads this file, not /etc/greetd/config.toml: dodotux-nest points greetd.service
 # at it (/usr/lib/systemd/system/greetd.service.d/dodotux.conf). Edit it here; apt keeps your
 # changes. To log in without a password, add an [initial_session] with your user name; see

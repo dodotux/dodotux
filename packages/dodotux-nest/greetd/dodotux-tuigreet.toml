@@ -31,11 +31,13 @@ status_position = "bottom"
 show_command = false
 show_background = false
 
-# The user name is remembered; the session is not: there is one, and with remembering on, a
-# command typed after F2 would be kept before anyone logs in and run for whoever logs in next.
+# The user name is remembered; the session is not, globally or per user: there is one, and with
+# remembering on, a command typed after F2 would be kept and run again at a later login (globally:
+# kept before anyone logs in, for whoever logs in next).
 [remember]
 username = true
 session = false
+user_session = false
 
 [secret]
 mode = "characters"

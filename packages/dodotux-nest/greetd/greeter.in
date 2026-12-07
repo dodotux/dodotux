@@ -1,0 +1,27 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+#
+# greeter: the login screen of Dodotux Nest. greetd runs it as _greetd on its own virtual
+# terminal (/etc/greetd/dodotux.toml); it gives that terminal the Chamarel Night colours and
+# becomes tuigreet with our settings (/etc/greetd/dodotux-tuigreet.toml).
+#   - The colours are set with the console's own escape (ESC ] P), which changes the palette of
+#     this terminal only: the other consoles keep theirs. tuigreet asks for named colours, which
+#     these entries redefine from the palette's login roles (brand/palette.json, night): black is
+#     login-bg (jungle), white and bright white are login-fg (sand), green is login-line (sage),
+#     yellow is login-accent (mango).
+#   - Not on a virtual terminal (run by hand in a terminal emulator), no escape is sent. A failed
+#     write is let go: the login screen matters more than its colours.
+set -eu
+bg='@@login-bg@@'
+fg='@@login-fg@@'
+line='@@login-line@@'
+accent='@@login-accent@@'
+case $(tty 2>/dev/null || true) in
+/dev/tty[0-9]*)
+	# ESC ] P, the entry (one hex digit), the colour as six hex digits without its "#".
+	printf '\033]P0%s\033]P7%s\033]PF%s\033]P2%s\033]P3%s\033[H\033[2J' \
+		"${bg#\#}" "${fg#\#}" "${fg#\#}" "${line#\#}" "${accent#\#}" || true
+	;;
+esac
+exec tuigreet --config /etc/greetd/dodotux-tuigreet.toml

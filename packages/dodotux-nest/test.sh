@@ -148,8 +148,9 @@ if grep -q '^\[initial_session\]' /etc/greetd/dodotux.toml; then fail "the packa
 # in the dump: only the sessions of our directory (the Dodotux one), no X sessions, no fixed
 # command, no remembered session (a command typed after F2 would be kept before any login), F2 and
 # F4 off the key line, our greeting.
-tuigreet --config /etc/greetd/dodotux-tuigreet.toml --dump-config >"$tmp/tuigreet.conf" 2>&1 ||
-	{ cat "$tmp/tuigreet.conf" >&2; fail "tuigreet refuses /etc/greetd/dodotux-tuigreet.toml"; }
+# Only stdout is read: a warning on stderr would be a line of the dump (and a "[" ends a section).
+tuigreet --config /etc/greetd/dodotux-tuigreet.toml --dump-config >"$tmp/tuigreet.conf" 2>"$tmp/tuigreet.err" ||
+	{ cat "$tmp/tuigreet.conf" "$tmp/tuigreet.err" >&2; fail "tuigreet refuses /etc/greetd/dodotux-tuigreet.toml"; }
 # dumped KEY = VALUE line, within its [SECTION]
 dumped() {
 	sed -n "/^\[$1\]\$/,/^\[/p" "$tmp/tuigreet.conf" | grep -qxF "$2"
@@ -158,6 +159,7 @@ dumped session 'sessions_dirs = ["/usr/share/dodotux-nest/sessions"]' ||
 	fail "tuigreet does not take its sessions from /usr/share/dodotux-nest/sessions"
 dumped session 'xsessions_dirs = []' || fail "tuigreet offers X sessions"
 dumped remember 'session = false' || fail "tuigreet remembers the session (and so a command typed after F2)"
+dumped remember 'user_session = false' || fail "tuigreet remembers each user's session (and so a command typed after F2)"
 dumped layout.widgets.status_bar 'show_command = false' || fail "F2 is on the key line"
 dumped layout.widgets.status_bar 'show_background = false' || fail "F4 is on the key line"
 dumped display 'greeting = "Dodotux Nest"' || fail "the login screen does not greet with Dodotux Nest"
@@ -169,7 +171,7 @@ sessions=$(ls /usr/share/dodotux-nest/sessions) || fail "no /usr/share/dodotux-n
 [ "$sessions" = dodo.desktop ] || fail "the sessions offered are: $sessions"
 desktop=/usr/share/dodotux-nest/sessions/dodo.desktop
 [ "$(sed -n 's/^Name=//p' "$desktop")" = Dodotux ] || fail "the session offered is not named Dodotux"
-exec_cmd=$(sed -n 's/^Exec=//p' "$desktop")
+exec_cmd=$(sed -n 's/^Exec=//p' "$desktop") || fail "cannot read $desktop"
 command -v "$exec_cmd" >/dev/null || fail "the session's command $exec_cmd is missing"
 # The greeter, off a virtual terminal, sends no colour escapes and becomes tuigreet with our file
 # (a stand-in tuigreet first in PATH prints its arguments). On a virtual terminal it sets the
