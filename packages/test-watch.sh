@@ -243,20 +243,44 @@ printf '403\n--\n{"message": "You have triggered an abuse detection mechanism."}
 check "403 whose message says abuse detection: could not check" upstream 2 ""
 printf '403\n--\n{"message": "Repository access blocked for abuse"}\n' >"$st"
 check "a 403 naming abuse, but not abuse detection: about the project" upstream 1 "unreadable up v1.0 -"
+errwant="GitHub failed for up (the others were asked)"
 printf '403\n--\n<html>forbidden</html>\n' >"$st"
 check "a 403 whose body is not JSON: no answer about anyone, could not check" upstream 2 ""
 printf '403\n--\n{"documentation_url": "x"}\n' >"$st"
 check "a 403 without a message: could not check" upstream 2 ""
+errwant=
 printf '429\n--\n{}\n' >"$st"
 check "GitHub limiting us (429): could not check" upstream 2 ""
+errwant="GitHub failed for up (the others were asked)"
 printf '200\n--\n' >"$st"
 check "a 200 with an empty body is GitHub's: could not check" upstream 2 ""
+printf '200\n--\n{"message": "ok"}\n' >"$st"
+check "a 200 that is an object without a tag: GitHub's, could not check" upstream 2 ""
+errwant=
+printf '403\n--\n{"message": "Blocked\\n::stop-commands::x\\u001b[31m"}\n' >"$st"
+keep=1
+check "a 403 message is quoted in the log ..." upstream 1 "unreadable up v1.0 -"
+keep=
+if grep -q '^::' "$work/err" || grep -q "$(printf '\033')" "$work/err"; then bad "... without a line a runner would read as a command: $(tr '\n' '|' <"$work/err")"
+else ok "... without a line a runner would read as a command"; fi
+reset
+# Every project answering as gone: that is GitHub or our token, not the projects.
+for x in up/up c/kora up/pat; do echo 404 >"$work/github/repos/$x/releases/latest.status"; done
+errwant="all 3 projects answered as gone"
+check "every project gone at once: GitHub's or our token's, could not check" upstream 2 ""
+errwant=
+# A failure first, then the limit: the limit's message names what failed before it.
+printf '502\n--\nbad gateway\n' >"$work/github/repos/c/kora/releases/latest.status"
+printf '429\n--\n{}\n' >"$st"
+errwant="GitHub limits us (and failed before for comp:kora)"
+check "a limit after a failure names the failure" upstream 2 ""
+errwant=
 # The limit on the first project asked (comp before up): the asking stops there.
 printf '429\n--\n{}\n' >"$work/github/repos/c/kora/releases/latest.status"
 keep=1
 check "GitHub limiting us on the first project: could not check" upstream 2 ""
 keep=
-if grep -q '^/repos/up/up/' "$work/requests"; then bad "... and nothing more was asked: up was asked after the limit"
+if grep -q '^/repos/up/' "$work/requests"; then bad "... and nothing more was asked: $(tr '\n' ' ' <"$work/requests")"
 else ok "... and nothing more was asked after the limit"; fi
 reset
 printf '200\n--\n<html>maintenance</html>\n' >"$st"
@@ -361,6 +385,10 @@ issues "a line of five words: refused before gh" 2 "rebuild pat 1.0-1 1.0-2 x
 " "" "label create=0;issue=0"
 issues "a stray character: refused before gh" 2 "rebuild pat 1.0-1 1.0-2;x
 " "" "label create=0;issue=0"
+esc=$(printf '\033')
+issues "a control character: refused before gh ..." 2 "rebuild pat 1.0-1 1.0-2${esc}x
+" "" "label create=0;issue=0"
+if grep -q "$esc" "$work/err"; then bad "... and not echoed into the log"; else ok "... and not echoed into the log"; fi
 issues "an unknown kind: refused before gh" 2 "rebiuld pat 1.0-1 1.0-2
 " "" "label create=0;issue=0"
 fail="issue list"
@@ -433,6 +461,9 @@ $reb
 raw=
 build "a bad line: no rebuild started" 2 "rebuild pat 1.0-1 1.0-2;x
 " "workflow run=0"
+build "a control character: no rebuild started ..." 2 "rebuild pat 1.0-1 1.0-2${esc}x
+" "workflow run=0"
+if grep -q "$esc" "$work/err"; then bad "... and not echoed into the log (build)"; else ok "... and not echoed into the log (build)"; fi
 build "a finding of the upstream side: no rebuild started" 2 "$reb
 upstream up v1.0 v1.1
 " "workflow run=0"

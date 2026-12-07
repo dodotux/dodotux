@@ -32,6 +32,9 @@ trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM HUP
 
 safe() { case $1 in '' | *[!A-Za-z0-9.+~:_-]*) return 1 ;; esac; }
+# <text from outside>: fit to quote in a message (no control characters: a line of the Actions log
+# that begins with "::" is a command to the runner; at most 200 bytes).
+shown() { printf '%s' "$1" | tr -d '\000-\037\177' | head -c 200; }
 title() { # <kind> <package> <ours> <theirs>
 	case $1 in
 	rebuild) echo "watch: rebuild $2 on Debian $4 (ours is on $3)" ;;
@@ -81,13 +84,13 @@ end=
 set -f
 while IFS= read -r line; do
 	[ -n "$line" ] || continue
-	[ -z "$end" ] || die "a line after the end of the report: '$line'"
+	[ -z "$end" ] || die "a line after the end of the report: '$(shown "$line")'"
 	if [ "$line" = "# end of report" ]; then end=1; continue; fi
 	# shellcheck disable=SC2086 # four words, split on purpose (no globbing: set -f); anything else is refused
 	set -- $line
-	[ "$#" = 4 ] || die "not a report line: '$line'"
-	case $kinds in *" $1 "*) ;; *) die "not a finding of the $side side: '$line'" ;; esac
-	for w in "$2" "$3" "$4"; do safe "$w" || die "refused: '$line'"; done
+	[ "$#" = 4 ] || die "not a report line: '$(shown "$line")'"
+	case $kinds in *" $1 "*) ;; *) die "not a finding of the $side side: '$(shown "$line")'" ;; esac
+	for w in "$2" "$3" "$4"; do safe "$w" || die "refused: '$(shown "$line")'"; done
 	printf '%s\t%s\n' "$(title "$@")" "$line" >>"$work/lines"
 done <"$report"
 set +f
@@ -122,8 +125,8 @@ while IFS= read -r t; do
 done <"$work/new"
 
 while IFS="$(printf '\t')" read -r n t; do
-	case $n in '' | *[!0-9]*) die "gh listed an issue numbered '$n'" ;; esac
+	case $n in '' | *[!0-9]*) die "gh listed an issue numbered '$(shown "$n")'" ;; esac
 	if listed "$t" "$work/titles"; then continue; fi
 	gh issue close "$n" --comment "The watch no longer finds this." >/dev/null || die "could not close #$n"
-	echo "closed: #$n $t"
+	echo "closed: #$n $(shown "$t")"
 done <"$work/open"

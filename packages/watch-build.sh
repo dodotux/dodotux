@@ -29,6 +29,9 @@ done
 command -v gh >/dev/null || die "gh is missing: started nothing"
 
 safe() { case $1 in '' | *[!A-Za-z0-9.+~:_-]*) return 1 ;; esac; }
+# <text from outside>: fit to quote in a message (no control characters: a line of the Actions log
+# that begins with "::" is a command to the runner; at most 200 bytes).
+shown() { printf '%s' "$1" | tr -d '\000-\037\177' | head -c 200; }
 # Read the report before anything is started: a bad one starts no rebuild, but does not cancel the week.
 rebuild=
 bad=
@@ -40,12 +43,12 @@ if [ -n "$report" ]; then
 		set -f
 		while IFS= read -r line; do
 			[ -n "$line" ] || continue
-			if [ -n "$end" ]; then bad="a line after the end of the report: '$line'"; break; fi
+			if [ -n "$end" ]; then bad="a line after the end of the report: '$(shown "$line")'"; break; fi
 			if [ "$line" = "# end of report" ]; then end=1; continue; fi
 			# shellcheck disable=SC2086 # four words, split on purpose (no globbing: set -f)
 			set -- $line
-			if [ "$#" != 4 ] || ! safe "$2" || ! safe "$3" || ! safe "$4"; then bad="not a report line: '$line'"; break; fi
-			case $1 in rebuild | debian | uninstallable) ;; *) bad="not a finding of the debian side: '$line'"; break ;; esac
+			if [ "$#" != 4 ] || ! safe "$2" || ! safe "$3" || ! safe "$4"; then bad="not a report line: '$(shown "$line")'"; break; fi
+			case $1 in rebuild | debian | uninstallable) ;; *) bad="not a finding of the debian side: '$(shown "$line")'"; break ;; esac
 			[ "$1" != rebuild ] || rebuild="$rebuild $2"
 		done <"$report"
 		set +f

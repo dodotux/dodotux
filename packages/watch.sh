@@ -27,8 +27,9 @@
 #                  Debian version of its newest build in our archive. An older release marked latest
 #                  (a second branch) is no finding.
 #   unreadable     GitHub answered about the project, but gave no release to use: none marked latest,
-#                  the repository gone or blocked (404, 410, 451, a 403 that is not a rate limit), or
-#                  a tag that cannot be compared; theirs is "-". The other projects go on.
+#                  the repository gone or blocked (404, 410, 451, a 403 whose message names no limit),
+#                  or a tag that cannot be compared; theirs is "-". The other projects go on. When all
+#                  of them answer so (two at least), it is GitHub or our token: the side fails.
 # The report ends with the line "# end of report": a report without it was cut short.
 # Exit: 0 nothing found, 1 found (the lines above), 2 could not check (and prints no finding): an index
 # of Debian or of our archive (both sides read our archive's Sources: what our builds are made on),
@@ -69,6 +70,9 @@ trap 'exit 130' INT TERM HUP
 
 # Every value read from an index or an API: a version, a tag, a package name. Nothing else passes.
 safe() { case $1 in '' | *[!A-Za-z0-9.+~:_-]*) return 1 ;; esac; }
+# <text from outside>: fit to quote in a message. Control characters go (a line of the Actions log
+# that begins with "::" is a command to the runner), and so does all past 200 bytes.
+shown() { printf '%s' "$1" | tr -d '\000-\037\177' | head -c 200; }
 
 get() { # <url> <file>
 	curl -fsSL --retry 2 --max-time 300 -o "$2" "$1" || die "could not fetch $1"
@@ -85,9 +89,9 @@ has_packages() {
 # the secondary one with a message saying so and sometimes retry-after. Returns:
 #   0  the tag;
 #   1  about the project (a finding): no latest release, the repository gone or blocked (404, 410,
-#      451), any other 403, a tag of another form;
-#   2  GitHub failed for this project (no answer, a server error, an answer that is not JSON): ask
-#      the others, then fail the side;
+#      451), a 403 whose JSON message names no limit, a tag of another form;
+#   2  GitHub failed for this project (no answer, a server error, a 403 without a readable message, a
+#      200 that is not a release object): ask the others, then fail the side;
 #   3  GitHub limits us: asking more is pointless, fail the side now.
 latest() {
 	rm -f "$work/release" "$work/headers"
@@ -113,20 +117,22 @@ latest() {
 		esac
 		if [ -n "$signals" ]; then echo "watch: $github limits us (403: ${signals% })" >&2; return 3; fi
 		if [ -z "$message" ]; then
-			echo "watch: $github answered 403 for $1 without a message: $(head -c 200 "$work/release" | tr -d '\n')" >&2
+			echo "watch: $github answered 403 for $1 without a message: $(shown "$(head -c 400 "$work/release")")" >&2
 			return 2
 		fi
-		echo "watch: $github refuses $1 (403: $message)" >&2; return 1 ;;
+		echo "watch: $github refuses $1 (403: $(shown "$message"))" >&2; return 1 ;;
 	404 | 410 | 451) echo "watch: $github has no latest release of $1 ($code)" >&2; return 1 ;;
 	*) echo "watch: $github answered $code for the latest release of $1" >&2; return 2 ;;
 	esac
-	# A 200 is a release only as a JSON object; anything else (empty, a page of a proxy) is GitHub's.
-	tag=$(jq -er 'if type == "object" then .tag_name // "" else error("not an object") end' \
-		"$work/release" 2>"$work/jq.err") || {
-		echo "watch: $github answered 200 for $1, but not with a JSON object: $(tail -n 1 "$work/jq.err")" >&2
+	# A 200 is a release only as a JSON object with a tag_name; anything else (empty, a page of a proxy,
+	# an object of another shape) is GitHub's.
+	tag=$(jq -er 'if type == "object" and (.tag_name | type) == "string" then .tag_name
+		else error("not a release object") end' "$work/release" 2>"$work/jq.err") || {
+		why=$(shown "$(tail -n 1 "$work/jq.err")")
+		echo "watch: $github answered 200 for $1, but not with a release: ${why:-an empty body}" >&2
 		return 2
 	}
-	safe "$tag" || { echo "watch: the latest release of $1 has the tag '$tag': not used" >&2; return 1; }
+	safe "$tag" || { echo "watch: the latest release of $1 has the tag '$(shown "$tag")': not used" >&2; return 1; }
 	printf '%s\n' "$tag"
 }
 # "<owner>/<repo>" as GitHub spells them: two names, neither empty nor starting with a dot.
@@ -166,7 +172,7 @@ vgt() {
 highest() {
 	m=
 	while IFS= read -r v; do
-		safe "$v" || die "an index gives the version '$v': refused"
+		safe "$v" || die "an index gives the version '$(shown "$v")': refused"
 		if [ -z "$m" ]; then m=$v; continue; fi
 		vgt "$v" "$m" && rc=0 || rc=$?
 		case $rc in 0) m=$v ;; 1) ;; *) die "dpkg cannot compare the versions '$v' and '$m' of an index" ;; esac
@@ -283,7 +289,7 @@ watch_debian() {
 	[ "$tally" = "2 $lines" ] || die "dose-debcheck's report reads as '$tally' for $lines broken: not understood"
 	while read -r b v a; do
 		[ "$b" != '#' ] || continue
-		if ! safe "$b" || ! safe "$v" || ! safe "$a"; then die "dose-debcheck reports '$b $v $a': refused"; fi
+		if ! safe "$b" || ! safe "$v" || ! safe "$a"; then die "dose-debcheck reports '$(shown "$b $v $a")': refused"; fi
 		s=$(awk -v b="$b" -v v="$v" '$1 == b && $2 == v { print $3; exit }' "$work/map-$a") || die "cannot read $work/map-$a"
 		[ -n "$s" ] || die "dose-debcheck reports $b $v ($a), which our archive does not publish for this tree"
 		echo "uninstallable $s $v $b:$a" >>"$work/found"
@@ -298,13 +304,17 @@ watch_upstream() {
 	fi
 	# Upstream releases: what we build against the latest release of each project.
 	failed=
+	asked=0
+	refused=0
 	newer() { # <package> <owner/repo> <our tag>
+		asked=$((asked + 1))
 		theirs=$(latest "$2") && rc=0 || rc=$?
 		case $rc in
 		0) ;;
-		1) echo "unreadable $1 $3 -" >>"$work/found"; return 0 ;;
+		1) refused=$((refused + 1)); echo "unreadable $1 $3 -" >>"$work/found"; return 0 ;;
 		2) failed="$failed $1"; return 0 ;;
 		3) die "GitHub limits us${failed:+ (and failed before for$failed)}: the upstream side could not check" ;;
+		# latest() returns nothing else; checked by reading, no input reaches this.
 		*) die "latest() returned $rc for $1: could not tell what happened" ;;
 		esac
 		vgt "${theirs#v}" "${3#v}" && rc=0 || rc=$?
@@ -342,6 +352,11 @@ watch_upstream() {
 	done <"$work/tree"
 	rm -f "$work/auth"
 	[ -z "$failed" ] || die "GitHub failed for$failed (the others were asked): the upstream side could not check"
+	# Different projects do not all go away on the same day: when every one asked (two at least)
+	# answered as gone, refused or blocked, the answer is about GitHub or our token, not them.
+	if [ "$asked" -ge 2 ] && [ "$refused" = "$asked" ]; then
+		die "all $asked projects answered as gone, refused or blocked: GitHub's or our token's, not theirs: could not check"
+	fi
 }
 
 # Both sides read our archive's Sources: what our builds are made on.
