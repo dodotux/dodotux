@@ -14,7 +14,8 @@
 #     and leaves its diversion and os-release as they were;
 #   - GRUB keeps Debian's name, so grub-install keeps EFI/debian as its boot loader id, and a
 #     GRUB_DISTRIBUTOR the administrator set stays;
-#   - greetd starts with our config, whose greeter and session commands exist, and logs no one in;
+#   - greetd starts with our config, whose greeter command exists, and logs no one in; the session
+#     offered is dodo-session's file, which starts /usr/bin/dodo-session;
 #     tuigreet, asked what it made of our settings, offers only the Dodotux session (no X
 #     sessions, none remembered), keeps F2 and F4 off its key line and greets with Dodotux Nest;
 #     the greeter runs tuigreet with them, and on a virtual terminal first puts each login colour
@@ -169,11 +170,13 @@ if sed -n '/^\[session\]$/,/^\[/p' "$tmp/tuigreet.conf" | grep -q '^command = ';
 fi
 sessions=$(ls /usr/share/dodotux-nest/sessions) || fail "no /usr/share/dodotux-nest/sessions"
 [ "$sessions" = dodo.desktop ] || fail "the sessions offered are: $sessions"
-# The session offered is dodo-session's own file, through our link; what it says (Name=Dodotux)
-# and that it starts are dodo-session's to test, and its test does.
+# The session offered is dodo-session's own file, through our link (its name, Dodotux, is
+# dodo-session's to test, and its test does), and it starts our session command.
 desktop=/usr/share/dodotux-nest/sessions/dodo.desktop
 [ "$(readlink -f "$desktop")" = /usr/share/wayland-sessions/dodo.desktop ] && [ -r "$desktop" ] ||
 	fail "$desktop does not lead to dodo-session's /usr/share/wayland-sessions/dodo.desktop"
+grep -qx 'Exec=/usr/bin/dodo-session' "$desktop" && [ -x /usr/bin/dodo-session ] ||
+	fail "the session offered does not start /usr/bin/dodo-session"
 # The greeter, off a virtual terminal, sends no colour escapes and becomes tuigreet with our file
 # (a stand-in tuigreet first in PATH prints its arguments).
 mkdir "$tmp/bin" "$tmp/vt"
