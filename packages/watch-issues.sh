@@ -109,7 +109,9 @@ done <"$work/titles"
 # The build first: an issue says it was started only once it was.
 dispatch=$weekly
 while IFS= read -r t; do
-	case $t in "watch: rebuild "*) dispatch=1 ;; esac
+	k=$(awk -F'\t' -v t="$t" '$1 == t { split($2, w, " "); print w[1]; exit }' "$work/lines") ||
+		die "cannot read the report"
+	[ "$k" != rebuild ] || dispatch=1
 done <"$work/new"
 if [ -n "$dispatch" ]; then
 	gh workflow run packages.yml --ref dev || die "could not start packages.yml on dev: opened no issue"

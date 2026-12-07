@@ -69,14 +69,20 @@ if [ -n "${GITHUB_TOKEN:-}" ]; then
 	printf 'Authorization: Bearer %s\n' "$GITHUB_TOKEN" >"$work/auth"
 fi
 chmod 600 "$work/auth"
-# <owner/repo>: the tag of its latest release (not a pre-release); 1, with a line on stderr, when there
-# is no answer to use. A project of someone else's is a finding, never a reason to stop the watch.
+# <owner/repo>: the tag of its latest release (not a pre-release). 1, with a line on stderr, when the
+# project gives no answer to use (no latest release: 404; a tag of another form): a project of someone
+# else's is a finding, never a reason to stop the watch. GitHub itself not answering (the network, a
+# rate limit, a server error) is no answer about the project: exit 2, as for any index of ours.
 latest() {
 	rm -f "$work/release"
-	if ! curl -fsSL --retry 2 --max-time 60 -H @"$work/auth" -H 'Accept: application/vnd.github+json' \
-		-o "$work/release" "$github/repos/$1/releases/latest"; then
-		echo "watch: could not ask $github for the latest release of $1" >&2; return 1
-	fi
+	code=$(curl -sSL --retry 2 --max-time 60 -H @"$work/auth" -H 'Accept: application/vnd.github+json' \
+		-o "$work/release" -w '%{http_code}' "$github/repos/$1/releases/latest") && rc=0 || rc=$?
+	[ "$rc" = 0 ] || die "could not ask $github for the latest release of $1 (curl exit $rc): could not check"
+	case $code in
+	200) ;;
+	404) echo "watch: $1 has no latest release (404)" >&2; return 1 ;;
+	*) die "$github answered $code for the latest release of $1: could not check" ;;
+	esac
 	tag=$(jq -r '.tag_name // empty' "$work/release") || { echo "watch: the latest release of $1 is not JSON" >&2; return 1; }
 	safe "$tag" || { echo "watch: the latest release of $1 has the tag '$tag': not used" >&2; return 1; }
 	printf '%s\n' "$tag"
@@ -167,6 +173,8 @@ while read -r p k; do
 	case $built in
 	'') ours=none ;;
 	*+dodotux[0-9]*) ours=${built%+dodotux*} ;;
+	# The suffix of rebuilds until December 2026: a package not rebuilt since still carries it.
+	*+dodobian[0-9]*) ours=${built%+dodobian*} ;;
 	*) die "our archive's newest $p is $built, not a rebuild (+dodotux<N>)" ;;
 	esac
 	if [ -f "$root/packages/$p/watch" ] && [ "$ours" != none ]; then
@@ -185,7 +193,8 @@ done <"$work/tree"
 
 # Upstream releases: what we build against the latest release of each project.
 newer() { # <package> <owner/repo> <our tag>
-	if ! theirs=$(latest "$2"); then echo "unreadable $1 $3 -" >>"$work/found"; return 0; fi
+	theirs=$(latest "$2") && rc=0 || rc=$?
+	case $rc in 0) ;; 1) echo "unreadable $1 $3 -" >>"$work/found"; return 0 ;; *) exit 2 ;; esac
 	vgt "${theirs#v}" "${3#v}" && rc=0 || rc=$?
 	case $rc in
 	0) echo "upstream $1 $3 $theirs" >>"$work/found" ;;
@@ -241,8 +250,10 @@ for a in amd64 arm64; do
 	has_packages "$work/fg-$a" "Our archive's $a Packages, for the packages of this tree,"
 done
 # shellcheck disable=SC2016 # the script runs in the container; $1 is its own argument
-# A run that hangs is no answer either (exit 124).
-timeout 1200 docker run --rm -v "$work:$work:ro" "$image" sh -euc '
+# A run that hangs is no answer either (exit 124). --init puts a process in the container that passes
+# timeout's TERM on (sh as PID 1 would ignore it), and -k kills the client if that is not enough. The
+# limit stays well under the job's timeout-minutes, so the script, not GitHub, says what happened.
+timeout -k 30 900 docker run --init --rm -v "$work:$work:ro" "$image" sh -euc '
 	if ! command -v dose-debcheck >/dev/null; then
 		export DEBIAN_FRONTEND=noninteractive
 		{ apt-get update -qq && apt-get install -y -qq --no-install-recommends dose-distcheck; } >&2
@@ -254,7 +265,7 @@ timeout 1200 docker run --rm -v "$work:$work:ro" "$image" sh -euc '
 	done' sh "$work" >"$work/dose" 2>"$work/dose.err" && rc=0 || rc=$?
 if [ "$rc" != 0 ]; then
 	tail -n 20 "$work/dose.err" >&2
-	[ "$rc" != 124 ] || die "dose-debcheck did not finish in 20 minutes: installability NOT checked"
+	case $rc in 124 | 137) die "dose-debcheck did not finish in 15 minutes: installability NOT checked" ;; esac
 	die "could not run dose-debcheck in $image (exit $rc): installability NOT checked"
 fi
 awk '/^native-architecture: / { a = $2; heads++ }

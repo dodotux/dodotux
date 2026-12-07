@@ -4,22 +4,23 @@
 #
 # Tests packages/watch.sh and packages/watch-issues.sh without the network.
 # watch.sh runs as a copy in a throwaway root (it finds its root from where it lies) with a tree of
-# five small packages, one of each kind; a Debian mirror, our archive and the GitHub API are files it
-# reads through file:// URLs. Each case changes one thing in those files and checks the lines and the
+# five small packages, one of each kind; a Debian mirror and our archive are files it reads through
+# file:// URLs, and the GitHub API is a small local HTTP server over files (a file "<path>.status" makes
+# it answer that status instead). Each case changes one thing in those files and checks the lines and the
 # exit code. dose-debcheck runs for real, in an image built here once from the build image with
 # dose-distcheck added (tag dodotux-watch-test, kept for the next run).
 # watch-issues.sh runs against a fake gh that logs what it is asked and answers from a file.
 #
 # Usage: packages/test-watch.sh   exit 0 when every case behaves, 1 otherwise, 2 could not test
-# Needs docker, curl, xz, jq, dpkg.
+# Needs docker, curl, xz, jq, dpkg, python3.
 set -eu
 export LC_ALL=C
 root=$(cd "$(dirname "$0")/.." && pwd)
-for t in docker curl xz jq dpkg; do
+for t in docker curl xz jq dpkg python3; do
 	command -v "$t" >/dev/null || { echo "test-watch: $t is missing: tested nothing" >&2; exit 2; }
 done
 work=$(mktemp -d "${TMPDIR:-/tmp}/test-watch.XXXXXX")
-trap 'rm -rf "$work"' EXIT
+trap '[ -z "${server:-}" ] || kill "$server" 2>/dev/null; rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM HUP
 failures=0
 ok() { echo "PASS $*"; }
@@ -34,6 +35,38 @@ docker build -q -t dodotux-watch-test "$work" >"$work/build.log" 2>&1 ||
 	{ tail -n 20 "$work/build.log" >&2; echo "test-watch: could not build the dose image: tested nothing" >&2; exit 2; }
 
 # --- watch.sh
+# The GitHub API: files under $work/github, a 404 for a missing one, any status a .status file names.
+cat >"$work/serve.py" <<'EOF2'
+import http.server, os, sys
+root = sys.argv[1]
+class H(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *a, **k):
+        super().__init__(*a, directory=root, **k)
+    def log_message(self, *a):
+        pass
+    def do_GET(self):
+        status = os.path.join(root, self.path.lstrip('/') + '.status')
+        if os.path.isfile(status):
+            self.send_response(int(open(status).read()))
+            self.end_headers()
+            return
+        super().do_GET()
+server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
+with open(sys.argv[2], 'w') as f:
+    f.write(str(server.server_address[1]))
+server.serve_forever()
+EOF2
+mkdir -p "$work/github"
+python3 -I "$work/serve.py" "$work/github" "$work/port.tmp" &
+server=$!
+n=0
+until [ -s "$work/port.tmp" ]; do
+	n=$((n + 1))
+	[ "$n" -le 100 ] || { echo "test-watch: the local API server did not start: tested nothing" >&2; exit 2; }
+	sleep 0.1
+done
+port=$(cat "$work/port.tmp")
+case $port in '' | *[!0-9]*) echo "test-watch: the local API server gave no port: tested nothing" >&2; exit 2 ;; esac
 r=$work/root
 mkdir -p "$r/packages"
 cp "$root/packages/watch.sh" "$root/packages/build.sh" "$r/packages/"
@@ -99,7 +132,7 @@ check() {
 	publish
 	[ -z "${gone:-}" ] || rm "$gone"
 	DODOTUX_WATCH_DEBIAN=file://$work/debian DODOTUX_WATCH_ARCHIVE=file://$work/archive \
-		DODOTUX_WATCH_GITHUB=file://$work/github DODOTUX_WATCH_IMAGE=${image:-dodotux-watch-test} \
+		DODOTUX_WATCH_GITHUB=${api:-http://127.0.0.1:$port} DODOTUX_WATCH_IMAGE=${image:-dodotux-watch-test} \
 		TMPDIR=$work "$r/packages/watch.sh" >"$work/out" 2>"$work/err" && rc=0 || rc=$?
 	want=
 	[ "$2" = 2 ] || want="${3:+$3
@@ -163,8 +196,15 @@ tag up/up next
 check "a tag dpkg cannot compare: unreadable" 1 "unreadable up v1.0 -"
 rm "$work/github/repos/up/up/releases/latest"
 ed_ "$work/d-src" 's/^Version: 1.0-1$/Version: 1.0-2/'
-check "no answer from GitHub for one project: unreadable, and Debian still watched" 1 "rebuild pat 1.0-1 1.0-2
+check "a project with no latest release (404): unreadable, and Debian still watched" 1 "rebuild pat 1.0-1 1.0-2
 unreadable up v1.0 -"
+echo 500 >"$work/github/repos/up/up/releases/latest.status"
+check "GitHub answering 500: could not check, no project reported" 2 ""
+api=http://127.0.0.1:1
+check "GitHub not reachable: could not check" 2 ""
+api=
+ed_ "$work/o-src" 's/^Version: 2.0-1+dodotux1$/Version: 2.0-1+dodobian1/'
+check "a rebuild still under the old suffix (+dodobian) is ours" 0 ""
 printf '' >"$work/d-arm64"
 check "an empty index: could not check" 2 ""
 gone=$work/archive/dists/forky-testing/main/binary-arm64/Packages
