@@ -6,7 +6,7 @@
 # watch.sh runs as a copy in a throwaway root (it finds its root from where it lies) with a tree of
 # five small packages, one of each kind; a Debian mirror and our archive are files it reads through
 # file:// URLs, and the GitHub API is a small local HTTP server over files (a file "<path>.status" makes
-# it answer that status instead, with "limited" after it: as a spent rate limit). Each case changes one thing in those files and checks the lines and the
+# it answer that status instead). Each case changes one thing in those files and checks the lines and the
 # exit code. dose-debcheck runs for real, in an image built here once from the build image with
 # dose-distcheck added (tag dodotux-watch-test, kept for the next run).
 # watch-issues.sh runs against a fake gh that logs what it is asked and answers from a file.
@@ -47,9 +47,7 @@ class H(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         status = os.path.join(root, self.path.lstrip('/') + '.status')
         if os.path.isfile(status):
-            words = open(status).read().split()
-            self.send_response(int(words[0]))
-            self.send_header('X-RateLimit-Remaining', '0' if 'limited' in words else '42')
+            self.send_response(int(open(status).read()))
             self.end_headers()
             return
         super().do_GET()
@@ -217,9 +215,7 @@ upstream comp:kora v1.0 v2.0"
 echo 451 >"$work/github/repos/up/up/releases/latest.status"
 check "a repository blocked (451): unreadable" upstream 1 "unreadable up v1.0 -"
 echo 403 >"$work/github/repos/up/up/releases/latest.status"
-check "a repository refused (403, not the rate limit): unreadable" upstream 1 "unreadable up v1.0 -"
-echo "403 limited" >"$work/github/repos/up/up/releases/latest.status"
-check "the rate limit spent (403): could not check" upstream 2 ""
+check "403, as GitHub's rate limits answer: could not check" upstream 2 ""
 echo 429 >"$work/github/repos/up/up/releases/latest.status"
 check "GitHub limiting us (429): could not check" upstream 2 ""
 echo 500 >"$work/github/repos/up/up/releases/latest.status"

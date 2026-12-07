@@ -64,7 +64,8 @@ commit (hooks) --> push to dev --> CI builds and tests every package --> release
 3. **The watch** (`.github/workflows/watch.yml`, every day) follows what moves outside the
    repository: a new Debian version of a package we rebuild starts `packages.yml` on `dev`, which
    rebuilds it with our patches; a new upstream release or a package of ours that Debian can no longer
-   install becomes an issue labelled `watch` ([packages/README.md](packages/README.md)).
+   install becomes an issue labelled `watch-debian` or `watch-upstream`
+   ([packages/README.md](packages/README.md)).
 4. **Release** a green `dev` commit with `apt/release.sh`: it takes that run's packages (built once,
    in CI), signs the archive with the maintainer's subkey, checks it, uploads it, and moves `main` to
    that commit. Nothing reaches the archive or `main` any other way.

@@ -27,12 +27,13 @@
 #                  Debian version of its newest build in our archive. An older release marked latest
 #                  (a second branch) is no finding.
 #   unreadable     GitHub answered about the project, but gave no release to use: none marked latest,
-#                  the repository gone, blocked or disabled (404, 410, 451, a 403 not of the rate
-#                  limit), or a tag that cannot be compared; theirs is "-". The other projects go on.
+#                  the repository gone or blocked (404, 410, 451), or a tag that cannot be compared;
+#                  theirs is "-". The other projects go on.
 # The report ends with the line "# end of report": a report without it was cut short.
 # Exit: 0 nothing found, 1 found (the lines above), 2 could not check (and prints no finding): an index
-# of Debian or of our archive, dose-debcheck, or GitHub itself (no answer, a server error, the rate
-# limit) failing is never read as "nothing moved".
+# of Debian or of our archive (both sides read our archive's Sources: what our builds are made on),
+# dose-debcheck, or GitHub itself (no answer, a server error, a 403 or 429 of its rate limits) failing
+# is never read as "nothing moved".
 # Needs curl and dpkg; the debian side also xz, docker and timeout (dose-debcheck runs in the image
 # packages/build.sh builds in), the upstream side jq.
 # The operator's settings, for tests: DODOTUX_WATCH_DEBIAN (a Debian mirror), DODOTUX_WATCH_ARCHIVE
@@ -79,22 +80,18 @@ has_packages() {
 	[ "$n" -gt 0 ] || die "$2 lists no package: checked nothing"
 }
 # <owner/repo>: the tag of its latest release (not a pre-release). 1, with a line on stderr, when GitHub
-# answers about the project but gives nothing to use (no latest release, the repository gone, blocked or
-# disabled; a tag of another form): a project of someone else's is a finding, never a reason to stop.
-# GitHub itself failing (no answer, a server error, the rate limit) is no answer about the project:
-# exit 2, as for any index of ours.
+# answers about the project but gives nothing to use (no latest release, the repository gone or
+# blocked: 404, 410, 451; a tag of another form): a project of someone else's is a finding, never a
+# reason to stop. Any other answer, a 403 included, and no answer are GitHub's, not the project's:
+# exit 2, and this side could not check.
 latest() {
-	rm -f "$work/release" "$work/headers"
-	code=$(curl -sSL --retry 2 --max-time 60 -H @"$work/auth" -H 'Accept: application/vnd.github+json' \
-		-D "$work/headers" -o "$work/release" -w '%{http_code}' "$github/repos/$1/releases/latest") && rc=0 || rc=$?
+	rm -f "$work/release"
+	code=$(curl -sSL --retry 2 --max-time 30 -H @"$work/auth" -H 'Accept: application/vnd.github+json' \
+		-o "$work/release" -w '%{http_code}' "$github/repos/$1/releases/latest") && rc=0 || rc=$?
 	[ "$rc" = 0 ] || die "could not ask $github for the latest release of $1 (curl exit $rc): could not check"
-	limited=$(tr -d '\r' <"$work/headers" | awk 'tolower($1) == "x-ratelimit-remaining:" && $2 == "0" { print "yes" }') ||
-		die "cannot read the answer's headers"
+	# 403 stays GitHub's: it is how both of its rate limits answer, whatever the counters say.
 	case $code in
 	200) ;;
-	429) die "$github limits us (429): could not check" ;;
-	403) [ -z "$limited" ] || die "$github: the rate limit is spent (403): could not check"
-		echo "watch: $github refuses $1 (403)" >&2; return 1 ;;
 	404 | 410 | 451) echo "watch: $github has no latest release of $1 ($code)" >&2; return 1 ;;
 	*) die "$github answered $code for the latest release of $1: could not check" ;;
 	esac
