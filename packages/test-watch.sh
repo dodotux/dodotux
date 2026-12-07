@@ -235,18 +235,11 @@ for a in "$@"; do [ "$prev" != --body-file ] || { printf -- '--- body\n' >>"$FAK
 [ "$1 $2" != "issue list" ] || cat "$FAKE_GH_OPEN"
 EOF
 chmod +x "$work/bin/gh"
-# <label> <want exit> <report> <open issues, "number<TAB>title" lines> <want: grep -c patterns as "pattern=count;..."> [--weekly]
-issues() {
-	printf '%s' "$3" >"$work/report"
-	[ -n "${raw:-}" ] || printf '# end of report\n' >>"$work/report"
-	printf '%s' "$4" >"$work/open"
-	: >"$work/log"
-	cd "$work" || exit 2
-	PATH=$work/bin:$PATH FAKE_GH_LOG=$work/log FAKE_GH_OPEN=$work/open FAKE_GH_FAIL=${fail:-no-such-word} \
-		TMPDIR=$work "$root/packages/watch-issues.sh" "$work/report" ${6:+"$6"} >"$work/out" 2>"$work/err" && rc=0 || rc=$?
+# <label> <want exit> <want: grep -c patterns of the gh log, "pattern=count;...">: judge one run.
+judge() {
 	why=
 	[ "$rc" = "$2" ] || why="exit $rc, want $2"
-	rest=$5
+	rest=$3
 	while [ -n "$rest" ]; do
 		item=${rest%%;*}
 		if [ "$item" = "$rest" ]; then rest=; else rest=${rest#*;}; fi
@@ -255,25 +248,41 @@ issues() {
 	done
 	if [ -z "$why" ]; then ok "$1"; else bad "$1: $why; err: $(tail -n 2 "$work/err" | tr '\n' ' ')"; fi
 }
+# The report a case gives, with the end line packages/watch.sh writes unless raw is set.
+report() {
+	printf '%s' "$1" >"$work/report"
+	[ -n "${raw:-}" ] || printf '# end of report\n' >>"$work/report"
+}
+fake() { PATH=$work/bin:$PATH FAKE_GH_LOG=$work/log FAKE_GH_OPEN=$work/open FAKE_GH_FAIL=${fail:-no-such-word} TMPDIR=$work "$@"; }
+# <label> <want exit> <report> <open issues, "number<TAB>title" lines> <want patterns>
+issues() {
+	report "$3"
+	printf '%s' "$4" >"$work/open"
+	: >"$work/log"
+	cd "$work" || exit 2
+	fake "$root/packages/watch-issues.sh" "$work/report" >"$work/out" 2>"$work/err" && rc=0 || rc=$?
+	judge "$1" "$2" "$5"
+}
 tab=$(printf '\t')
 reb="rebuild pat 1.0-1 1.0-2"
 reb_t="watch: rebuild pat on Debian 1.0-2 (ours is on 1.0-1)"
 issues "nothing found, nothing open: nothing done" 0 "" "" "label create watch=1;issue list=1;issue create=0;issue close=0;workflow run=0"
-issues "a rebuild: one issue, and packages.yml on dev" 0 "$reb
-" "" "issue create --label watch --title $reb_t=1;workflow run packages.yml --ref dev=1;issue close=0"
+issues "a rebuild: one issue, and no build started here" 0 "$reb
+" "" "issue create --label watch --title $reb_t=1;workflow run=0;issue close=0"
 issues "the body of a rebuild says what to do" 0 "$reb
 " "" "release it with apt/release.sh=1"
 issues "already open: nothing again" 0 "$reb
 " "12$tab$reb_t
-" "issue create=0;workflow run=0;issue close=0"
+" "issue create=0;issue close=0"
 issues "a finding gone: its issue closed" 0 "" "7${tab}watch: old finding
 " "issue close 7 =1;issue create=0"
-issues "weekly: packages.yml on dev with nothing found" 0 "" "" "workflow run packages.yml --ref dev=1" --weekly
-issues "an upstream release: an issue, no build" 0 "upstream up v1.0 v1.1
-" "" "issue create --label watch --title watch: up v1.1 is released upstream (we build v1.0)=1;workflow run=0"
+issues "an upstream release: an issue" 0 "upstream up v1.0 v1.1
+" "" "issue create --label watch --title watch: up v1.1 is released upstream (we build v1.0)=1"
 issues "uninstallable on two architectures: one issue naming both" 0 "uninstallable pat 1.0-1+dodotux2 pat:amd64
 uninstallable pat 1.0-1+dodotux2 pat:arm64
 " "" "issue create=1;- pat:amd64=1;- pat:arm64=1"
+issues "an unreadable upstream: an issue" 0 "unreadable up v1.0 -
+" "" "issue create --label watch --title watch: the latest release of up cannot be read (we build v1.0)=1"
 issues "a line of five words: refused before gh" 2 "rebuild pat 1.0-1 1.0-2 x
 " "" "label create=0;issue=0"
 issues "a stray character: refused before gh" 2 "rebuild pat 1.0-1 1.0-2;x
@@ -282,23 +291,18 @@ issues "an unknown kind: refused before gh" 2 "rebiuld pat 1.0-1 1.0-2
 " "" "label create=0;issue=0"
 fail="issue list"
 issues "the open issues cannot be listed: nothing opened or closed" 2 "$reb
-" "" "issue create=0;issue close=0;workflow run=0"
-fail="issue create"
-issues "an issue cannot be opened: refused (its build was started first)" 2 "$reb
-" "" "workflow run=1"
-fail="workflow run"
-issues "the build cannot be started: no issue opened, so the next day tries again" 2 "$reb
 " "" "issue create=0;issue close=0"
+fail="issue create"
+issues "an issue cannot be opened: refused" 2 "$reb
+" "" "issue close=0"
 fail="issue close"
-issues "an issue cannot be closed: refused, the new build already started and its issue open" 2 "$reb
+issues "an issue cannot be closed: refused, the new issue already open" 2 "$reb
 " "7${tab}watch: old finding
-" "workflow run=1;issue create=1"
+" "issue create=1"
 fail="label create"
 issues "the label cannot be made: nothing opened or closed" 2 "$reb
-" "" "issue create=0;issue close=0;workflow run=0"
+" "" "issue create=0;issue close=0"
 fail=
-issues "an unreadable upstream: an issue, no build" 0 "unreadable up v1.0 -
-" "" "issue create --label watch --title watch: the latest release of up cannot be read (we build v1.0)=1;workflow run=0"
 raw=1
 issues "a report without its end line: refused before gh" 2 "$reb
 " "" "label create=0;issue=0"
@@ -312,6 +316,56 @@ issues "a word is never globbed into a name" 2 "rebuild p[a] 1.0-1 1.0-2
 " "" "label create=0;issue=0"
 issues "an issue number that is not a number: refused" 2 "" "7x${tab}watch: old finding
 " "issue close=0"
+report ""
+printf '' >"$work/open"
+: >"$work/log"
+fake "$root/packages/watch-issues.sh" "$work/report" --weekly >"$work/out" 2>"$work/err" && rc=0 || rc=$?
+judge "a second argument: refused" 2 "label create=0"
+
+# --- watch-build.sh
+echo "== watch-build.sh"
+# <label> <want exit> <report, or "-" for none> <want patterns> [--weekly]
+build() {
+	set -- "$1" "$2" "$3" "$4" ${5:+"$5"}
+	: >"$work/log"
+	if [ "$3" = - ]; then set -- "$1" "$2" "$4" ${5:+"$5"}
+	else report "$3"; set -- "$1" "$2" "$4" ${5:+"$5"} --report "$work/report"; fi
+	label=$1 want=$2 pats=$3
+	shift 3
+	fake "$root/packages/watch-build.sh" "$@" >"$work/out" 2>"$work/err" && rc=0 || rc=$?
+	judge "$label" "$want" "$pats"
+}
+run="workflow run packages.yml --ref dev"
+build "nothing to build: nothing started" 0 "upstream up v1.0 v1.1
+" "workflow run=0;issue=0"
+build "a rebuild: packages.yml on dev" 0 "$reb
+" "$run=1;issue=0"
+build "two rebuilds: started once" 0 "$reb
+rebuild plain 2.0-1 2.0-2
+" "$run=1"
+build "weekly with nothing found: started" 0 "" "$run=1" --weekly
+build "weekly without a report (look failed): started" 0 - "$run=1" --weekly
+build "no report and not weekly: nothing started" 0 - "workflow run=0"
+raw=1
+build "a report without its end line: no rebuild started" 2 "$reb
+" "workflow run=0"
+build "a report without its end line on a Monday: the week still started" 2 "$reb
+" "$run=1" --weekly
+build "a line after the end line: no rebuild started" 2 "# end of report
+$reb
+" "workflow run=0"
+raw=
+build "a bad line: no rebuild started" 2 "rebuild pat 1.0-1 1.0-2;x
+" "workflow run=0"
+build "a word is never globbed into a name" 2 "rebuild p[a] 1.0-1 1.0-2
+" "workflow run=0"
+fail="workflow run"
+build "packages.yml cannot be started: refused" 2 "$reb
+" "$run=1"
+fail=
+: >"$work/log"
+fake "$root/packages/watch-build.sh" --rebuild >"$work/out" 2>"$work/err" && rc=0 || rc=$?
+judge "an unknown option: refused, nothing started" 2 "workflow run=0"
 
 echo "== $failures failed"
 [ "$failures" = 0 ]

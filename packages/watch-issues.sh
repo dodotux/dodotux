@@ -5,21 +5,18 @@
 # Keeps the repository's issues labelled "watch" in step with a report of packages/watch.sh: one issue
 # per finding, opened once (an issue is known by its title), closed when its finding is gone. The label
 # belongs to the watch: an open issue that carries it and is not in the report is closed.
-# A new "rebuild" finding starts packages.yml on dev, which builds the package on Debian's new version;
-# --weekly starts it too, so the whole tree is rebuilt against Debian as it is now once a week. The build
-# is started before its issue is opened: a start that fails leaves no issue, so the next day tries again.
-# Nothing is released: that stays apt/release.sh, on a green run. A report must end with the line
-# "# end of report" that packages/watch.sh writes last; a report cut short changes nothing.
+# It starts no build: packages/watch-build.sh does, in a job of its own, so neither can stop the other.
+# A report must end with the line "# end of report" that packages/watch.sh writes last; a report cut
+# short changes nothing.
 #
-# Usage: packages/watch-issues.sh <report> [--weekly]
+# Usage: packages/watch-issues.sh <report>
 # Exit: 0 done, 2 the report is not one packages/watch.sh writes (nothing done), or gh failed.
-# Needs gh, authenticated (CI: GH_TOKEN with issues: write and actions: write, GH_REPO).
+# Needs gh, authenticated (CI: GH_TOKEN with issues: write, GH_REPO).
 set -eu
 export LC_ALL=C
 die() { echo "watch-issues: $*" >&2; exit 2; }
-report=${1:?usage: packages/watch-issues.sh <report> [--weekly]}
-weekly=
-case ${2:-} in '') ;; --weekly) weekly=1 ;; *) die "unknown option $2" ;; esac
+report=${1:?usage: packages/watch-issues.sh <report>}
+[ "$#" = 1 ] || die "usage: packages/watch-issues.sh <report>"
 command -v gh >/dev/null || die "gh is missing: changed nothing"
 [ -f "$report" ] || die "no report $report"
 work=$(mktemp -d "${TMPDIR:-/tmp}/watch-issues.XXXXXX") || die "cannot make a work directory"
@@ -40,7 +37,8 @@ body() { # <kind> <package> <ours> <theirs>, then the lines of the title on stdi
 	case $1 in
 	rebuild)
 		printf '%s\n' "Debian forky has $2 $4; the build in our archive is made on $3." "" \
-			"The watch started packages.yml on dev: it builds $2 with our patches on Debian's new version." \
+			"The watch starts packages.yml on dev every day while this stands: it builds $2 with our patches" \
+			"on Debian's new version." \
 			"When that run is green, release it with apt/release.sh; a patch that no longer applies turns it red." \
 			"Until the release the pin keeps users on our older build, without Debian's changes." ;;
 	debian)
@@ -105,18 +103,6 @@ listed() {
 while IFS= read -r t; do
 	listed "$t" "$work/open-titles" || printf '%s\n' "$t" >>"$work/new"
 done <"$work/titles"
-
-# The build first: an issue says it was started only once it was.
-dispatch=$weekly
-while IFS= read -r t; do
-	k=$(awk -F'\t' -v t="$t" '$1 == t { split($2, w, " "); print w[1]; exit }' "$work/lines") ||
-		die "cannot read the report"
-	[ "$k" != rebuild ] || dispatch=1
-done <"$work/new"
-if [ -n "$dispatch" ]; then
-	gh workflow run packages.yml --ref dev || die "could not start packages.yml on dev: opened no issue"
-	echo "started packages.yml on dev"
-fi
 
 while IFS= read -r t; do
 	awk -F'\t' -v t="$t" '$1 == t { print $2 }' "$work/lines" >"$work/these" || die "cannot read the report"
