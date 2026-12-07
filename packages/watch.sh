@@ -16,12 +16,16 @@
 #   upstream       a project has a newer release than the one we build: packages/<p>/upstream, a
 #                  component of packages/<p>/components (package "<p>:<component>"), or, for a Debian
 #                  package we rebuild, the GitHub repository its packages/<p>/watch names
-#                  ("github <owner>/<repo>"). ours and theirs are release tags, compared without a
-#                  leading "v"; for a rebuild, ours is the upstream part of its Debian version.
+#                  ("github <owner>/<repo>"). ours and theirs are release tags, compared as Debian
+#                  versions without a leading "v"; for a rebuild, ours is the upstream part of its
+#                  Debian version. An older release marked latest (a second branch) is no finding.
+#   unreadable     the latest release of such a project could not be read or compared (gone, private,
+#                  a tag of another form); theirs is "-". One project never stops the rest of the watch.
 #   uninstallable  the newest version of a binary package that our archive publishes for a package of
 #                  this tree cannot be installed on Debian forky as it is now (dose-debcheck, amd64 and
 #                  arm64): something it depends on moved on in Debian (a library renamed, Debian's
 #                  own packages rebuilt). ours is its version, theirs "<binary>:<architecture>".
+# The report ends with the line "# end of report": a report without it was cut short.
 # Exit: 0 nothing found, 1 found (the lines above), 2 could not check (and prints no finding).
 # Needs curl, xz, jq, dpkg and docker: dose-debcheck runs in the image packages/build.sh builds in.
 # The operator's settings, for tests: DODOTUX_WATCH_DEBIAN (a Debian mirror), DODOTUX_WATCH_ARCHIVE
@@ -32,7 +36,7 @@ set -eu
 export LC_ALL=C
 root=$(cd "$(dirname "$0")/.." && pwd)
 die() { echo "watch: $*" >&2; exit 2; }
-for t in curl xz jq dpkg docker; do
+for t in curl xz jq dpkg docker timeout; do
 	command -v "$t" >/dev/null || die "$t is missing: checked nothing"
 done
 debian=${DODOTUX_WATCH_DEBIAN:-https://deb.debian.org/debian}
@@ -65,11 +69,16 @@ if [ -n "${GITHUB_TOKEN:-}" ]; then
 	printf 'Authorization: Bearer %s\n' "$GITHUB_TOKEN" >"$work/auth"
 fi
 chmod 600 "$work/auth"
-latest() { # <owner/repo>: the tag of its latest release (not a pre-release)
-	curl -fsSL --retry 2 --max-time 60 -H @"$work/auth" -H 'Accept: application/vnd.github+json' \
-		-o "$work/release" "$github/repos/$1/releases/latest" || die "could not ask $github for the latest release of $1"
-	tag=$(jq -r '.tag_name // empty' "$work/release") || die "the latest release of $1 is not JSON"
-	safe "$tag" || die "the latest release of $1 has the tag '$tag': refused"
+# <owner/repo>: the tag of its latest release (not a pre-release); 1, with a line on stderr, when there
+# is no answer to use. A project of someone else's is a finding, never a reason to stop the watch.
+latest() {
+	rm -f "$work/release"
+	if ! curl -fsSL --retry 2 --max-time 60 -H @"$work/auth" -H 'Accept: application/vnd.github+json' \
+		-o "$work/release" "$github/repos/$1/releases/latest"; then
+		echo "watch: could not ask $github for the latest release of $1" >&2; return 1
+	fi
+	tag=$(jq -r '.tag_name // empty' "$work/release") || { echo "watch: the latest release of $1 is not JSON" >&2; return 1; }
+	safe "$tag" || { echo "watch: the latest release of $1 has the tag '$tag': not used" >&2; return 1; }
 	printf '%s\n' "$tag"
 }
 # "<owner>/<repo>" as GitHub spells them: two names, neither empty nor starting with a dot.
@@ -87,14 +96,32 @@ from_url() {
 	printf '%s %s\n' "$repo" "$tag"
 }
 
-# <index> <package>: the Version of every stanza of that Package.
-versions() { awk -v p="$2" '/^$/ { x = 0 } /^Package: / { x = ($2 == p) } x && /^Version: / { print $2 }' "$1"; }
+# <index> <package>: the Version of every stanza of that Package. A stanza marked Extra-Source-Only is
+# only kept for the licence of a binary built from it: the package is not in that suite.
+versions() {
+	awk -v p="$2" '
+		function out() { if (x && !eso && v != "") print v; x = 0; eso = 0; v = "" }
+		/^$/ { out(); next }
+		/^Package: / { x = ($2 == p) }
+		/^Version: / { v = $2 }
+		/^Extra-Source-Only: yes$/ { eso = 1 }
+		END { out() }' "$1"
+}
+# <a> <b>: 0 when a is a newer Debian version than b, 1 when not, 2 when dpkg cannot compare them
+# (a version of bad syntax: dpkg warns or fails, and neither is an answer).
+vgt() {
+	dpkg --compare-versions "$1" gt "$2" 2>"$work/dpkg.err" && rc=0 || rc=$?
+	[ ! -s "$work/dpkg.err" ] || return 2
+	case $rc in 0 | 1) return "$rc" ;; *) return 2 ;; esac
+}
 # The highest of the versions on stdin, or nothing.
 highest() {
 	m=
 	while IFS= read -r v; do
 		safe "$v" || die "an index gives the version '$v': refused"
-		if [ -z "$m" ] || dpkg --compare-versions "$v" gt "$m"; then m=$v; fi
+		if [ -z "$m" ]; then m=$v; continue; fi
+		vgt "$v" "$m" && rc=0 || rc=$?
+		case $rc in 0) m=$v ;; 1) ;; *) die "dpkg cannot compare the versions '$v' and '$m' of an index" ;; esac
 	done
 	printf '%s\n' "$m"
 }
@@ -148,17 +175,23 @@ while read -r p k; do
 	fi
 	[ -n "$theirs" ] || theirs=none
 	[ "$theirs" != "$ours" ] || continue
-	if [ "$ours" != none ] && [ "$theirs" != none ] && dpkg --compare-versions "$theirs" gt "$ours"; then
-		echo "rebuild $p $ours $theirs"
-	else
-		echo "debian $p $ours $theirs"
-	fi >>"$work/found"
+	kind=debian
+	if [ "$ours" != none ] && [ "$theirs" != none ]; then
+		vgt "$theirs" "$ours" && rc=0 || rc=$?
+		case $rc in 0) kind=rebuild ;; 1) ;; *) die "dpkg cannot compare $p $theirs (Debian) with $ours (ours)" ;; esac
+	fi
+	echo "$kind $p $ours $theirs" >>"$work/found"
 done <"$work/tree"
 
 # Upstream releases: what we build against the latest release of each project.
 newer() { # <package> <owner/repo> <our tag>
-	theirs=$(latest "$2") || exit 2
-	[ "${theirs#v}" = "${3#v}" ] || echo "upstream $1 $3 $theirs" >>"$work/found"
+	if ! theirs=$(latest "$2"); then echo "unreadable $1 $3 -" >>"$work/found"; return 0; fi
+	vgt "${theirs#v}" "${3#v}" && rc=0 || rc=$?
+	case $rc in
+	0) echo "upstream $1 $3 $theirs" >>"$work/found" ;;
+	1) ;;
+	*) echo "watch: $2: cannot compare its tag $theirs with ours, $3" >&2; echo "unreadable $1 $3 -" >>"$work/found" ;;
+	esac
 }
 while read -r p k; do
 	case $k in
@@ -185,11 +218,14 @@ while read -r p k; do
 	esac
 done <"$work/tree"
 
+# The token is done with: nothing below needs it, and the work directory goes into a container.
+rm -f "$work/auth"
+
 # Installability: the newest version of every binary package of this tree's packages in our archive,
 # against Debian forky. Packages of names no longer built (the old names, frozen) are left out.
-cut -d' ' -f1 "$work/tree" | tr '\n' ' ' >"$work/names"
+names=$(awk '{ printf "%s ", $1 }' "$work/tree") || die "cannot read $work/tree"
 for a in amd64 arm64; do
-	awk -v list="$(cat "$work/names")" -v map="$work/map-$a" '
+	awk -v list="$names" -v map="$work/map-$a" '
 		function flush() {
 			s = (src != "" ? src : pkg)
 			if (buf != "" && (s in keep)) { printf "%s\n", buf; print pkg, ver, s > map }
@@ -205,7 +241,8 @@ for a in amd64 arm64; do
 	has_packages "$work/fg-$a" "Our archive's $a Packages, for the packages of this tree,"
 done
 # shellcheck disable=SC2016 # the script runs in the container; $1 is its own argument
-docker run --rm -v "$work:$work:ro" "$image" sh -euc '
+# A run that hangs is no answer either (exit 124).
+timeout 1200 docker run --rm -v "$work:$work:ro" "$image" sh -euc '
 	if ! command -v dose-debcheck >/dev/null; then
 		export DEBIAN_FRONTEND=noninteractive
 		{ apt-get update -qq && apt-get install -y -qq --no-install-recommends dose-distcheck; } >&2
@@ -217,6 +254,7 @@ docker run --rm -v "$work:$work:ro" "$image" sh -euc '
 	done' sh "$work" >"$work/dose" 2>"$work/dose.err" && rc=0 || rc=$?
 if [ "$rc" != 0 ]; then
 	tail -n 20 "$work/dose.err" >&2
+	[ "$rc" != 124 ] || die "dose-debcheck did not finish in 20 minutes: installability NOT checked"
 	die "could not run dose-debcheck in $image (exit $rc): installability NOT checked"
 fi
 awk '/^native-architecture: / { a = $2; heads++ }
@@ -232,11 +270,12 @@ lines=$(grep -vc '^#' "$work/broken") && rc=0 || rc=$?
 while read -r b v a; do
 	[ "$b" != '#' ] || continue
 	if ! safe "$b" || ! safe "$v" || ! safe "$a"; then die "dose-debcheck reports '$b $v $a': refused"; fi
-	s=$(awk -v b="$b" -v v="$v" '$1 == b && $2 == v { print $3; exit }' "$work/map-$a") || s=
+	s=$(awk -v b="$b" -v v="$v" '$1 == b && $2 == v { print $3; exit }' "$work/map-$a") || die "cannot read $work/map-$a"
 	[ -n "$s" ] || die "dose-debcheck reports $b $v ($a), which our archive does not publish for this tree"
 	echo "uninstallable $s $v $b:$a" >>"$work/found"
 done <"$work/broken"
 
-sort -u "$work/found" >"$work/report"
+sort -u "$work/found" >"$work/report" || die "cannot sort the findings"
 cat "$work/report"
+echo "# end of report"
 [ ! -s "$work/report" ]

@@ -5,10 +5,11 @@
 # repository (a new Debian version of a package we rebuild, a new release upstream, a package of ours
 # that can no longer be installed on Debian forky), and packages/watch-issues.sh keeps one issue per
 # finding, labelled "watch". A new Debian version starts packages.yml on dev, which rebuilds it with
-# our patches; on Mondays packages.yml is started on dev whatever was found, so the whole tree is
-# rebuilt against Debian as it is. Nothing is signed or released: a green run is released with
-# apt/release.sh. Two jobs: the one that reads the outside world can write nothing; the one that
-# writes issues and starts builds reads only the first one's report, and checks it again.
+# our patches; on Mondays packages.yml is started on dev whatever was found (and when the watch itself
+# failed), so the whole tree is rebuilt against Debian as it is. Nothing is signed or released: a green
+# run is released with apt/release.sh. Two jobs: the one that reads the outside world can write
+# nothing; the one that writes issues and starts builds reads only the first one's report, and checks
+# it again.
 name: watch
 
 on:
@@ -50,6 +51,8 @@ jobs:
 
   act:
     needs: look
+    # Also when look failed: the weekly rebuild must not hang on the watch being able to look.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -61,6 +64,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Issues and builds
+        if: ${{ needs.look.result == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -74,3 +78,12 @@ jobs:
           else
             packages/watch-issues.sh "$RUNNER_TEMP/report"
           fi
+      # The watch could not look (its job failed): no issue is touched, but the weekly rebuild still runs.
+      - name: Weekly rebuild without the watch
+        if: ${{ needs.look.result != 'success' && github.event_name == 'schedule' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          if [ "$(date -u +%u)" = 1 ]; then gh workflow run packages.yml --ref dev; fi

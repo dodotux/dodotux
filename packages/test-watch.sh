@@ -52,13 +52,15 @@ mkdir -p "$r/packages/not-a-package"
 
 stanza() { printf 'Package: %s\nVersion: %s\n' "$1" "$2"; shift 2; for f in "$@"; do printf '%s\n' "$f"; done; echo; }
 # The state where everything matches: our newest pat is on Debian's 1.0-1, an older one of pat and a
-# package of an old name (no directory here) cannot be installed, and neither counts.
+# package of an old name (no directory here) cannot be installed, and neither counts. Each index lists
+# two versions of pat, in opposite orders (Debian newest first, ours oldest first), and our archive also
+# holds a build of the old suffix (+dodobian), which sorts below +dodotux: only the newest may count.
 reset() {
 	rm -rf "$work/debian" "$work/archive" "$work/github"
 	d=$work/debian/dists/forky/main
 	o=$work/archive/dists/forky-testing/main
 	mkdir -p "$d/source" "$d/binary-amd64" "$d/binary-arm64" "$o/source" "$o/binary-amd64" "$o/binary-arm64"
-	{ stanza pat 1.0-1; stanza plain 2.0-1; stanza other 3.0-1; } >"$work/d-src"
+	{ stanza pat 1.0-1; stanza pat 0.9-1; stanza plain 2.0-1; stanza other 3.0-1; } >"$work/d-src"
 	for a in amd64 arm64; do
 		{ stanza libc6 1 "Architecture: $a"; stanza libfoo1 1.0 "Architecture: $a" "Depends: libc6"; } >"$work/d-$a"
 		{
@@ -72,7 +74,7 @@ reset() {
 			stanza oldname 0.1 "Architecture: all" "Depends: libgone1"
 		} >"$work/o-$a"
 	done
-	{ stanza pat 1.0-1+dodotux2; stanza pat 1.0-1+dodotux1; stanza plain 2.0-1+dodotux1; stanza own 1.0
+	{ stanza pat 0.9-1+dodotux1; stanza pat 1.0-1+dodobian9; stanza pat 1.0-1+dodotux2; stanza plain 2.0-1+dodotux1; stanza own 1.0
 		stanza up 1.0-0dodotux1; stanza comp 1.0-1; stanza oldname 0.1; } >"$work/o-src"
 	tag up/pat 1.0
 	tag up/up v1.0
@@ -91,14 +93,18 @@ publish() {
 		cp "$work/o-$a" "$o/binary-$a/Packages"
 	done
 }
-# <label> <want exit> <want lines, newline-separated, or empty>
+# <label> <want exit> <want lines, newline-separated, or empty>; a report (exit 0 or 1) ends with its
+# end line, a refusal (exit 2) prints nothing.
 check() {
 	publish
 	[ -z "${gone:-}" ] || rm "$gone"
 	DODOTUX_WATCH_DEBIAN=file://$work/debian DODOTUX_WATCH_ARCHIVE=file://$work/archive \
 		DODOTUX_WATCH_GITHUB=file://$work/github DODOTUX_WATCH_IMAGE=${image:-dodotux-watch-test} \
 		TMPDIR=$work "$r/packages/watch.sh" >"$work/out" 2>"$work/err" && rc=0 || rc=$?
-	if [ "$rc" = "$2" ] && [ "$(cat "$work/out")" = "$3" ]; then ok "$1"
+	want=
+	[ "$2" = 2 ] || want="${3:+$3
+}# end of report"
+	if [ "$rc" = "$2" ] && [ "$(cat "$work/out")" = "$want" ]; then ok "$1"
 	else bad "$1: exit $rc (want $2), lines: $(tr '\n' '|' <"$work/out") err: $(tail -n 2 "$work/err" | tr '\n' ' ')"; fi
 	reset
 }
@@ -124,6 +130,14 @@ tag up/pat 1.1
 check "a new upstream release of a rebuild we follow" 1 "upstream pat 1.0 1.1"
 tag up/pat v1.0
 check "a leading v is no difference" 0 ""
+tag up/pat 0.9
+check "an older release marked latest (a second branch): nothing" 0 ""
+ed_ "$work/d-src" 's/^Version: 1.0-1$/Version: 1:1.0-1/'
+ed_ "$work/o-src" 's/^Version: 1.0-1+dodotux2$/Version: 1:1.0-1+dodotux2/'
+tag up/pat 1.1
+check "an epoch is not part of the upstream version" 1 "upstream pat 1.0 1.1"
+ed_ "$work/d-src" 's/^Version: 2.0-1$/Version: 2.0-1\nExtra-Source-Only: yes/'
+check "kept only as Extra-Source-Only: gone from Debian" 1 "debian plain 2.0-1 none"
 for a in amd64 arm64; do ed_ "$work/d-$a" 's/^Package: libfoo1$/Package: libfoo2/'; done
 check "a library gone from Debian: what needs it cannot be installed, on each architecture" 1 "uninstallable own 1.0 own-bin:amd64
 uninstallable own 1.0 own-bin:arm64
@@ -134,13 +148,23 @@ check "gone on arm64 only: arm64 only" 1 "uninstallable own 1.0 own-bin:arm64
 uninstallable pat 1.0-1+dodotux2 pat:arm64"
 ed_ "$work/o-amd64" 's/^Package: libplain0$/Package: libplain0\nDepends: libgone1/'
 check "a binary named by Source with a version in brackets is ours" 1 "uninstallable plain 2.0-1+dodotux1 libplain0:amd64"
+# Never released by us, so no dpkg comparison stands between Debian's version and the report.
+ed_ "$work/o-src" 's/^Package: plain$/Package: plainer/'
 ed_ "$work/d-src" 's/^Version: 2.0-1$/Version: 2.0-1;x/'
 check "a version with a stray character: refused" 2 ""
+ed_ "$work/d-src" 's/^Version: 2.0-1$/Version: 2.0-/'
+check "Debian's version of bad syntax, against ours: could not check" 2 ""
+ed_ "$work/d-src" 's/^Version: 0.9-1$/Version: 0.9-/'
+check "a version of bad syntax among others in an index: could not check" 2 ""
 # shellcheck disable=SC2016 # the tag is meant to carry a literal $(
 tag up/up 'v1.1$(x)'
-check "a tag with a stray character: refused" 2 ""
+check "a tag with a stray character: unreadable, the rest goes on" 1 "unreadable up v1.0 -"
+tag up/up next
+check "a tag dpkg cannot compare: unreadable" 1 "unreadable up v1.0 -"
 rm "$work/github/repos/up/up/releases/latest"
-check "no answer from GitHub: could not check" 2 ""
+ed_ "$work/d-src" 's/^Version: 1.0-1$/Version: 1.0-2/'
+check "no answer from GitHub for one project: unreadable, and Debian still watched" 1 "rebuild pat 1.0-1 1.0-2
+unreadable up v1.0 -"
 printf '' >"$work/d-arm64"
 check "an empty index: could not check" 2 ""
 gone=$work/archive/dists/forky-testing/main/binary-arm64/Packages
@@ -174,8 +198,10 @@ chmod +x "$work/bin/gh"
 # <label> <want exit> <report> <open issues, "number<TAB>title" lines> <want: grep -c patterns as "pattern=count;..."> [--weekly]
 issues() {
 	printf '%s' "$3" >"$work/report"
+	[ -n "${raw:-}" ] || printf '# end of report\n' >>"$work/report"
 	printf '%s' "$4" >"$work/open"
 	: >"$work/log"
+	cd "$work" || exit 2
 	PATH=$work/bin:$PATH FAKE_GH_LOG=$work/log FAKE_GH_OPEN=$work/open FAKE_GH_FAIL=${fail:-no-such-word} \
 		TMPDIR=$work "$root/packages/watch-issues.sh" "$work/report" ${6:+"$6"} >"$work/out" 2>"$work/err" && rc=0 || rc=$?
 	why=
@@ -218,12 +244,32 @@ fail="issue list"
 issues "the open issues cannot be listed: nothing opened or closed" 2 "$reb
 " "" "issue create=0;issue close=0;workflow run=0"
 fail="issue create"
-issues "an issue cannot be opened: no build started" 2 "$reb
-" "" "workflow run=0"
+issues "an issue cannot be opened: refused (its build was started first)" 2 "$reb
+" "" "workflow run=1"
+fail="workflow run"
+issues "the build cannot be started: no issue opened, so the next day tries again" 2 "$reb
+" "" "issue create=0;issue close=0"
+fail="issue close"
+issues "an issue cannot be closed: refused, the new build already started and its issue open" 2 "$reb
+" "7${tab}watch: old finding
+" "workflow run=1;issue create=1"
 fail="label create"
 issues "the label cannot be made: nothing opened or closed" 2 "$reb
 " "" "issue create=0;issue close=0;workflow run=0"
 fail=
+issues "an unreadable upstream: an issue, no build" 0 "unreadable up v1.0 -
+" "" "issue create --label watch --title watch: the latest release of up cannot be read (we build v1.0)=1;workflow run=0"
+raw=1
+issues "a report without its end line: refused before gh" 2 "$reb
+" "" "label create=0;issue=0"
+issues "a line after the end line: refused before gh" 2 "$reb
+# end of report
+upstream up v1.0 v1.1
+" "" "label create=0;issue=0"
+raw=
+: >"$work/pa"
+issues "a word is never globbed into a name" 2 "rebuild p[a] 1.0-1 1.0-2
+" "" "label create=0;issue=0"
 issues "an issue number that is not a number: refused" 2 "" "7x${tab}watch: old finding
 " "issue close=0"
 
