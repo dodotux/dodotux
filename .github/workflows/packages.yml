@@ -2,18 +2,16 @@
 # Copyright (C) 2026 The Dodotux authors
 #
 # Build every package with packages/build.sh: config checks, lintian, source and binaries, and an
-# install/purge test in a clean container. The weekly run rebuilds the patched Debian packages
-# against the current archive source, so a patch that no longer applies shows up here (a new Debian
-# revision our patches still apply to builds green and is not reported). Nothing is signed or
-# published: release signing is done locally.
+# install/purge test in a clean container. A Debian package we rebuild is built on the source Debian
+# forky has at that moment. Runs on each push to dev and pull request, and when watch.yml starts it on
+# dev: for a new Debian version of a package we rebuild, and once a week (a patch that no longer
+# applies turns that run red). Nothing is signed or published: release signing is done locally.
 name: packages
 
 on:
   push:
     branches: [dev]
   pull_request:
-  schedule:
-    - cron: "0 4 * * 1"
   workflow_dispatch:
 
 permissions:
