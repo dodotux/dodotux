@@ -61,10 +61,14 @@ commit (hooks) --> push to dev --> CI builds and tests every package --> release
 2. **Push to `dev`.** CI (`.github/workflows/packages.yml`) builds and tests every package on amd64
    and arm64; `lint.yml` and, for `apt/`, `apt.yml` run too. A red run is fixed by a new commit on
    `dev`.
-3. **Release** a green `dev` commit with `apt/release.sh`: it takes that run's packages (built once,
+3. **The watch** (`.github/workflows/watch.yml`, every day) follows what moves outside the
+   repository: a new Debian version of a package we rebuild starts `packages.yml` on `dev`, which
+   rebuilds it with our patches; a new upstream release or a package of ours that Debian can no longer
+   install becomes an issue labelled `watch` ([packages/README.md](packages/README.md)).
+4. **Release** a green `dev` commit with `apt/release.sh`: it takes that run's packages (built once,
    in CI), signs the archive with the maintainer's subkey, checks it, uploads it, and moves `main` to
    that commit. Nothing reaches the archive or `main` any other way.
-4. **Later, two suites:** releases from `dev` go to `testing` only, and a checked group is copied to
+5. **Later, two suites:** releases from `dev` go to `testing` only, and a checked group is copied to
    `main` (the archive's) in one step, which then moves `main` (the branch). `git log main..dev` reads
    as "built and tested, not yet with users".
 

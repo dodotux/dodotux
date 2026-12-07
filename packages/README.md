@@ -31,7 +31,8 @@ with our patches: `build.sh` fetches the source from the archive, adds the patch
 (from `patches/`, each with a header saying why) to its quilt stack, and appends `+dodotux<N>` to the
 version, N from `revision`. What reaches users, and why every new Debian revision has to be rebuilt,
 is in [apt/README.md](../apt/README.md). A patch that no longer applies fails the build. Extra Build-Depends the
-patches need are listed in `build-depends`.
+patches need are listed in `build-depends`. A `watch` file names the upstream repository followed
+ahead of Debian (see the watch, below).
 
 Builds in a clean `debian:forky` container (Docker, pinned by digest), source and binaries, and leaves
 the result in `build/<package>/`. Nothing is installed on the host. Files a package takes from the
@@ -59,10 +60,26 @@ maintainer scripts never touch `$HOME`. A user's own `~/.config` always wins.
 ## CI
 
 `.github/workflows/packages.yml` runs `build.sh` for every package on each push to `dev` and each pull
-request: architecture `all` packages on amd64, the others on amd64 and arm64. A weekly run rebuilds
-the patched Debian packages against the current archive source: a patch that no longer applies turns
-it red. A new Debian revision that our patches still apply to builds green, and nothing reports it
-yet. The results (`.deb`, `.dsc`, `lintian.txt`) are kept as
-run artifacts for 14 days. CI signs and publishes nothing. A new package is one more line in the
-workflow's matrix. GitHub pauses scheduled runs after 60 days without activity in the repository;
-re-enable the workflow if that happens.
+request: architecture `all` packages on amd64, the others on amd64 and arm64. The results (`.deb`,
+`.dsc`, `lintian.txt`) are kept as run artifacts for 14 days. CI signs and publishes nothing. A new
+package is one more line in the workflow's matrix.
+
+## The watch
+
+What we carry moves outside this repository: Debian publishes new versions of the packages we rebuild,
+projects we package release new versions, and Debian's libraries move on under our binaries.
+`.github/workflows/watch.yml` runs `packages/watch.sh` every day; it compares, and changes nothing:
+
+| Finding | Compared | What follows |
+|---|---|---|
+| `rebuild` | a package with `series`: Debian forky's version against the one the newest build in our archive is made on | `packages.yml` is started on `dev`: it rebuilds the package on the new version, and a patch that no longer applies turns it red. A green run is released with `apt/release.sh`. |
+| `debian` | the same, when Debian's version is older or gone from forky, or ours was never released | an issue, nothing built |
+| `upstream` | `upstream` and `components`: the tag in the URL against the project's latest GitHub release; a package with `series` and a `watch` file (`github <owner>/<repo>`): the upstream part of its version against that repository's latest release | an issue: raise the version by hand |
+| `uninstallable` | the newest version of each binary package of this tree in our archive, installed on Debian forky as it is now (`dose-debcheck`, amd64 and arm64) | an issue: build the package again as a new version |
+
+`packages/watch-issues.sh` keeps one issue per finding, labelled `watch`, and closes it when the finding
+is gone. On Mondays `packages.yml` is started on `dev` whatever was found, so the whole tree is rebuilt
+against Debian as it is that week. Until a rebuild is released, the archive's pin keeps users on our
+older build (see [apt/README.md](../apt/README.md)): the watch is what keeps that short. Its tests,
+`packages/test-watch.sh`, run in `lint.yml`. GitHub pauses scheduled runs after 60 days without
+activity in the repository; re-enable the workflow if that happens.

@@ -33,7 +33,9 @@ The pin (`Pin: origin apt.dodotux.org`, priority 995) keeps our packages ahead o
 them are Debian packages rebuilt with our patches (`+dodotux<N>`), and a new Debian revision would
 otherwise replace them on upgrade. 995 is above the 990 that `APT::Default-Release` gives, and below
 1000, so nothing installed is ever downgraded. The prices: a Debian security update to a package we
-rebuild waits until we rebuild it on top of that update; and `apt install -t <release>` no longer
+rebuild waits until we rebuild it on top of that update (the watch in
+[packages/README.md](../packages/README.md) finds it within a day and rebuilds it on `dev`; it reaches
+users with the next release); and `apt install -t <release>` no longer
 picks Debian's build of a package we also ship, so name it explicitly (`apt install labwc/unstable`
 or `labwc=<version>`). The pin names the host, so a mirror or a proxy that rewrites the URL is not
 covered: a mirror will need its own pin line when there is one.
@@ -60,8 +62,9 @@ apt/release.sh upload     # rsync to the server: files, indexes, Release, deleti
 
 - `fetch` takes only a push or manual run of `dev` in this repository: by default the green run of
   the commit `dev` points at; a run named by hand may build an older commit of `dev`, never one outside
-  its history, or be a scheduled rebuild, which GitHub runs on `main` (the released commit, rebuilt
-  against a new Debian revision). `main` must be in the commit's history: a release moves `main`
+  its history. It also takes a scheduled run, which GitHub makes on `main`: `packages.yml` had a weekly
+  one until December 2026, and has none now (the watch starts rebuilds on `dev`, see
+  [packages/README.md](../packages/README.md)). `main` must be in the commit's history: a release moves `main`
   forward only. A pull request from a fork never qualifies, whatever its branch is called. A new fetch
   voids the last check.
 - `build` adds only what the archive does not have yet: a version already published is never
