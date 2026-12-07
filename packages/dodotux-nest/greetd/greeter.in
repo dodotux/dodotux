@@ -3,13 +3,13 @@
 # Copyright (C) 2026 The Dodotux authors
 #
 # greeter: the login screen of Dodotux Nest. greetd runs it as _greetd on its own virtual
-# terminal (/etc/greetd/dodotux.toml); it gives that terminal the Chamarel Night colours and
-# becomes tuigreet with our settings (/etc/greetd/dodotux-tuigreet.toml).
+# terminal (/etc/greetd/dodotux.toml); it gives that terminal the colours of the login roles in the
+# night variant of Chamarel's palette (brand/palette.json; theme.py writes them below) and becomes
+# tuigreet with our settings (/etc/greetd/dodotux-tuigreet.toml).
 #   - The colours are set with the console's own escape (ESC ] P), which changes the palette of
 #     this terminal only: the other consoles keep theirs. tuigreet asks for named colours, which
-#     these entries redefine from the palette's login roles (brand/palette.json, night): black is
-#     login-bg (jungle), white and bright white are login-fg (sand), green is login-line (sage),
-#     yellow is login-accent (mango).
+#     these entries redefine: black is login-bg, white and bright white are login-fg, green is
+#     login-line, yellow is login-accent.
 #   - Not on a virtual terminal (run by hand in a terminal emulator), no escape is sent. A failed
 #     write is let go: the login screen matters more than its colours.
 set -eu

@@ -53,8 +53,8 @@ xsessions_dirs = []
 shutdown = "systemctl poweroff"
 reboot = "systemctl reboot"
 
-# Named colours; the greeter redefines them on its terminal as Chamarel Night: black = jungle,
-# white = sand, green = sage, yellow = mango.
+# Named colours; the greeter redefines them on its terminal from the login roles of Chamarel's
+# palette: black = login-bg, white = login-fg, green = login-line, yellow = login-accent.
 [theme]
 border = "green"
 text = "white"
