@@ -264,6 +264,13 @@ keep=
 if grep -q '^::' "$work/err" || grep -q "$(printf '\033')" "$work/err"; then bad "... without a line a runner would read as a command: $(tr '\n' '|' <"$work/err")"
 else ok "... without a line a runner would read as a command"; fi
 reset
+# Every project with a tag of another form: findings about each, not "all gone".
+tag up/up 'release/2'
+tag c/kora 'release/2'
+tag up/pat 'release/2'
+check "every tag of another form: a finding for each, not GitHub's" upstream 1 "unreadable comp:kora v1.0 -
+unreadable pat 1.0 -
+unreadable up v1.0 -"
 # Every project answering as gone: that is GitHub or our token, not the projects.
 for x in up/up c/kora up/pat; do echo 404 >"$work/github/repos/$x/releases/latest.status"; done
 errwant="all 3 projects answered as gone"

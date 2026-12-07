@@ -89,10 +89,11 @@ has_packages() {
 # the secondary one with a message saying so and sometimes retry-after. Returns:
 #   0  the tag;
 #   1  about the project (a finding): no latest release, the repository gone or blocked (404, 410,
-#      451), a 403 whose JSON message names no limit, a tag of another form;
+#      451), a 403 whose JSON message names no limit;
 #   2  GitHub failed for this project (no answer, a server error, a 403 without a readable message, a
 #      200 that is not a release object): ask the others, then fail the side;
-#   3  GitHub limits us: asking more is pointless, fail the side now.
+#   3  GitHub limits us: asking more is pointless, fail the side now;
+#   4  a release, but its tag is of a form the watch cannot use (a finding, but not "gone").
 latest() {
 	rm -f "$work/release" "$work/headers"
 	code=$(curl -sSL --retry 2 --max-time 30 -H @"$work/auth" -H 'Accept: application/vnd.github+json' \
@@ -132,7 +133,7 @@ latest() {
 		echo "watch: $github answered 200 for $1, but not with a release: ${why:-an empty body}" >&2
 		return 2
 	}
-	safe "$tag" || { echo "watch: the latest release of $1 has the tag '$(shown "$tag")': not used" >&2; return 1; }
+	safe "$tag" || { echo "watch: the latest release of $1 has the tag '$(shown "$tag")': not used" >&2; return 4; }
 	printf '%s\n' "$tag"
 }
 # "<owner>/<repo>" as GitHub spells them: two names, neither empty nor starting with a dot.
@@ -312,6 +313,7 @@ watch_upstream() {
 		case $rc in
 		0) ;;
 		1) refused=$((refused + 1)); echo "unreadable $1 $3 -" >>"$work/found"; return 0 ;;
+		4) echo "unreadable $1 $3 -" >>"$work/found"; return 0 ;;
 		2) failed="$failed $1"; return 0 ;;
 		3) die "GitHub limits us${failed:+ (and failed before for$failed)}: the upstream side could not check" ;;
 		# latest() returns nothing else; checked by reading, no input reaches this.
@@ -353,7 +355,8 @@ watch_upstream() {
 	rm -f "$work/auth"
 	[ -z "$failed" ] || die "GitHub failed for$failed (the others were asked): the upstream side could not check"
 	# Different projects do not all go away on the same day: when every one asked (two at least)
-	# answered as gone, refused or blocked, the answer is about GitHub or our token, not them.
+	# answered as gone, refused or blocked, the answer is about GitHub or our token, not them. The
+	# boundary (two) is checked by reading: the test tree always asks three.
 	if [ "$asked" -ge 2 ] && [ "$refused" = "$asked" ]; then
 		die "all $asked projects answered as gone, refused or blocked: GitHub's or our token's, not theirs: could not check"
 	fi
