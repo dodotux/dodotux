@@ -107,6 +107,8 @@ something else, an exit code lost on the way.
     or the review ledger what was broken and which check turned red. The broken copies are not kept.
     Code that no needle can turn a check red through is a finding: remove it if it is not needed,
     make the test see it, or check it by hand and write down that the test does not.
+    `tools/needles.py` runs the needles of a file kept outside the repository, several at once, each
+    in a copy of its own, and prints the table for the ledger: a run takes minutes, not hours.
 34. Test behaviour by running the script, not by grepping its text.
 35. Tests that need a tool absent on the machine say so at the end of the run; in CI an absent tool
     fails the run instead.

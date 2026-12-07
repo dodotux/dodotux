@@ -15,7 +15,7 @@ our archive and its defaults. Everything lives in this one repository.
 | `apt/` | the APT archive: creating its key and releasing packages to it |
 | `site/` | the website |
 | `docs/` | public documentation |
-| `tools/` | checks of the repository itself: shellcheck over every script, the text rules, tests of the hooks |
+| `tools/` | checks of the repository itself: shellcheck over every script, the text rules, tests of the hooks, and the needle runner (`needles.py`, [docs/shell.md](docs/shell.md) rule 33) |
 | `.githooks/` | the pre-commit and commit-msg hooks |
 | `.github/workflows/` | CI |
 
@@ -34,7 +34,7 @@ The pre-commit hook checks what is staged: no Cyrillic outside `site/ru/`, no se
 script (it needs shellcheck). It also runs the tests that take seconds on a snapshot of what is being
 committed: the theme check when `brand/` or `packages/` change (with the contrast of the role pairs
 in `brand/palette.json`), the tests of the theme tool when `brand/tools/` changes, the hook tests
-when `.githooks/` or `tools/` change; and the archive tests (`apt/test.sh`, docker, a few minutes) when the paths CI's
+when `.githooks/` or `tools/` change, the tests of the needle runner when it changes; and the archive tests (`apt/test.sh`, docker, a few minutes) when the paths CI's
 `apt.yml` watches change (`apt/`, `packages/build.sh`, the keyring package, `apt.yml`); those
 tests run on the working tree, so the hook refuses them while any file is unstaged or untracked, or
 ignored in the keyring package, which is built by copying its directory. The
