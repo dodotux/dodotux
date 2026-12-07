@@ -11,8 +11,9 @@
 #   4. tests, by what the commit changes: the theme check (brand/tools/theme.py --check, a fraction of
 #      a second) for brand/ and packages/, and the tests of that tool (brand/tools/test-theme.sh,
 #      a second) for brand/tools/, the hook tests (tools/test-hooks.sh, seconds) for
-#      .githooks/ and tools/, both on a snapshot of what is being committed (the index), never on the
-#      working tree; and the archive tests (apt/test.sh, docker, a few minutes) for the paths CI's
+#      .githooks/ and tools/, the needle runner's tests (tools/test-needles.sh, seconds) for
+#      tools/needles.py and its test, all on a snapshot of what is being committed (the index), never
+#      on the working tree; and the archive tests (apt/test.sh, docker, a few minutes) for the paths CI's
 #      apt.yml watches, which need git and so run on the working tree, refused while any file is
 #      unstaged or untracked, or ignored in the keyring package (built by copying its directory).
 # Package tests need a build and run in CI on every push to dev (CONTRIBUTING.md). Each refusal
@@ -60,9 +61,10 @@ clean_env() {
 	env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE -u GIT_PREFIX -u GIT_OBJECT_DIRECTORY \
 		-u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT "$@"
 }
-theme=; hooks=; archive=
+theme=; hooks=; archive=; needles=
 if changes brand/ packages/; then theme=1; fi
 if changes .githooks/ tools/; then hooks=1; fi
+if changes tools/needles.py tools/test-needles.sh; then needles=1; fi
 apt_paths="apt/ packages/build.sh packages/dodotux-archive-keyring/ .github/workflows/apt.yml" # as apt.yml
 # shellcheck disable=SC2086 # paths without spaces
 if changes $apt_paths; then archive=1; fi
@@ -99,6 +101,14 @@ if [ -n "$hooks" ]; then
 	elif ! clean_env "$snap/tools/test-hooks.sh" >"$logs/hooks" 2>&1; then
 		grep -e '^FAIL' -e 'failed$' "$logs/hooks" >&2 || tail -n 15 "$logs/hooks" >&2
 		refuse "the hook tests failed (above): tools/test-hooks.sh"
+	fi
+fi
+if [ -n "$needles" ]; then
+	if [ ! -f "$snap/tools/test-needles.sh" ]; then
+		echo "pre-commit: tools/test-needles.sh is not in this commit: the needle runner tests did NOT run" >&2
+	elif ! clean_env "$snap/tools/test-needles.sh" >"$logs/needles" 2>&1; then
+		grep -e '^FAIL' -e 'failed$' "$logs/needles" >&2 || tail -n 15 "$logs/needles" >&2
+		refuse "the needle runner tests failed (above): tools/test-needles.sh"
 	fi
 fi
 if [ -n "$archive" ]; then

@@ -56,3 +56,5 @@ jobs:
         run: brand/tools/test-theme.sh
       - name: Tests of the watch
         run: packages/test-watch.sh
+      - name: Tests of the needle runner
+        run: tools/test-needles.sh

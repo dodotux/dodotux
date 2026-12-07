@@ -136,6 +136,21 @@ put tools/note.txt "x"
 DODOTUX_HOOK_TEST='' commit "tools/ staged, the hook tests pass: goes through" pass "chore: a note in tools"
 put tools/fail "x"
 commit "inside the hook tests: they do not run themselves again" pass "chore: a note, from inside"
+# A stand-in for the needle runner tests that fails when tools/needles-fail is in the snapshot.
+# shellcheck disable=SC2016 # the stand-in is text; $0 must stay literal
+put tools/test-needles.sh '#!/bin/sh
+# Test stand-in for the needle runner tests: fails when tools/needles-fail is next to it.
+[ ! -e "$(dirname "$0")/needles-fail" ]'
+chmod +x tools/test-needles.sh && git add tools/test-needles.sh
+git commit -q --no-verify -m "chore: a stand-in for the needle runner tests"
+put tools/needles-fail "x"
+put tools/needles.py "# changed"
+commit "tools/needles.py staged, its tests fail: refused" fail "chore: break the needle runner"
+put tools/needles.py "# changed"
+commit "tools/needles.py staged, its tests pass: goes through" pass "chore: change the needle runner"
+put tools/needles-fail "x"
+put tools/other.txt "x"
+commit "tools/ staged outside the needle runner: its tests do not run" pass "chore: a note beside it"
 # A stand-in for the archive tests that fails when apt/fail exists in the working tree.
 # shellcheck disable=SC2016 # the stand-in is text; $0 must stay literal
 put apt/test.sh '#!/bin/sh
