@@ -78,7 +78,7 @@ nothing:
 | `debian` | the same, when Debian's version is older or gone from forky, or ours was never released | an issue, nothing built |
 | `uninstallable` | the newest version of each binary package of this tree in our archive, installed on Debian forky as it is now (`dose-debcheck`, amd64 and arm64) | an issue: build the package again as a new version |
 | `upstream` | `upstream` and `components`: the tag in the URL against the project's latest GitHub release, compared as versions (an older branch's release marked latest is not reported); a package with `series` and a `watch` file (`github <owner>/<repo>`): the upstream part of its version against that repository's latest release | an issue. For `upstream` and `components`, raise the version by hand; a rebuild follows Debian, so carry our patches to the release meanwhile (a new Debian version then opens a `rebuild` issue too) |
-| `unreadable` | the same, when GitHub answers about a project but gives no release to use: none marked latest, the repository gone or blocked (404, 410, 451), or a tag that cannot be compared | an issue; the other projects are asked as usual |
+| `unreadable` | the same, when GitHub answers about a project but gives no release to use: none marked latest, the repository gone or blocked (404, 410, 451, a 403 that is not a rate limit), or a tag that cannot be compared | an issue; the other projects are asked as usual |
 
 Each job has only the rights it needs, and none waits for a job it does not need, so a failure of one
 never hides another's work. `look-debian` and `look-upstream` run `watch.sh` and can write nothing.
@@ -87,8 +87,12 @@ never hides another's work. `look-debian` and `look-upstream` run `watch.sh` and
 issues. `build` runs `packages/watch-build.sh`: it starts `packages.yml` on `dev` every day while the
 debian side has a `rebuild` finding, and on Mondays whatever was found, even when the debian side
 failed, so the whole tree is rebuilt against Debian as it is that week. A side that could not look
-(an index of Debian or of our archive, dose-debcheck; GitHub not answering, or any other answer than
-200, 404, 410 and 451) fails its own job and leaves its issues as they are; the other side goes on.
+fails its own job and leaves its issues as they are; the other side goes on. For the debian side that
+is an index of Debian or of our archive, or dose-debcheck. For the upstream side it is GitHub's rate
+limit, told as GitHub documents it (429, or a 403 with `x-ratelimit-remaining: 0`, `retry-after`, or a
+message about a rate limit or abuse detection), which stops the asking at once; or GitHub failing for
+a project (no answer, a server error, an answer that is not JSON), which fails the side once all
+projects were asked, naming them.
 Both sides read our archive's Sources (the upstream side for the rebuilds it follows), so our archive
 being down stops both. Until a rebuild is released, the archive's pin keeps users on our
 older build (see [apt/README.md](../apt/README.md)): the watch is what keeps that short. Its tests,

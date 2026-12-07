@@ -27,13 +27,13 @@
 #                  Debian version of its newest build in our archive. An older release marked latest
 #                  (a second branch) is no finding.
 #   unreadable     GitHub answered about the project, but gave no release to use: none marked latest,
-#                  the repository gone or blocked (404, 410, 451), or a tag that cannot be compared;
-#                  theirs is "-". The other projects go on.
+#                  the repository gone or blocked (404, 410, 451, a 403 that is not a rate limit), or
+#                  a tag that cannot be compared; theirs is "-". The other projects go on.
 # The report ends with the line "# end of report": a report without it was cut short.
 # Exit: 0 nothing found, 1 found (the lines above), 2 could not check (and prints no finding): an index
 # of Debian or of our archive (both sides read our archive's Sources: what our builds are made on),
-# dose-debcheck, or GitHub itself (no answer, a server error, a 403 or 429 of its rate limits) failing
-# is never read as "nothing moved".
+# dose-debcheck, or GitHub itself (a rate limit; no answer, a server error or an answer that is not
+# JSON, for any one project after all were asked) failing is never read as "nothing moved".
 # Needs curl and dpkg; the debian side also xz, docker and timeout (dose-debcheck runs in the image
 # packages/build.sh builds in), the upstream side jq.
 # The operator's settings, for tests: DODOTUX_WATCH_DEBIAN (a Debian mirror), DODOTUX_WATCH_ARCHIVE
@@ -79,23 +79,42 @@ has_packages() {
 	[ "$rc" -le 1 ] || die "could not read $2"
 	[ "$n" -gt 0 ] || die "$2 lists no package: checked nothing"
 }
-# <owner/repo>: the tag of its latest release (not a pre-release). 1, with a line on stderr, when GitHub
-# answers about the project but gives nothing to use (no latest release, the repository gone or
-# blocked: 404, 410, 451; a tag of another form): a project of someone else's is a finding, never a
-# reason to stop. Any other answer, a 403 included, and no answer are GitHub's, not the project's:
-# exit 2, and this side could not check.
+# <owner/repo>: the tag of its latest release (not a pre-release), on stdout. Who an answer is about is
+# told as GitHub documents it (docs.github.com, "Rate limits for the REST API") and as Renovate and
+# nvchecker read it: both rate limits answer 403 or 429, the primary one with x-ratelimit-remaining 0,
+# the secondary one with a message saying so and sometimes retry-after. Returns:
+#   0  the tag;
+#   1  about the project (a finding): no latest release, the repository gone or blocked (404, 410,
+#      451), any other 403, a tag of another form;
+#   2  GitHub failed for this project (no answer, a server error, an answer that is not JSON): ask
+#      the others, then fail the side;
+#   3  GitHub limits us: asking more is pointless, fail the side now.
 latest() {
-	rm -f "$work/release"
+	rm -f "$work/release" "$work/headers"
 	code=$(curl -sSL --retry 2 --max-time 30 -H @"$work/auth" -H 'Accept: application/vnd.github+json' \
-		-o "$work/release" -w '%{http_code}' "$github/repos/$1/releases/latest") && rc=0 || rc=$?
-	[ "$rc" = 0 ] || die "could not ask $github for the latest release of $1 (curl exit $rc): could not check"
-	# 403 stays GitHub's: it is how both of its rate limits answer, whatever the counters say.
+		-D "$work/headers" -o "$work/release" -w '%{http_code}' "$github/repos/$1/releases/latest") && rc=0 || rc=$?
+	if [ "$rc" != 0 ]; then echo "watch: could not ask $github for the latest release of $1 (curl exit $rc)" >&2; return 2; fi
 	case $code in
 	200) ;;
+	429) echo "watch: $github limits us (429)" >&2; return 3 ;;
+	403)
+		# Any one of the signals makes it a rate limit; a 403 without one is about the project.
+		signals=$(awk '{ sub(/\r$/, "") }
+			tolower($1) == "x-ratelimit-remaining:" && $2 == "0" { printf "remaining-0 " }
+			tolower($1) == "retry-after:" { printf "retry-after " }' "$work/headers") ||
+			{ echo "watch: cannot read the headers" >&2; return 2; }
+		# A body that is not JSON carries no message: no signal, not an error of ours.
+		message=$(jq -r '.message // empty' "$work/release" 2>/dev/null) || message=
+		case $(printf '%s' "$message" | tr '[:upper:]' '[:lower:]') in
+		*"rate limit"* | *abuse*) signals="${signals}message " ;;
+		esac
+		if [ -n "$signals" ]; then echo "watch: $github limits us (403: ${signals% })" >&2; return 3; fi
+		echo "watch: $github refuses $1 (403)" >&2; return 1 ;;
 	404 | 410 | 451) echo "watch: $github has no latest release of $1 ($code)" >&2; return 1 ;;
-	*) die "$github answered $code for the latest release of $1: could not check" ;;
+	*) echo "watch: $github answered $code for the latest release of $1" >&2; return 2 ;;
 	esac
-	tag=$(jq -r '.tag_name // empty' "$work/release") || { echo "watch: the latest release of $1 is not JSON" >&2; return 1; }
+	tag=$(jq -r '.tag_name // empty' "$work/release" 2>/dev/null) ||
+		{ echo "watch: $github answered 200 for $1, but not with JSON" >&2; return 2; }
 	safe "$tag" || { echo "watch: the latest release of $1 has the tag '$tag': not used" >&2; return 1; }
 	printf '%s\n' "$tag"
 }
@@ -267,9 +286,15 @@ watch_upstream() {
 		printf 'Authorization: Bearer %s\n' "$GITHUB_TOKEN" >"$work/auth"
 	fi
 	# Upstream releases: what we build against the latest release of each project.
+	failed=
 	newer() { # <package> <owner/repo> <our tag>
 		theirs=$(latest "$2") && rc=0 || rc=$?
-		case $rc in 0) ;; 1) echo "unreadable $1 $3 -" >>"$work/found"; return 0 ;; *) exit 2 ;; esac
+		case $rc in
+		0) ;;
+		1) echo "unreadable $1 $3 -" >>"$work/found"; return 0 ;;
+		2) failed="$failed $1"; return 0 ;;
+		*) die "GitHub limits us: the upstream side could not check" ;;
+		esac
 		vgt "${theirs#v}" "${3#v}" && rc=0 || rc=$?
 		case $rc in
 		0) echo "upstream $1 $3 $theirs" >>"$work/found" ;;
@@ -304,6 +329,7 @@ watch_upstream() {
 		esac
 	done <"$work/tree"
 	rm -f "$work/auth"
+	[ -z "$failed" ] || die "GitHub failed for$failed (the others were asked): the upstream side could not check"
 }
 
 # Both sides read our archive's Sources: what our builds are made on.

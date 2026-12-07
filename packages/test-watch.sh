@@ -6,7 +6,8 @@
 # watch.sh runs as a copy in a throwaway root (it finds its root from where it lies) with a tree of
 # five small packages, one of each kind; a Debian mirror and our archive are files it reads through
 # file:// URLs, and the GitHub API is a small local HTTP server over files (a file "<path>.status" makes
-# it answer that status instead). Each case changes one thing in those files and checks the lines and the
+# it answer that status instead: its first line the status, then header lines, then "--" and a body;
+# every path asked is written to $work/requests). Each case changes one thing in those files and checks the lines and the
 # exit code. dose-debcheck runs for real, in an image built here once from the build image with
 # dose-distcheck added (tag dodotux-watch-test, kept for the next run).
 # watch-issues.sh runs against a fake gh that logs what it is asked and answers from a file.
@@ -46,9 +47,18 @@ class H(http.server.SimpleHTTPRequestHandler):
         pass
     def do_GET(self):
         status = os.path.join(root, self.path.lstrip('/') + '.status')
+        with open(sys.argv[3], 'a') as log:
+            log.write(self.path + '\n')
         if os.path.isfile(status):
-            self.send_response(int(open(status).read()))
+            # The first line is the status, then "Header: value" lines, then "--" and the body.
+            head, _, body = open(status).read().partition('--\n')
+            lines = head.splitlines()
+            self.send_response(int(lines[0]))
+            for h in lines[1:]:
+                k, _, v = h.partition(':')
+                self.send_header(k.strip(), v.strip())
             self.end_headers()
+            self.wfile.write(body.encode())
             return
         super().do_GET()
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
@@ -57,7 +67,7 @@ with open(sys.argv[2], 'w') as f:
 server.serve_forever()
 EOF2
 mkdir -p "$work/github"
-python3 -I "$work/serve.py" "$work/github" "$work/port.tmp" &
+python3 -I "$work/serve.py" "$work/github" "$work/port.tmp" "$work/requests" &
 server=$!
 n=0
 until [ -s "$work/port.tmp" ]; do
@@ -131,13 +141,15 @@ publish() {
 check() {
 	publish
 	[ -z "${gone:-}" ] || rm "$gone"
+	: >"$work/requests"
 	DODOTUX_WATCH_DEBIAN=file://$work/debian DODOTUX_WATCH_ARCHIVE=file://$work/archive \
 		DODOTUX_WATCH_GITHUB=${api:-http://127.0.0.1:$port} DODOTUX_WATCH_IMAGE=${image:-dodotux-watch-test} \
 		TMPDIR=$work "$r/packages/watch.sh" ${2:+"$2"} >"$work/out" 2>"$work/err" && rc=0 || rc=$?
 	want=
 	[ "$3" = 2 ] || want="${4:+$4
 }# end of report"
-	if [ "$rc" = "$3" ] && [ "$(cat "$work/out")" = "$want" ]; then ok "$1"
+	if [ "$rc" = "$3" ] && [ "$(cat "$work/out")" = "$want" ] &&
+		{ [ -z "${errwant:-}" ] || grep -qF -- "$errwant" "$work/err"; }; then ok "$1"
 	else bad "$1: exit $rc (want $3), lines: $(tr '\n' '|' <"$work/out") err: $(tail -n 2 "$work/err" | tr '\n' ' ')"; fi
 	[ -n "${keep:-}" ] || reset
 }
@@ -214,10 +226,34 @@ check "a project with no latest release (404): unreadable, the others still aske
 upstream comp:kora v1.0 v2.0"
 echo 451 >"$work/github/repos/up/up/releases/latest.status"
 check "a repository blocked (451): unreadable" upstream 1 "unreadable up v1.0 -"
-echo 403 >"$work/github/repos/up/up/releases/latest.status"
-check "403, as GitHub's rate limits answer: could not check" upstream 2 ""
-echo 429 >"$work/github/repos/up/up/releases/latest.status"
+st=$work/github/repos/up/up/releases/latest.status
+printf '403\n--\n{"message": "Repository access blocked"}\n' >"$st"
+tag c/kora v2.0
+check "a 403 with no sign of a rate limit is about the project: unreadable, the others asked" upstream 1 "unreadable up v1.0 -
+upstream comp:kora v1.0 v2.0"
+# Each signal alone: the header here, without a message that would say the same.
+printf '403\nX-RateLimit-Remaining: 0\n--\n{}\n' >"$st"
+check "403 with x-ratelimit-remaining 0: the rate limit, could not check" upstream 2 ""
+printf '403\nRetry-After: 60\n--\n{}\n' >"$st"
+check "403 with retry-after: the rate limit, could not check" upstream 2 ""
+printf '403\nX-RateLimit-Remaining: 4999\n--\n{"message": "You have exceeded a secondary rate limit. Please wait."}\n' >"$st"
+check "403 whose message says secondary rate limit: could not check" upstream 2 ""
+printf '403\n--\n{"message": "You have triggered an abuse detection mechanism."}\n' >"$st"
+check "403 whose message says abuse detection: could not check" upstream 2 ""
+printf '429\n--\n{}\n' >"$st"
 check "GitHub limiting us (429): could not check" upstream 2 ""
+printf '200\n--\n<html>maintenance</html>\n' >"$st"
+check "a 200 that is not JSON is GitHub's: could not check" upstream 2 ""
+# The tree is asked in order (comp before up): the first project fails, the one after it is still asked.
+printf '502\n--\nbad gateway\n' >"$work/github/repos/c/kora/releases/latest.status"
+errwant="GitHub failed for comp:kora (the others were asked)"
+keep=1
+check "GitHub failing for one project: the others asked, then could not check" upstream 2 ""
+keep=
+errwant=
+if grep -q '^/repos/up/up/' "$work/requests"; then ok "... and up was asked after kora failed"
+else bad "... and up was asked after kora failed: requests $(tr '\n' ' ' <"$work/requests")"; fi
+reset
 echo 500 >"$work/github/repos/up/up/releases/latest.status"
 ed_ "$work/d-src" 's/^Version: 1.0-1$/Version: 1.0-2/'
 keep=1
