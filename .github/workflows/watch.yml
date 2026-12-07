@@ -9,8 +9,8 @@
 # (packages/watch-build.sh) every day while Debian has a newer version of a package we rebuild, and on
 # Mondays whatever was found, even when the debian side could not look. Every job has only the rights
 # it needs: the jobs that read the outside world can write nothing, and the ones that write read only a
-# report, and check it again. Every step first stops the runner from reading commands in its output,
-# so text from outside cannot become one. Nothing is signed or released: a green run is released with
+# report, and check it again. Every step that runs our scripts first stops the runner from reading
+# commands in its output, so text from outside cannot become one. Nothing is signed or released: a green run is released with
 # apt/release.sh.
 name: watch
 
@@ -42,9 +42,12 @@ jobs:
         id: watch
         run: |
           set -eu
-          # Nothing this step prints is a command to the runner: text from outside (GitHub, mirrors, apt,
-          # dose-debcheck) may carry one, anywhere in a line. The token is never printed again.
-          echo "::stop-commands::$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          # Nothing this step prints is a command to the runner: text from outside (answers of GitHub and
+          # of mirrors, a report built from them) may carry one, anywhere in a line. The token is never
+          # printed again.
+          stop=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+          [ "${#stop}" = 32 ] || { echo "no token to stop commands with: nothing run" >&2; exit 1; }
+          echo "::stop-commands::$stop"
           packages/watch.sh debian >"$RUNNER_TEMP/report" && rc=0 || rc=$?
           case $rc in 0 | 1) ;; *) exit "$rc" ;; esac
           cat "$RUNNER_TEMP/report"
@@ -69,9 +72,12 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          # Nothing this step prints is a command to the runner: text from outside (GitHub, mirrors, apt,
-          # dose-debcheck) may carry one, anywhere in a line. The token is never printed again.
-          echo "::stop-commands::$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          # Nothing this step prints is a command to the runner: text from outside (answers of GitHub and
+          # of mirrors, a report built from them) may carry one, anywhere in a line. The token is never
+          # printed again.
+          stop=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+          [ "${#stop}" = 32 ] || { echo "no token to stop commands with: nothing run" >&2; exit 1; }
+          echo "::stop-commands::$stop"
           packages/watch.sh upstream >"$RUNNER_TEMP/report" && rc=0 || rc=$?
           case $rc in 0 | 1) ;; *) exit "$rc" ;; esac
           cat "$RUNNER_TEMP/report"
@@ -96,9 +102,12 @@ jobs:
           REPORT: ${{ needs.look-debian.outputs.report }}
         run: |
           set -eu
-          # Nothing this step prints is a command to the runner: text from outside (GitHub, mirrors, apt,
-          # dose-debcheck) may carry one, anywhere in a line. The token is never printed again.
-          echo "::stop-commands::$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          # Nothing this step prints is a command to the runner: text from outside (answers of GitHub and
+          # of mirrors, a report built from them) may carry one, anywhere in a line. The token is never
+          # printed again.
+          stop=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+          [ "${#stop}" = 32 ] || { echo "no token to stop commands with: nothing run" >&2; exit 1; }
+          echo "::stop-commands::$stop"
           printf '%s\n' "$REPORT" >"$RUNNER_TEMP/report"
           packages/watch-issues.sh debian "$RUNNER_TEMP/report"
 
@@ -120,9 +129,12 @@ jobs:
           REPORT: ${{ needs.look-upstream.outputs.report }}
         run: |
           set -eu
-          # Nothing this step prints is a command to the runner: text from outside (GitHub, mirrors, apt,
-          # dose-debcheck) may carry one, anywhere in a line. The token is never printed again.
-          echo "::stop-commands::$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          # Nothing this step prints is a command to the runner: text from outside (answers of GitHub and
+          # of mirrors, a report built from them) may carry one, anywhere in a line. The token is never
+          # printed again.
+          stop=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+          [ "${#stop}" = 32 ] || { echo "no token to stop commands with: nothing run" >&2; exit 1; }
+          echo "::stop-commands::$stop"
           printf '%s\n' "$REPORT" >"$RUNNER_TEMP/report"
           packages/watch-issues.sh upstream "$RUNNER_TEMP/report"
 
@@ -148,9 +160,12 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           set -eu
-          # Nothing this step prints is a command to the runner: text from outside (GitHub, mirrors, apt,
-          # dose-debcheck) may carry one, anywhere in a line. The token is never printed again.
-          echo "::stop-commands::$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          # Nothing this step prints is a command to the runner: text from outside (answers of GitHub and
+          # of mirrors, a report built from them) may carry one, anywhere in a line. The token is never
+          # printed again.
+          stop=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+          [ "${#stop}" = 32 ] || { echo "no token to stop commands with: nothing run" >&2; exit 1; }
+          echo "::stop-commands::$stop"
           set --
           if [ "$EVENT" = schedule ] && [ "$(date -u +%u)" = 1 ]; then set -- --weekly; fi
           if [ "$LOOK" = success ]; then

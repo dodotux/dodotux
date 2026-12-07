@@ -27,7 +27,7 @@
 #                  Debian version of its newest build in our archive. An older release marked latest
 #                  (a second branch) is no finding.
 #   unreadable     GitHub answered about the project, but gave no release to use: none marked latest,
-#                  the repository gone or blocked (404, 410, 451, a 403 whose message names no limit),
+#                  the repository gone or blocked (404, 410, 451, a 403 with no sign of a limit),
 #                  or a tag that cannot be compared; theirs is "-". The other projects go on. When all
 #                  of them answer so (two at least), it is GitHub or our token: the side fails.
 # The report ends with the line "# end of report": a report without it was cut short.
@@ -70,8 +70,9 @@ trap 'exit 130' INT TERM HUP
 
 # Every value read from an index or an API: a version, a tag, a package name. Nothing else passes.
 safe() { case $1 in '' | *[!A-Za-z0-9.+~:_-]*) return 1 ;; esac; }
-# <text from outside>: fit to quote in a message. Control characters go (a line of the Actions log
-# that begins with "::" is a command to the runner), and so does all past 200 bytes.
+# <text from outside>: fit to quote in a message: no control characters (no line of its own, no
+# escape sequence), at most 200 bytes. What keeps the runner from reading a command in it is the
+# ::stop-commands:: each step of watch.yml begins with, not this.
 shown() { printf '%s' "$1" | tr -d '\000-\037\177' | head -c 200; }
 
 get() { # <url> <file>
@@ -89,7 +90,7 @@ has_packages() {
 # the secondary one with a message saying so and sometimes retry-after. Returns:
 #   0  the tag;
 #   1  about the project (a finding): no latest release, the repository gone or blocked (404, 410,
-#      451), a 403 whose JSON message names no limit;
+#      451), a 403 with a JSON message and no sign of a limit (in its headers or its message);
 #   2  GitHub failed for this project (no answer, a server error, a 403 without a readable message, a
 #      200 that is not a release object): ask the others, then fail the side;
 #   3  GitHub limits us: asking more is pointless, fail the side now;
@@ -355,8 +356,7 @@ watch_upstream() {
 	rm -f "$work/auth"
 	[ -z "$failed" ] || die "GitHub failed for$failed (the others were asked): the upstream side could not check"
 	# Different projects do not all go away on the same day: when every one asked (two at least)
-	# answered as gone, refused or blocked, the answer is about GitHub or our token, not them. The
-	# boundary (two) is checked by reading: the test tree always asks three.
+	# answered as gone, refused or blocked, the answer is about GitHub or our token, not them.
 	if [ "$asked" -ge 2 ] && [ "$refused" = "$asked" ]; then
 		die "all $asked projects answered as gone, refused or blocked: GitHub's or our token's, not theirs: could not check"
 	fi

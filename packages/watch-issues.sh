@@ -64,7 +64,7 @@ body() { # <kind> <package> <ours> <theirs>, then the lines of the title on stdi
 	unreadable)
 		printf '%s\n' "GitHub has no latest release of the project behind $2 that the watch can use (we build $3):" \
 			"none is marked latest (only pre-releases?), the repository is gone or blocked (404, 410, 451, or" \
-			"a 403 whose message names no rate limit), or" \
+			"a 403 with a message and no sign of a rate limit), or" \
 			"its tag is of a form that cannot be compared with ours. The other projects were asked as usual." \
 			"Look at the project; if it moved, follow it in packages/${2%%:*}." ;;
 	uninstallable)

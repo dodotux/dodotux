@@ -261,9 +261,16 @@ printf '403\n--\n{"message": "Blocked\\n::stop-commands::x\\u001b[31m"}\n' >"$st
 keep=1
 check "a 403 message is quoted in the log ..." upstream 1 "unreadable up v1.0 -"
 keep=
-if grep -q '^::' "$work/err" || grep -q "$(printf '\033')" "$work/err"; then bad "... without a line a runner would read as a command: $(tr '\n' '|' <"$work/err")"
-else ok "... without a line a runner would read as a command"; fi
+if grep -q '^[[:space:]]*::' "$work/err" || grep -q "$(printf '\033')" "$work/err"; then bad "... with no line of its own and no escape: $(tr '\n' '|' <"$work/err")"
+else ok "... with no line of its own and no escape"; fi
 reset
+# One project only, gone: a finding about it, not "all gone" (the guard needs two at least).
+mv "$r/packages/comp/components" "$work/components.aside"
+mv "$r/packages/pat/watch" "$work/watch.aside"
+echo 404 >"$work/github/repos/up/up/releases/latest.status"
+check "a single project asked and gone: a finding, not GitHub's" upstream 1 "unreadable up v1.0 -"
+mv "$work/components.aside" "$r/packages/comp/components"
+mv "$work/watch.aside" "$r/packages/pat/watch"
 # Every project with a tag of another form: findings about each, not "all gone".
 tag up/up 'release/2'
 tag c/kora 'release/2'
