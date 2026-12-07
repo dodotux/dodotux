@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+#
+# The watch over what we carry, every day: packages/watch.sh finds what moved outside this
+# repository (a new Debian version of a package we rebuild, a new release upstream, a package of ours
+# that can no longer be installed on Debian forky), and packages/watch-issues.sh keeps one issue per
+# finding, labelled "watch". A new Debian version starts packages.yml on dev, which rebuilds it with
+# our patches; on Mondays packages.yml is started on dev whatever was found, so the whole tree is
+# rebuilt against Debian as it is. Nothing is signed or released: a green run is released with
+# apt/release.sh. Two jobs: the one that reads the outside world can write nothing; the one that
+# writes issues and starts builds reads only the first one's report, and checks it again.
+name: watch
+
+on:
+  schedule:
+    # Not on the hour: GitHub drops and delays scheduled runs at busy times.
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: watch
+  cancel-in-progress: false
+
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      report: ${{ steps.watch.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Watch
+        id: watch
+        env:
+          # Read-only, for the GitHub API's rate limit.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          packages/watch.sh >"$RUNNER_TEMP/report" && rc=0 || rc=$?
+          case $rc in 0 | 1) ;; *) exit "$rc" ;; esac
+          cat "$RUNNER_TEMP/report"
+          eof=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+          { echo "report<<$eof"; cat "$RUNNER_TEMP/report"; echo "$eof"; } >>"$GITHUB_OUTPUT"
+
+  act:
+    needs: look
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Issues and builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REPORT: ${{ needs.look.outputs.report }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -eu
+          printf '%s\n' "$REPORT" >"$RUNNER_TEMP/report"
+          if [ "$EVENT" = schedule ] && [ "$(date -u +%u)" = 1 ]; then
+            packages/watch-issues.sh "$RUNNER_TEMP/report" --weekly
+          else
+            packages/watch-issues.sh "$RUNNER_TEMP/report"
+          fi

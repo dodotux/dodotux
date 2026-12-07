@@ -1,0 +1,231 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+#
+# Tests packages/watch.sh and packages/watch-issues.sh without the network.
+# watch.sh runs as a copy in a throwaway root (it finds its root from where it lies) with a tree of
+# five small packages, one of each kind; a Debian mirror, our archive and the GitHub API are files it
+# reads through file:// URLs. Each case changes one thing in those files and checks the lines and the
+# exit code. dose-debcheck runs for real, in an image built here once from the build image with
+# dose-distcheck added (tag dodotux-watch-test, kept for the next run).
+# watch-issues.sh runs against a fake gh that logs what it is asked and answers from a file.
+#
+# Usage: packages/test-watch.sh   exit 0 when every case behaves, 1 otherwise, 2 could not test
+# Needs docker, curl, xz, jq, dpkg.
+set -eu
+export LC_ALL=C
+root=$(cd "$(dirname "$0")/.." && pwd)
+for t in docker curl xz jq dpkg; do
+	command -v "$t" >/dev/null || { echo "test-watch: $t is missing: tested nothing" >&2; exit 2; }
+done
+work=$(mktemp -d "${TMPDIR:-/tmp}/test-watch.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 130' INT TERM HUP
+failures=0
+ok() { echo "PASS $*"; }
+bad() { echo "FAIL $*"; failures=$((failures + 1)); }
+
+# shellcheck disable=SC2016 # a literal ${ in build.sh is what is matched
+base=$(sed -n 's/^image=\${DODOTUX_BUILD_IMAGE:-\(.*\)}$/\1/p' "$root/packages/build.sh")
+[ -n "$base" ] || { echo "test-watch: no build image in packages/build.sh: tested nothing" >&2; exit 2; }
+printf 'FROM %s\nRUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends dose-distcheck >/dev/null && rm -rf /var/lib/apt/lists/*\n' \
+	"$base" >"$work/Dockerfile"
+docker build -q -t dodotux-watch-test "$work" >"$work/build.log" 2>&1 ||
+	{ tail -n 20 "$work/build.log" >&2; echo "test-watch: could not build the dose image: tested nothing" >&2; exit 2; }
+
+# --- watch.sh
+r=$work/root
+mkdir -p "$r/packages"
+cp "$root/packages/watch.sh" "$root/packages/build.sh" "$r/packages/"
+mk() { mkdir -p "$(dirname "$1")"; printf '%s\n' "$2" >"$1"; }
+mk "$r/packages/pat/series" "a.patch"
+mk "$r/packages/pat/watch" "github up/pat"
+mk "$r/packages/plain/series" "b.patch"
+mk "$r/packages/own/debian/changelog" "own (1.0) unstable; urgency=medium"
+mk "$r/packages/up/upstream" "url https://github.com/up/up/archive/refs/tags/v1.0.tar.gz
+sha256 0000000000000000000000000000000000000000000000000000000000000000"
+mk "$r/packages/up/debian/changelog" "up (1.0-0dodotux1) unstable; urgency=medium"
+mk "$r/packages/comp/components" "# name version url sha256
+kora 1.0 https://github.com/c/kora/archive/refs/tags/v1.0.tar.gz 0000000000000000000000000000000000000000000000000000000000000000"
+mk "$r/packages/comp/debian/changelog" "comp (1.0-1) unstable; urgency=medium"
+mkdir -p "$r/packages/not-a-package"
+
+stanza() { printf 'Package: %s\nVersion: %s\n' "$1" "$2"; shift 2; for f in "$@"; do printf '%s\n' "$f"; done; echo; }
+# The state where everything matches: our newest pat is on Debian's 1.0-1, an older one of pat and a
+# package of an old name (no directory here) cannot be installed, and neither counts.
+reset() {
+	rm -rf "$work/debian" "$work/archive" "$work/github"
+	d=$work/debian/dists/forky/main
+	o=$work/archive/dists/forky-testing/main
+	mkdir -p "$d/source" "$d/binary-amd64" "$d/binary-arm64" "$o/source" "$o/binary-amd64" "$o/binary-arm64"
+	{ stanza pat 1.0-1; stanza plain 2.0-1; stanza other 3.0-1; } >"$work/d-src"
+	for a in amd64 arm64; do
+		{ stanza libc6 1 "Architecture: $a"; stanza libfoo1 1.0 "Architecture: $a" "Depends: libc6"; } >"$work/d-$a"
+		{
+			stanza pat 1.0-1+dodotux2 "Architecture: $a" "Depends: libfoo1"
+			stanza pat 1.0-1+dodotux1 "Architecture: $a" "Depends: libgone1"
+			stanza own-bin 1.0 "Source: own" "Architecture: all" "Depends: pat (>= 1.0-1+dodotux2)"
+			stanza plain 2.0-1+dodotux1 "Architecture: $a" "Depends: libc6"
+			stanza libplain0 2.0-1+dodotux1 "Source: plain (2.0-1+dodotux1)" "Architecture: $a"
+			stanza up 1.0-0dodotux1 "Architecture: all"
+			stanza comp 1.0-1 "Architecture: all"
+			stanza oldname 0.1 "Architecture: all" "Depends: libgone1"
+		} >"$work/o-$a"
+	done
+	{ stanza pat 1.0-1+dodotux2; stanza pat 1.0-1+dodotux1; stanza plain 2.0-1+dodotux1; stanza own 1.0
+		stanza up 1.0-0dodotux1; stanza comp 1.0-1; stanza oldname 0.1; } >"$work/o-src"
+	tag up/pat 1.0
+	tag up/up v1.0
+	tag c/kora v1.0
+	# What "github ../pat" would reach if the name were not refused: an answer, so only the refusal
+	# stands between that watch file and a result.
+	mkdir -p "$work/github/pat/releases"
+	printf '{"tag_name": "1.0"}\n' >"$work/github/pat/releases/latest"
+}
+tag() { mkdir -p "$work/github/repos/$1/releases"; printf '{"tag_name": "%s", "prerelease": false}\n' "$2" >"$work/github/repos/$1/releases/latest"; }
+publish() {
+	xz -c "$work/d-src" >"$d/source/Sources.xz"
+	cp "$work/o-src" "$o/source/Sources"
+	for a in amd64 arm64; do
+		xz -c "$work/d-$a" >"$d/binary-$a/Packages.xz"
+		cp "$work/o-$a" "$o/binary-$a/Packages"
+	done
+}
+# <label> <want exit> <want lines, newline-separated, or empty>
+check() {
+	publish
+	[ -z "${gone:-}" ] || rm "$gone"
+	DODOTUX_WATCH_DEBIAN=file://$work/debian DODOTUX_WATCH_ARCHIVE=file://$work/archive \
+		DODOTUX_WATCH_GITHUB=file://$work/github DODOTUX_WATCH_IMAGE=${image:-dodotux-watch-test} \
+		TMPDIR=$work "$r/packages/watch.sh" >"$work/out" 2>"$work/err" && rc=0 || rc=$?
+	if [ "$rc" = "$2" ] && [ "$(cat "$work/out")" = "$3" ]; then ok "$1"
+	else bad "$1: exit $rc (want $2), lines: $(tr '\n' '|' <"$work/out") err: $(tail -n 2 "$work/err" | tr '\n' ' ')"; fi
+	reset
+}
+# <file> <sed program>: change one fixture.
+ed_() { sed "$2" "$1" >"$1.new" && mv "$1.new" "$1"; }
+
+echo "== watch.sh"
+reset
+check "everything matches: nothing found (old versions and old names do not count)" 0 ""
+ed_ "$work/d-src" 's/^Version: 1.0-1$/Version: 1.0-2/'
+check "a new Debian revision: rebuild" 1 "rebuild pat 1.0-1 1.0-2"
+ed_ "$work/d-src" 's/^Version: 1.0-1$/Version: 0.9-1/'
+check "an older version in Debian: debian, not rebuild" 1 "debian pat 1.0-1 0.9-1"
+ed_ "$work/d-src" 's/^Package: plain$/Package: plainer/'
+check "gone from Debian: debian ... none" 1 "debian plain 2.0-1 none"
+ed_ "$work/o-src" 's/^Package: plain$/Package: plainer/'
+check "never released by us: debian none ..." 1 "debian plain none 2.0-1"
+tag up/up v1.1
+check "a new release of an upstream tarball" 1 "upstream up v1.0 v1.1"
+tag c/kora v2.0
+check "a new release of a component" 1 "upstream comp:kora v1.0 v2.0"
+tag up/pat 1.1
+check "a new upstream release of a rebuild we follow" 1 "upstream pat 1.0 1.1"
+tag up/pat v1.0
+check "a leading v is no difference" 0 ""
+for a in amd64 arm64; do ed_ "$work/d-$a" 's/^Package: libfoo1$/Package: libfoo2/'; done
+check "a library gone from Debian: what needs it cannot be installed, on each architecture" 1 "uninstallable own 1.0 own-bin:amd64
+uninstallable own 1.0 own-bin:arm64
+uninstallable pat 1.0-1+dodotux2 pat:amd64
+uninstallable pat 1.0-1+dodotux2 pat:arm64"
+ed_ "$work/d-arm64" 's/^Package: libfoo1$/Package: libfoo2/'
+check "gone on arm64 only: arm64 only" 1 "uninstallable own 1.0 own-bin:arm64
+uninstallable pat 1.0-1+dodotux2 pat:arm64"
+ed_ "$work/o-amd64" 's/^Package: libplain0$/Package: libplain0\nDepends: libgone1/'
+check "a binary named by Source with a version in brackets is ours" 1 "uninstallable plain 2.0-1+dodotux1 libplain0:amd64"
+ed_ "$work/d-src" 's/^Version: 2.0-1$/Version: 2.0-1;x/'
+check "a version with a stray character: refused" 2 ""
+# shellcheck disable=SC2016 # the tag is meant to carry a literal $(
+tag up/up 'v1.1$(x)'
+check "a tag with a stray character: refused" 2 ""
+rm "$work/github/repos/up/up/releases/latest"
+check "no answer from GitHub: could not check" 2 ""
+printf '' >"$work/d-arm64"
+check "an empty index: could not check" 2 ""
+gone=$work/archive/dists/forky-testing/main/binary-arm64/Packages
+check "a missing index: could not check" 2 ""
+gone=
+ed_ "$work/o-src" 's/^Version: 1.0-1+dodotux2$/Version: 1.0-2/'
+check "our newest rebuild without +dodotux: refused" 2 ""
+image=dodotux-watch-test-none:absent
+check "no dose-debcheck: could not check" 2 ""
+image=
+mk "$r/packages/up/upstream" "url https://example.org/up-1.0.tar.gz"
+check "an upstream that is not a GitHub release: refused" 2 ""
+mk "$r/packages/up/upstream" "url https://github.com/up/up/archive/refs/tags/v1.0.tar.gz"
+mk "$r/packages/pat/watch" "github ../pat"
+check "a watch file naming no repository: refused" 2 ""
+mk "$r/packages/pat/watch" "github up/pat"
+check "back to everything matching" 0 ""
+
+# --- watch-issues.sh
+echo "== watch-issues.sh"
+mkdir -p "$work/bin"
+cat >"$work/bin/gh" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >>"$FAKE_GH_LOG"
+case " $* " in *" $FAKE_GH_FAIL "*) exit 1 ;; esac
+prev=
+for a in "$@"; do [ "$prev" != --body-file ] || { printf -- '--- body\n' >>"$FAKE_GH_LOG"; cat "$a" >>"$FAKE_GH_LOG"; }; prev=$a; done
+[ "$1 $2" != "issue list" ] || cat "$FAKE_GH_OPEN"
+EOF
+chmod +x "$work/bin/gh"
+# <label> <want exit> <report> <open issues, "number<TAB>title" lines> <want: grep -c patterns as "pattern=count;..."> [--weekly]
+issues() {
+	printf '%s' "$3" >"$work/report"
+	printf '%s' "$4" >"$work/open"
+	: >"$work/log"
+	PATH=$work/bin:$PATH FAKE_GH_LOG=$work/log FAKE_GH_OPEN=$work/open FAKE_GH_FAIL=${fail:-no-such-word} \
+		TMPDIR=$work "$root/packages/watch-issues.sh" "$work/report" ${6:+"$6"} >"$work/out" 2>"$work/err" && rc=0 || rc=$?
+	why=
+	[ "$rc" = "$2" ] || why="exit $rc, want $2"
+	rest=$5
+	while [ -n "$rest" ]; do
+		item=${rest%%;*}
+		if [ "$item" = "$rest" ]; then rest=; else rest=${rest#*;}; fi
+		n=$(grep -c -F -- "${item%=*}" "$work/log") || n=0
+		[ "$n" = "${item##*=}" ] || why="$why; '${item%=*}' $n times, want ${item##*=}"
+	done
+	if [ -z "$why" ]; then ok "$1"; else bad "$1: $why; err: $(tail -n 2 "$work/err" | tr '\n' ' ')"; fi
+}
+tab=$(printf '\t')
+reb="rebuild pat 1.0-1 1.0-2"
+reb_t="watch: rebuild pat on Debian 1.0-2 (ours is on 1.0-1)"
+issues "nothing found, nothing open: nothing done" 0 "" "" "label create watch=1;issue list=1;issue create=0;issue close=0;workflow run=0"
+issues "a rebuild: one issue, and packages.yml on dev" 0 "$reb
+" "" "issue create --label watch --title $reb_t=1;workflow run packages.yml --ref dev=1;issue close=0"
+issues "the body of a rebuild says what to do" 0 "$reb
+" "" "release it with apt/release.sh=1"
+issues "already open: nothing again" 0 "$reb
+" "12$tab$reb_t
+" "issue create=0;workflow run=0;issue close=0"
+issues "a finding gone: its issue closed" 0 "" "7${tab}watch: old finding
+" "issue close 7 =1;issue create=0"
+issues "weekly: packages.yml on dev with nothing found" 0 "" "" "workflow run packages.yml --ref dev=1" --weekly
+issues "an upstream release: an issue, no build" 0 "upstream up v1.0 v1.1
+" "" "issue create --label watch --title watch: up v1.1 is released upstream (we build v1.0)=1;workflow run=0"
+issues "uninstallable on two architectures: one issue naming both" 0 "uninstallable pat 1.0-1+dodotux2 pat:amd64
+uninstallable pat 1.0-1+dodotux2 pat:arm64
+" "" "issue create=1;- pat:amd64=1;- pat:arm64=1"
+issues "a line of five words: refused before gh" 2 "rebuild pat 1.0-1 1.0-2 x
+" "" "label create=0;issue=0"
+issues "a stray character: refused before gh" 2 "rebuild pat 1.0-1 1.0-2;x
+" "" "label create=0;issue=0"
+issues "an unknown kind: refused before gh" 2 "rebiuld pat 1.0-1 1.0-2
+" "" "label create=0;issue=0"
+fail="issue list"
+issues "the open issues cannot be listed: nothing opened or closed" 2 "$reb
+" "" "issue create=0;issue close=0;workflow run=0"
+fail="issue create"
+issues "an issue cannot be opened: no build started" 2 "$reb
+" "" "workflow run=0"
+fail="label create"
+issues "the label cannot be made: nothing opened or closed" 2 "$reb
+" "" "issue create=0;issue close=0;workflow run=0"
+fail=
+issues "an issue number that is not a number: refused" 2 "" "7x${tab}watch: old finding
+" "issue close=0"
+
+echo "== $failures failed"
+[ "$failures" = 0 ]

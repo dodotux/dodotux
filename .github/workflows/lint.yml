@@ -54,3 +54,5 @@ jobs:
         run: tools/test-hooks.sh
       - name: Tests of the theme tool
         run: brand/tools/test-theme.sh
+      - name: Tests of the watch
+        run: packages/test-watch.sh

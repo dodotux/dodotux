@@ -1,0 +1,3 @@
+# The upstream packages/watch.sh follows for this rebuild, ahead of Debian: our patches have to be
+# carried to each new Labwc release, so it is reported as soon as it is out.
+github labwc/labwc
