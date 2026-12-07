@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 The Dodotux authors
 #
-# Tests packages/watch.sh and packages/watch-issues.sh without the network.
+# Tests packages/watch.sh, packages/watch-issues.sh and packages/watch-build.sh without the network.
 # watch.sh runs as a copy in a throwaway root (it finds its root from where it lies) with a tree of
 # five small packages, one of each kind; a Debian mirror and our archive are files it reads through
 # file:// URLs, and the GitHub API is a small local HTTP server over files (a file "<path>.status" makes
-# it answer that status instead). Each case changes one thing in those files and checks the lines and the
+# it answer that status instead, with "limited" after it: as a spent rate limit). Each case changes one thing in those files and checks the lines and the
 # exit code. dose-debcheck runs for real, in an image built here once from the build image with
 # dose-distcheck added (tag dodotux-watch-test, kept for the next run).
 # watch-issues.sh runs against a fake gh that logs what it is asked and answers from a file.
@@ -47,7 +47,9 @@ class H(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         status = os.path.join(root, self.path.lstrip('/') + '.status')
         if os.path.isfile(status):
-            self.send_response(int(open(status).read()))
+            words = open(status).read().split()
+            self.send_response(int(words[0]))
+            self.send_header('X-RateLimit-Remaining', '0' if 'limited' in words else '42')
             self.end_headers()
             return
         super().do_GET()
@@ -126,102 +128,117 @@ publish() {
 		cp "$work/o-$a" "$o/binary-$a/Packages"
 	done
 }
-# <label> <want exit> <want lines, newline-separated, or empty>; a report (exit 0 or 1) ends with its
-# end line, a refusal (exit 2) prints nothing.
+# <label> <side> <want exit> <want lines, newline-separated, or empty>; a report (exit 0 or 1) ends
+# with its end line, a refusal (exit 2) prints nothing.
 check() {
 	publish
 	[ -z "${gone:-}" ] || rm "$gone"
 	DODOTUX_WATCH_DEBIAN=file://$work/debian DODOTUX_WATCH_ARCHIVE=file://$work/archive \
 		DODOTUX_WATCH_GITHUB=${api:-http://127.0.0.1:$port} DODOTUX_WATCH_IMAGE=${image:-dodotux-watch-test} \
-		TMPDIR=$work "$r/packages/watch.sh" >"$work/out" 2>"$work/err" && rc=0 || rc=$?
+		TMPDIR=$work "$r/packages/watch.sh" ${2:+"$2"} >"$work/out" 2>"$work/err" && rc=0 || rc=$?
 	want=
-	[ "$2" = 2 ] || want="${3:+$3
+	[ "$3" = 2 ] || want="${4:+$4
 }# end of report"
-	if [ "$rc" = "$2" ] && [ "$(cat "$work/out")" = "$want" ]; then ok "$1"
-	else bad "$1: exit $rc (want $2), lines: $(tr '\n' '|' <"$work/out") err: $(tail -n 2 "$work/err" | tr '\n' ' ')"; fi
-	reset
+	if [ "$rc" = "$3" ] && [ "$(cat "$work/out")" = "$want" ]; then ok "$1"
+	else bad "$1: exit $rc (want $3), lines: $(tr '\n' '|' <"$work/out") err: $(tail -n 2 "$work/err" | tr '\n' ' ')"; fi
+	[ -n "${keep:-}" ] || reset
 }
 # <file> <sed program>: change one fixture.
 ed_() { sed "$2" "$1" >"$1.new" && mv "$1.new" "$1"; }
 
 echo "== watch.sh"
 reset
-check "everything matches: nothing found (old versions and old names do not count)" 0 ""
+check "debian: everything matches (old versions and old names do not count)" debian 0 ""
+check "upstream: everything matches" upstream 0 ""
+check "no side: refused" "" 2 ""
+check "a side of another name: refused" both 2 ""
 ed_ "$work/d-src" 's/^Version: 1.0-1$/Version: 1.0-2/'
-check "a new Debian revision: rebuild" 1 "rebuild pat 1.0-1 1.0-2"
+check "a new Debian revision: rebuild" debian 1 "rebuild pat 1.0-1 1.0-2"
 ed_ "$work/d-src" 's/^Version: 1.0-1$/Version: 0.9-1/'
-check "an older version in Debian: debian, not rebuild" 1 "debian pat 1.0-1 0.9-1"
+check "an older version in Debian: debian, not rebuild" debian 1 "debian pat 1.0-1 0.9-1"
 ed_ "$work/d-src" 's/^Package: plain$/Package: plainer/'
-check "gone from Debian: debian ... none" 1 "debian plain 2.0-1 none"
+check "gone from Debian: debian ... none" debian 1 "debian plain 2.0-1 none"
 ed_ "$work/o-src" 's/^Package: plain$/Package: plainer/'
-check "never released by us: debian none ..." 1 "debian plain none 2.0-1"
-tag up/up v1.1
-check "a new release of an upstream tarball" 1 "upstream up v1.0 v1.1"
-tag c/kora v2.0
-check "a new release of a component" 1 "upstream comp:kora v1.0 v2.0"
-tag up/pat 1.1
-check "a new upstream release of a rebuild we follow" 1 "upstream pat 1.0 1.1"
-tag up/pat v1.0
-check "a leading v is no difference" 0 ""
-tag up/pat 0.9
-check "an older release marked latest (a second branch): nothing" 0 ""
-ed_ "$work/d-src" 's/^Version: 1.0-1$/Version: 1:1.0-1/'
-ed_ "$work/o-src" 's/^Version: 1.0-1+dodotux2$/Version: 1:1.0-1+dodotux2/'
-tag up/pat 1.1
-check "an epoch is not part of the upstream version" 1 "upstream pat 1.0 1.1"
+check "never released by us: debian none ..." debian 1 "debian plain none 2.0-1"
 ed_ "$work/d-src" 's/^Version: 2.0-1$/Version: 2.0-1\nExtra-Source-Only: yes/'
-check "kept only as Extra-Source-Only: gone from Debian" 1 "debian plain 2.0-1 none"
+check "kept only as Extra-Source-Only: gone from Debian" debian 1 "debian plain 2.0-1 none"
+ed_ "$work/o-src" 's/^Version: 2.0-1+dodotux1$/Version: 2.0-1+dodobian1/'
+check "a rebuild still under the old suffix (+dodobian) is ours" debian 0 ""
 for a in amd64 arm64; do ed_ "$work/d-$a" 's/^Package: libfoo1$/Package: libfoo2/'; done
-check "a library gone from Debian: what needs it cannot be installed, on each architecture" 1 "uninstallable own 1.0 own-bin:amd64
+check "a library gone from Debian: what needs it cannot be installed, on each architecture" debian 1 "uninstallable own 1.0 own-bin:amd64
 uninstallable own 1.0 own-bin:arm64
 uninstallable pat 1.0-1+dodotux2 pat:amd64
 uninstallable pat 1.0-1+dodotux2 pat:arm64"
 ed_ "$work/d-arm64" 's/^Package: libfoo1$/Package: libfoo2/'
-check "gone on arm64 only: arm64 only" 1 "uninstallable own 1.0 own-bin:arm64
+check "gone on arm64 only: arm64 only" debian 1 "uninstallable own 1.0 own-bin:arm64
 uninstallable pat 1.0-1+dodotux2 pat:arm64"
 ed_ "$work/o-amd64" 's/^Package: libplain0$/Package: libplain0\nDepends: libgone1/'
-check "a binary named by Source with a version in brackets is ours" 1 "uninstallable plain 2.0-1+dodotux1 libplain0:amd64"
+check "a binary named by Source with a version in brackets is ours" debian 1 "uninstallable plain 2.0-1+dodotux1 libplain0:amd64"
 # Never released by us, so no dpkg comparison stands between Debian's version and the report.
 ed_ "$work/o-src" 's/^Package: plain$/Package: plainer/'
 ed_ "$work/d-src" 's/^Version: 2.0-1$/Version: 2.0-1;x/'
-check "a version with a stray character: refused" 2 ""
+check "a version with a stray character: refused" debian 2 ""
 ed_ "$work/d-src" 's/^Version: 2.0-1$/Version: 2.0-/'
-check "Debian's version of bad syntax, against ours: could not check" 2 ""
+check "Debian's version of bad syntax, against ours: could not check" debian 2 ""
 ed_ "$work/d-src" 's/^Version: 0.9-1$/Version: 0.9-/'
-check "a version of bad syntax among others in an index: could not check" 2 ""
-# shellcheck disable=SC2016 # the tag is meant to carry a literal $(
-tag up/up 'v1.1$(x)'
-check "a tag with a stray character: unreadable, the rest goes on" 1 "unreadable up v1.0 -"
-tag up/up next
-check "a tag dpkg cannot compare: unreadable" 1 "unreadable up v1.0 -"
-rm "$work/github/repos/up/up/releases/latest"
-ed_ "$work/d-src" 's/^Version: 1.0-1$/Version: 1.0-2/'
-check "a project with no latest release (404): unreadable, and Debian still watched" 1 "rebuild pat 1.0-1 1.0-2
-unreadable up v1.0 -"
-echo 500 >"$work/github/repos/up/up/releases/latest.status"
-check "GitHub answering 500: could not check, no project reported" 2 ""
-api=http://127.0.0.1:1
-check "GitHub not reachable: could not check" 2 ""
-api=
-ed_ "$work/o-src" 's/^Version: 2.0-1+dodotux1$/Version: 2.0-1+dodobian1/'
-check "a rebuild still under the old suffix (+dodobian) is ours" 0 ""
+check "a version of bad syntax among others in an index: could not check" debian 2 ""
 printf '' >"$work/d-arm64"
-check "an empty index: could not check" 2 ""
+check "an empty index: could not check" debian 2 ""
 gone=$work/archive/dists/forky-testing/main/binary-arm64/Packages
-check "a missing index: could not check" 2 ""
+check "a missing index: could not check" debian 2 ""
 gone=
 ed_ "$work/o-src" 's/^Version: 1.0-1+dodotux2$/Version: 1.0-2/'
-check "our newest rebuild without +dodotux: refused" 2 ""
+check "our newest rebuild without +dodotux: refused" debian 2 ""
 image=dodotux-watch-test-none:absent
-check "no dose-debcheck: could not check" 2 ""
+check "no dose-debcheck: could not check" debian 2 ""
 image=
+tag up/up v1.1
+check "a new release of an upstream tarball" upstream 1 "upstream up v1.0 v1.1"
+tag c/kora v2.0
+check "a new release of a component" upstream 1 "upstream comp:kora v1.0 v2.0"
+tag up/pat 1.1
+check "a new upstream release of a rebuild we follow" upstream 1 "upstream pat 1.0 1.1"
+tag up/pat v1.0
+check "a leading v is no difference" upstream 0 ""
+tag up/pat 0.9
+check "an older release marked latest (a second branch): nothing" upstream 0 ""
+ed_ "$work/o-src" 's/^Version: 1.0-1+dodotux2$/Version: 1:1.0-1+dodotux2/'
+tag up/pat 1.1
+check "an epoch is not part of the upstream version" upstream 1 "upstream pat 1.0 1.1"
+# shellcheck disable=SC2016 # the tag is meant to carry a literal $(
+tag up/up 'v1.1$(x)'
+check "a tag with a stray character: unreadable, the rest goes on" upstream 1 "unreadable up v1.0 -"
+tag up/up next
+check "a tag dpkg cannot compare: unreadable" upstream 1 "unreadable up v1.0 -"
+rm "$work/github/repos/up/up/releases/latest"
+tag c/kora v2.0
+check "a project with no latest release (404): unreadable, the others still asked" upstream 1 "unreadable up v1.0 -
+upstream comp:kora v1.0 v2.0"
+echo 451 >"$work/github/repos/up/up/releases/latest.status"
+check "a repository blocked (451): unreadable" upstream 1 "unreadable up v1.0 -"
+echo 403 >"$work/github/repos/up/up/releases/latest.status"
+check "a repository refused (403, not the rate limit): unreadable" upstream 1 "unreadable up v1.0 -"
+echo "403 limited" >"$work/github/repos/up/up/releases/latest.status"
+check "the rate limit spent (403): could not check" upstream 2 ""
+echo 429 >"$work/github/repos/up/up/releases/latest.status"
+check "GitHub limiting us (429): could not check" upstream 2 ""
+echo 500 >"$work/github/repos/up/up/releases/latest.status"
+ed_ "$work/d-src" 's/^Version: 1.0-1$/Version: 1.0-2/'
+keep=1
+check "GitHub answering 500: the upstream side could not check" upstream 2 ""
+keep=
+check "... while the debian side still reports" debian 1 "rebuild pat 1.0-1 1.0-2"
+api=http://127.0.0.1:1
+check "GitHub not reachable: could not check" upstream 2 ""
+api=
 mk "$r/packages/up/upstream" "url https://example.org/up-1.0.tar.gz"
-check "an upstream that is not a GitHub release: refused" 2 ""
+check "an upstream that is not a GitHub release: refused" upstream 2 ""
 mk "$r/packages/up/upstream" "url https://github.com/up/up/archive/refs/tags/v1.0.tar.gz"
 mk "$r/packages/pat/watch" "github ../pat"
-check "a watch file naming no repository: refused" 2 ""
+check "a watch file naming no repository: refused" upstream 2 ""
 mk "$r/packages/pat/watch" "github up/pat"
-check "back to everything matching" 0 ""
+check "back to everything matching: debian" debian 0 ""
+check "back to everything matching: upstream" upstream 0 ""
 
 # --- watch-issues.sh
 echo "== watch-issues.sh"
@@ -260,15 +277,15 @@ issues() {
 	printf '%s' "$4" >"$work/open"
 	: >"$work/log"
 	cd "$work" || exit 2
-	fake "$root/packages/watch-issues.sh" "$work/report" >"$work/out" 2>"$work/err" && rc=0 || rc=$?
+	fake "$root/packages/watch-issues.sh" "${iside:-debian}" "$work/report" >"$work/out" 2>"$work/err" && rc=0 || rc=$?
 	judge "$1" "$2" "$5"
 }
 tab=$(printf '\t')
 reb="rebuild pat 1.0-1 1.0-2"
 reb_t="watch: rebuild pat on Debian 1.0-2 (ours is on 1.0-1)"
-issues "nothing found, nothing open: nothing done" 0 "" "" "label create watch=1;issue list=1;issue create=0;issue close=0;workflow run=0"
+issues "nothing found, nothing open: nothing done" 0 "" "" "label create watch-debian=1;issue list --label watch-debian=1;issue create=0;issue close=0;workflow run=0"
 issues "a rebuild: one issue, and no build started here" 0 "$reb
-" "" "issue create --label watch --title $reb_t=1;workflow run=0;issue close=0"
+" "" "issue create --label watch-debian --title $reb_t=1;workflow run=0;issue close=0"
 issues "the body of a rebuild says what to do" 0 "$reb
 " "" "release it with apt/release.sh=1"
 issues "already open: nothing again" 0 "$reb
@@ -276,13 +293,21 @@ issues "already open: nothing again" 0 "$reb
 " "issue create=0;issue close=0"
 issues "a finding gone: its issue closed" 0 "" "7${tab}watch: old finding
 " "issue close 7 =1;issue create=0"
-issues "an upstream release: an issue" 0 "upstream up v1.0 v1.1
-" "" "issue create --label watch --title watch: up v1.1 is released upstream (we build v1.0)=1"
+iside=upstream
+issues "an upstream release: an issue of the upstream side" 0 "upstream up v1.0 v1.1
+" "" "label create watch-upstream=1;issue list --label watch-upstream=1;issue create --label watch-upstream --title watch: up v1.1 is released upstream (we build v1.0)=1"
+iside=
 issues "uninstallable on two architectures: one issue naming both" 0 "uninstallable pat 1.0-1+dodotux2 pat:amd64
 uninstallable pat 1.0-1+dodotux2 pat:arm64
 " "" "issue create=1;- pat:amd64=1;- pat:arm64=1"
+iside=upstream
 issues "an unreadable upstream: an issue" 0 "unreadable up v1.0 -
-" "" "issue create --label watch --title watch: the latest release of up cannot be read (we build v1.0)=1"
+" "" "issue create --label watch-upstream --title watch: the latest release of up cannot be read (we build v1.0)=1"
+issues "a finding of the debian side in the upstream report: refused before gh" 2 "$reb
+" "" "label create=0;issue=0"
+iside=
+issues "a finding of the upstream side in the debian report: refused before gh" 2 "upstream up v1.0 v1.1
+" "" "label create=0;issue=0"
 issues "a line of five words: refused before gh" 2 "rebuild pat 1.0-1 1.0-2 x
 " "" "label create=0;issue=0"
 issues "a stray character: refused before gh" 2 "rebuild pat 1.0-1 1.0-2;x
@@ -308,7 +333,7 @@ issues "a report without its end line: refused before gh" 2 "$reb
 " "" "label create=0;issue=0"
 issues "a line after the end line: refused before gh" 2 "$reb
 # end of report
-upstream up v1.0 v1.1
+debian pat 1.0-1 0.9-1
 " "" "label create=0;issue=0"
 raw=
 : >"$work/pa"
@@ -319,8 +344,10 @@ issues "an issue number that is not a number: refused" 2 "" "7x${tab}watch: old 
 report ""
 printf '' >"$work/open"
 : >"$work/log"
-fake "$root/packages/watch-issues.sh" "$work/report" --weekly >"$work/out" 2>"$work/err" && rc=0 || rc=$?
-judge "a second argument: refused" 2 "label create=0"
+fake "$root/packages/watch-issues.sh" debian "$work/report" --weekly >"$work/out" 2>"$work/err" && rc=0 || rc=$?
+judge "a third argument: refused" 2 "label create=0"
+fake "$root/packages/watch-issues.sh" both "$work/report" >"$work/out" 2>"$work/err" && rc=0 || rc=$?
+judge "a side of another name: refused" 2 "label create=0"
 
 # --- watch-build.sh
 echo "== watch-build.sh"
@@ -336,7 +363,7 @@ build() {
 	judge "$label" "$want" "$pats"
 }
 run="workflow run packages.yml --ref dev"
-build "nothing to build: nothing started" 0 "upstream up v1.0 v1.1
+build "nothing to build: nothing started" 0 "debian pat 1.0-1 0.9-1
 " "workflow run=0;issue=0"
 build "a rebuild: packages.yml on dev" 0 "$reb
 " "$run=1;issue=0"
@@ -356,6 +383,9 @@ $reb
 " "workflow run=0"
 raw=
 build "a bad line: no rebuild started" 2 "rebuild pat 1.0-1 1.0-2;x
+" "workflow run=0"
+build "a finding of the upstream side: no rebuild started" 2 "$reb
+upstream up v1.0 v1.1
 " "workflow run=0"
 build "a word is never globbed into a name" 2 "rebuild p[a] 1.0-1 1.0-2
 " "workflow run=0"

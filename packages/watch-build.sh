@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 The Dodotux authors
 #
-# Starts packages.yml on dev for the watch (.github/workflows/watch.yml): when a report of
-# packages/watch.sh has a "rebuild" finding (Debian has a newer version of a package we rebuild), every
-# day until that finding is gone, which is when the rebuild is released; and with --weekly, whatever
-# the report says or whether there is one, so the whole tree is rebuilt against Debian once a week.
+# Starts packages.yml on dev for the watch (.github/workflows/watch.yml): when the debian side's
+# report of packages/watch.sh has a "rebuild" finding (Debian has a newer version of a package we
+# rebuild), every day until that finding is gone, which is when the rebuild is released; and with
+# --weekly, whatever the report says or whether there is one, so the whole tree is rebuilt against
+# Debian once a week.
 # It touches no issue: packages/watch-issues.sh does, in a job of its own, so neither can stop the
 # other. Nothing is released: a green run is released with apt/release.sh.
 #
@@ -44,6 +45,7 @@ if [ -n "$report" ]; then
 			# shellcheck disable=SC2086 # four words, split on purpose (no globbing: set -f)
 			set -- $line
 			if [ "$#" != 4 ] || ! safe "$2" || ! safe "$3" || ! safe "$4"; then bad="not a report line: '$line'"; break; fi
+			case $1 in rebuild | debian | uninstallable) ;; *) bad="not a finding of the debian side: '$line'"; break ;; esac
 			[ "$1" != rebuild ] || rebuild="$rebuild $2"
 		done <"$report"
 		set +f

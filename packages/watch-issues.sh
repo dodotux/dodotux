@@ -2,21 +2,29 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 The Dodotux authors
 #
-# Keeps the repository's issues labelled "watch" in step with a report of packages/watch.sh: one issue
-# per finding, opened once (an issue is known by its title), closed when its finding is gone. The label
-# belongs to the watch: an open issue that carries it and is not in the report is closed.
-# It starts no build: packages/watch-build.sh does, in a job of its own, so neither can stop the other.
-# A report must end with the line "# end of report" that packages/watch.sh writes last; a report cut
-# short changes nothing.
+# Keeps the repository's issues of one side of the watch in step with that side's report of
+# packages/watch.sh: one issue per finding, opened once (an issue is known by its title), closed when
+# its finding is gone. Each side has a label of its own, watch-debian or watch-upstream, and the label
+# belongs to the watch: an open issue that carries it and is not in that side's report is closed, and
+# the other side's issues are never touched, so a side that could not look leaves its issues as they
+# are. It starts no build: packages/watch-build.sh does, in a job of its own. A report must end with the
+# line "# end of report" that packages/watch.sh writes last; a report cut short changes nothing.
 #
-# Usage: packages/watch-issues.sh <report>
+# Usage: packages/watch-issues.sh debian|upstream <report>
 # Exit: 0 done, 2 the report is not one packages/watch.sh writes (nothing done), or gh failed.
 # Needs gh, authenticated (CI: GH_TOKEN with issues: write, GH_REPO).
 set -eu
 export LC_ALL=C
 die() { echo "watch-issues: $*" >&2; exit 2; }
-report=${1:?usage: packages/watch-issues.sh <report>}
-[ "$#" = 1 ] || die "usage: packages/watch-issues.sh <report>"
+[ "$#" = 2 ] || die "usage: packages/watch-issues.sh debian|upstream <report>"
+side=$1
+report=$2
+case $side in
+debian) kinds=" rebuild debian uninstallable " ;;
+upstream) kinds=" upstream unreadable " ;;
+*) die "usage: packages/watch-issues.sh debian|upstream <report>" ;;
+esac
+label=watch-$side
 command -v gh >/dev/null || die "gh is missing: changed nothing"
 [ -f "$report" ] || die "no report $report"
 work=$(mktemp -d "${TMPDIR:-/tmp}/watch-issues.XXXXXX") || die "cannot make a work directory"
@@ -77,7 +85,7 @@ while IFS= read -r line; do
 	# shellcheck disable=SC2086 # four words, split on purpose (no globbing: set -f); anything else is refused
 	set -- $line
 	[ "$#" = 4 ] || die "not a report line: '$line'"
-	case $1 in rebuild | debian | upstream | unreadable | uninstallable) ;; *) die "unknown kind in '$line'" ;; esac
+	case $kinds in *" $1 "*) ;; *) die "not a finding of the $side side: '$line'" ;; esac
 	for w in "$2" "$3" "$4"; do safe "$w" || die "refused: '$line'"; done
 	printf '%s\t%s\n' "$(title "$@")" "$line" >>"$work/lines"
 done <"$report"
@@ -86,10 +94,10 @@ set +f
 cut -f1 "$work/lines" >"$work/all" || die "cannot read the titles"
 sort -u "$work/all" >"$work/titles" || die "cannot sort the titles"
 
-gh label create watch --color FBCA04 --force \
+gh label create "$label" --color FBCA04 --force \
 	--description "Opened and closed by the watch over what we carry (.github/workflows/watch.yml)" >/dev/null ||
-	die "could not make the label watch"
-gh issue list --label watch --state open --limit 500 --json number,title \
+	die "could not make the label $label"
+gh issue list --label "$label" --state open --limit 500 --json number,title \
 	--jq '.[] | "\(.number)\t\(.title)"' >"$work/open" || die "could not list the open watch issues"
 cut -f2- "$work/open" >"$work/open-titles" || die "cannot read the open issues"
 # <title> <file>: is the title a line of the file? grep's 2 is no answer.
@@ -108,7 +116,7 @@ while IFS= read -r t; do
 	awk -F'\t' -v t="$t" '$1 == t { print $2 }' "$work/lines" >"$work/these" || die "cannot read the report"
 	read -r kind p ours theirs <"$work/these"
 	body "$kind" "$p" "$ours" "$theirs" <"$work/these" >"$work/body"
-	gh issue create --label watch --title "$t" --body-file "$work/body" >/dev/null || die "could not open: $t"
+	gh issue create --label "$label" --title "$t" --body-file "$work/body" >/dev/null || die "could not open: $t"
 	echo "opened: $t"
 done <"$work/new"
 

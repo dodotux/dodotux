@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 The Dodotux authors
 #
-# The watch over what we carry, every day: packages/watch.sh finds what moved outside this
-# repository (a new Debian version of a package we rebuild, a new release upstream, a package of ours
-# that can no longer be installed on Debian forky). Three jobs, each with only the rights it needs:
-# look reads the outside world and can write nothing; issues keeps one issue per finding, labelled
-# "watch" (packages/watch-issues.sh); build starts packages.yml on dev (packages/watch-build.sh) every
-# day while Debian has a newer version of a package we rebuild, and on Mondays whatever was found,
-# even when look failed. issues and build do not wait for each other, so neither can stop the other.
-# Nothing is signed or released: a green run is released with apt/release.sh.
+# The watch over what we carry, every day (packages/README.md, "The watch"). Two sides, each looked
+# at by a job of its own, so a failure of one never hides the findings of the other: debian (a new
+# Debian version of a package we rebuild, a package of ours Debian forky can no longer install) and
+# upstream (a new release of a project we package, on GitHub). Each side's issues are kept by a job of
+# their own, under a label of their own (packages/watch-issues.sh). build starts packages.yml on dev
+# (packages/watch-build.sh) every day while Debian has a newer version of a package we rebuild, and on
+# Mondays whatever was found, even when the debian side could not look. Every job has only the rights
+# it needs: the jobs that read the outside world can write nothing, and the ones that write read only a
+# report, and check it again. Nothing is signed or released: a green run is released with
+# apt/release.sh.
 name: watch
 
 on:
@@ -24,7 +26,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  look:
+  look-debian:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -35,21 +37,42 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Watch
+      - name: Watch Debian
+        id: watch
+        run: |
+          set -eu
+          packages/watch.sh debian >"$RUNNER_TEMP/report" && rc=0 || rc=$?
+          case $rc in 0 | 1) ;; *) exit "$rc" ;; esac
+          cat "$RUNNER_TEMP/report"
+          eof=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+          { echo "report<<$eof"; cat "$RUNNER_TEMP/report"; echo "$eof"; } >>"$GITHUB_OUTPUT"
+
+  look-upstream:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      report: ${{ steps.watch.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Watch upstream
         id: watch
         env:
           # Read-only, for the GitHub API's rate limit.
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          packages/watch.sh >"$RUNNER_TEMP/report" && rc=0 || rc=$?
+          packages/watch.sh upstream >"$RUNNER_TEMP/report" && rc=0 || rc=$?
           case $rc in 0 | 1) ;; *) exit "$rc" ;; esac
           cat "$RUNNER_TEMP/report"
           eof=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
           { echo "report<<$eof"; cat "$RUNNER_TEMP/report"; echo "$eof"; } >>"$GITHUB_OUTPUT"
 
-  issues:
-    needs: look
+  issues-debian:
+    needs: look-debian
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -59,19 +82,40 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Issues
+      - name: Issues of the debian side
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          REPORT: ${{ needs.look.outputs.report }}
+          REPORT: ${{ needs.look-debian.outputs.report }}
         run: |
           set -eu
           printf '%s\n' "$REPORT" >"$RUNNER_TEMP/report"
-          packages/watch-issues.sh "$RUNNER_TEMP/report"
+          packages/watch-issues.sh debian "$RUNNER_TEMP/report"
+
+  issues-upstream:
+    needs: look-upstream
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Issues of the upstream side
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REPORT: ${{ needs.look-upstream.outputs.report }}
+        run: |
+          set -eu
+          printf '%s\n' "$REPORT" >"$RUNNER_TEMP/report"
+          packages/watch-issues.sh upstream "$RUNNER_TEMP/report"
 
   build:
-    needs: look
-    # Also when look failed: the weekly rebuild does not hang on the watch being able to look.
+    needs: look-debian
+    # Also when the debian side failed: the weekly rebuild does not hang on the watch being able to look.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -86,8 +130,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          REPORT: ${{ needs.look.outputs.report }}
-          LOOK: ${{ needs.look.result }}
+          REPORT: ${{ needs.look-debian.outputs.report }}
+          LOOK: ${{ needs.look-debian.result }}
           EVENT: ${{ github.event_name }}
         run: |
           set -eu
@@ -97,4 +141,4 @@ jobs:
             printf '%s\n' "$REPORT" >"$RUNNER_TEMP/report"
             set -- "$@" --report "$RUNNER_TEMP/report"
           fi
-          if [ "$#" -gt 0 ]; then packages/watch-build.sh "$@"; else echo "nothing to start: look failed, not a scheduled Monday"; fi
+          if [ "$#" -gt 0 ]; then packages/watch-build.sh "$@"; else echo "nothing to start: the debian side failed, and it is not a scheduled Monday"; fi
