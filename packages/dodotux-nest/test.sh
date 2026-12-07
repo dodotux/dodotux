@@ -15,8 +15,10 @@
 #   - GRUB keeps Debian's name, so grub-install keeps EFI/debian as its boot loader id, and a
 #     GRUB_DISTRIBUTOR the administrator set stays;
 #   - greetd starts with our config, whose greeter and session commands exist, and logs no one in;
-#     tuigreet takes our settings and offers only the Dodotux session; the greeter runs tuigreet
-#     with them (its palette on a virtual terminal is checked by hand, in a VM);
+#     tuigreet, asked what it made of our settings, offers only the Dodotux session (no X
+#     sessions, none remembered), keeps F2 and F4 off its key line and greets with Dodotux Nest;
+#     the greeter runs tuigreet with them (its palette on a virtual terminal is checked by hand,
+#     in a VM);
 #   - Firefox ESR opens in compact density by default, and a user's own density wins;
 #   - zram-generator reads our config (half of the RAM), and a file of the same name in /etc
 #     replaces it;
@@ -140,12 +142,25 @@ for word in $cmd; do
 	esac
 done
 if grep -q '^\[initial_session\]' /etc/greetd/dodotux.toml; then fail "the package logs a user in"; fi
-# tuigreet takes our settings as they are (an unknown key or a bad value makes it refuse) and offers
-# only the sessions of our directory, the Dodotux one, without a fixed command.
+# What tuigreet makes of our settings, asked from tuigreet itself (--dump-config). A file it cannot
+# parse is dropped for its defaults (here it then fails for want of greetd's socket), but unknown
+# keys and misspelled sections are ignored without a word, so the values that matter are checked
+# in the dump: only the sessions of our directory (the Dodotux one), no X sessions, no fixed
+# command, no remembered session (a command typed after F2 would be kept before any login), F2 and
+# F4 off the key line, our greeting.
 tuigreet --config /etc/greetd/dodotux-tuigreet.toml --dump-config >"$tmp/tuigreet.conf" 2>&1 ||
 	{ cat "$tmp/tuigreet.conf" >&2; fail "tuigreet refuses /etc/greetd/dodotux-tuigreet.toml"; }
-grep -qx 'sessions_dirs = \["/usr/share/dodotux-nest/sessions"\]' "$tmp/tuigreet.conf" ||
+# dumped KEY = VALUE line, within its [SECTION]
+dumped() {
+	sed -n "/^\[$1\]\$/,/^\[/p" "$tmp/tuigreet.conf" | grep -qxF "$2"
+}
+dumped session 'sessions_dirs = ["/usr/share/dodotux-nest/sessions"]' ||
 	fail "tuigreet does not take its sessions from /usr/share/dodotux-nest/sessions"
+dumped session 'xsessions_dirs = []' || fail "tuigreet offers X sessions"
+dumped remember 'session = false' || fail "tuigreet remembers the session (and so a command typed after F2)"
+dumped layout.widgets.status_bar 'show_command = false' || fail "F2 is on the key line"
+dumped layout.widgets.status_bar 'show_background = false' || fail "F4 is on the key line"
+dumped display 'greeting = "Dodotux Nest"' || fail "the login screen does not greet with Dodotux Nest"
 # A command in [session] would run instead of the session chosen ([keybindings] has its own "command").
 if sed -n '/^\[session\]$/,/^\[/p' "$tmp/tuigreet.conf" | grep -q '^command = '; then
 	fail "tuigreet runs a fixed command, not the session"

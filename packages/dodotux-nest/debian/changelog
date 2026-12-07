@@ -8,12 +8,17 @@ dodotux-nest (0.2.2) unstable; urgency=medium
     the login screen's own terminal only, greets with "Dodotux Nest", and
     its key line leaves out F2 (type a command to run instead of the session,
     still there for whoever knows it) and F4 (animations); F12 shuts down or
-    restarts. The user name and the session are remembered.
+    restarts. The user name is remembered; the session is not, so a command
+    typed after F2 lasts for one login only.
   * tuigreet's settings move to /etc/greetd/dodotux-tuigreet.toml; greetd
     starts /usr/libexec/dodotux-nest/greeter, which sets the colours and runs
     tuigreet with them. A /etc/greetd/dodotux.toml changed by hand makes dpkg
-    ask which one to keep.
-  * Depends on tuigreet 0.11 or later, which reads a config file.
+    ask which one to keep: keeping your own keeps the old screen (the command
+    as the session, every session in F3) until its command is changed to
+    /usr/libexec/dodotux-nest/greeter. The new screen comes with the next
+    boot: greetd is not restarted, as that would end a running session.
+  * Depends on tuigreet 0.11 or later, which reads a config file, and on
+    dodo-session 0.13.0 or later, whose session file names Dodotux.
 
  -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Mon, 07 Dec 2026 14:00:00 +0400
 

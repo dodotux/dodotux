@@ -3,7 +3,12 @@
 #
 # How the login screen of Dodotux Nest looks and behaves: tuigreet reads this file, started by
 # /usr/libexec/dodotux-nest/greeter (see /etc/greetd/dodotux.toml). Edit it here; apt keeps your
-# changes. Keys: /usr/share/doc/tuigreet/examples/example.config.toml.
+# changes. This file is the only place: options added to the greeter's command are ignored.
+# Keys: /usr/share/doc/tuigreet/examples/example.config.toml. A file tuigreet cannot read or parse
+# (keep it readable by _greetd) is dropped without a word, and the stock screen comes back with
+# every session in /usr/share/wayland-sessions; check an edit with
+#   tuigreet --config /etc/greetd/dodotux-tuigreet.toml --dump-config
+# Unknown keys and misspelled sections are ignored too: compare the dump with what you meant.
 
 [display]
 show_time = true
@@ -26,9 +31,11 @@ status_position = "bottom"
 show_command = false
 show_background = false
 
+# The user name is remembered; the session is not: there is one, and with remembering on, a
+# command typed after F2 would be kept before anyone logs in and run for whoever logs in next.
 [remember]
 username = true
-session = true
+session = false
 
 [secret]
 mode = "characters"

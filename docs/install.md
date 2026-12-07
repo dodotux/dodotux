@@ -59,8 +59,8 @@ echo 'primary = DP-1' | sudo tee -a /etc/dodo/session.conf
 If the main monitor is unplugged and plugged back in, its desktop icons stay on the other monitor
 for now.
 
-`dodotux-nest` brings the Dodotux desktop, the login screen (greetd with tuigreet, set in
-`/etc/greetd/dodotux.toml`), compressed swap in memory (zram, half of the RAM) and Dodotux Nest's
+`dodotux-nest` brings the Dodotux desktop, the login screen (greetd with tuigreet in the Chamarel
+colours, set in `/etc/greetd/dodotux.toml`; its look in `/etc/greetd/dodotux-tuigreet.toml`), compressed swap in memory (zram, half of the RAM) and Dodotux Nest's
 name in `/etc/os-release`. GRUB keeps Debian's name, so the boot loader stays in `EFI/debian` and the
 boot menu says Debian GNU/Linux. It never touches disks or swap partitions.
 

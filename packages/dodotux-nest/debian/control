@@ -12,6 +12,7 @@ Rules-Requires-Root: no
 Package: dodotux-nest
 Architecture: all
 Depends: ${misc:Depends},
+ dodo-session (>= 0.13.0),
  dodotux (>= 0.2.0),
  dodotux-archive-keyring,
  greetd,

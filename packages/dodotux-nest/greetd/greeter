@@ -9,11 +9,12 @@
 #     this terminal only: the other consoles keep theirs. tuigreet asks for named colours, which
 #     these entries redefine: black is jungle (the background), white is sand (the text), green is
 #     sage, yellow is mango, bright white is sand too.
-#   - Not on a virtual terminal (run by hand in a terminal emulator), no escape is sent.
+#   - Not on a virtual terminal (run by hand in a terminal emulator), no escape is sent. A failed
+#     write is let go: the login screen matters more than its colours.
 set -eu
 case $(tty 2>/dev/null || true) in
 /dev/tty[0-9]*)
-	printf '\033]P00E2620\033]P7F3E7C9\033]P29DB8A0\033]P3FFB347\033]PFF3E7C9\033[H\033[2J'
+	printf '\033]P00E2620\033]P7F3E7C9\033]P29DB8A0\033]P3FFB347\033]PFF3E7C9\033[H\033[2J' || true
 	;;
 esac
 exec tuigreet --config /etc/greetd/dodotux-tuigreet.toml
