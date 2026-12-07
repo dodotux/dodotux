@@ -231,17 +231,34 @@ printf '403\n--\n{"message": "Repository access blocked"}\n' >"$st"
 tag c/kora v2.0
 check "a 403 with no sign of a rate limit is about the project: unreadable, the others asked" upstream 1 "unreadable up v1.0 -
 upstream comp:kora v1.0 v2.0"
-# Each signal alone: the header here, without a message that would say the same.
-printf '403\nX-RateLimit-Remaining: 0\n--\n{}\n' >"$st"
+# Each signal alone: the header here, with a message that says nothing of a limit, so only the header
+# can make it one.
+printf '403\nX-RateLimit-Remaining: 0\n--\n{"message": "Forbidden"}\n' >"$st"
 check "403 with x-ratelimit-remaining 0: the rate limit, could not check" upstream 2 ""
-printf '403\nRetry-After: 60\n--\n{}\n' >"$st"
+printf '403\nRetry-After: 60\n--\n{"message": "Forbidden"}\n' >"$st"
 check "403 with retry-after: the rate limit, could not check" upstream 2 ""
 printf '403\nX-RateLimit-Remaining: 4999\n--\n{"message": "You have exceeded a secondary rate limit. Please wait."}\n' >"$st"
 check "403 whose message says secondary rate limit: could not check" upstream 2 ""
 printf '403\n--\n{"message": "You have triggered an abuse detection mechanism."}\n' >"$st"
 check "403 whose message says abuse detection: could not check" upstream 2 ""
+printf '403\n--\n{"message": "Repository access blocked for abuse"}\n' >"$st"
+check "a 403 naming abuse, but not abuse detection: about the project" upstream 1 "unreadable up v1.0 -"
+printf '403\n--\n<html>forbidden</html>\n' >"$st"
+check "a 403 whose body is not JSON: no answer about anyone, could not check" upstream 2 ""
+printf '403\n--\n{"documentation_url": "x"}\n' >"$st"
+check "a 403 without a message: could not check" upstream 2 ""
 printf '429\n--\n{}\n' >"$st"
 check "GitHub limiting us (429): could not check" upstream 2 ""
+printf '200\n--\n' >"$st"
+check "a 200 with an empty body is GitHub's: could not check" upstream 2 ""
+# The limit on the first project asked (comp before up): the asking stops there.
+printf '429\n--\n{}\n' >"$work/github/repos/c/kora/releases/latest.status"
+keep=1
+check "GitHub limiting us on the first project: could not check" upstream 2 ""
+keep=
+if grep -q '^/repos/up/up/' "$work/requests"; then bad "... and nothing more was asked: up was asked after the limit"
+else ok "... and nothing more was asked after the limit"; fi
+reset
 printf '200\n--\n<html>maintenance</html>\n' >"$st"
 check "a 200 that is not JSON is GitHub's: could not check" upstream 2 ""
 # The tree is asked in order (comp before up): the first project fails, the one after it is still asked.

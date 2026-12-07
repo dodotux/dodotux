@@ -91,8 +91,9 @@ fails its own job and leaves its issues as they are; the other side goes on. For
 is an index of Debian or of our archive, or dose-debcheck. For the upstream side it is GitHub's rate
 limit, told as GitHub documents it (429, or a 403 with `x-ratelimit-remaining: 0`, `retry-after`, or a
 message about a rate limit or abuse detection), which stops the asking at once; or GitHub failing for
-a project (no answer, a server error, an answer that is not JSON), which fails the side once all
-projects were asked, naming them.
+a project (no answer, a server error, a 403 or 200 whose body is not a JSON answer), which fails the
+side once all projects were asked, naming them. A 403 is about the project only when GitHub says why
+in a message and nothing in it is a rate limit.
 Both sides read our archive's Sources (the upstream side for the rebuilds it follows), so our archive
 being down stops both. Until a rebuild is released, the archive's pin keeps users on our
 older build (see [apt/README.md](../apt/README.md)): the watch is what keeps that short. Its tests,

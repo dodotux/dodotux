@@ -103,18 +103,29 @@ latest() {
 			tolower($1) == "x-ratelimit-remaining:" && $2 == "0" { printf "remaining-0 " }
 			tolower($1) == "retry-after:" { printf "retry-after " }' "$work/headers") ||
 			{ echo "watch: cannot read the headers" >&2; return 2; }
-		# A body that is not JSON carries no message: no signal, not an error of ours.
-		message=$(jq -r '.message // empty' "$work/release" 2>/dev/null) || message=
-		case $(printf '%s' "$message" | tr '[:upper:]' '[:lower:]') in
-		*"rate limit"* | *abuse*) signals="${signals}message " ;;
+		# A 403 is about the project only when GitHub says what it is (a JSON message) and none of the
+		# signals is there; a body that cannot be read is no answer about anyone.
+		message=$(jq -r 'if type == "object" then .message // "" else error("not an object") end' \
+			"$work/release" 2>"$work/jq.err") || message=
+		lower=$(printf '%s' "$message" | tr '[:upper:]' '[:lower:]')
+		case $lower in
+		*"rate limit"* | *"abuse detection"*) signals="${signals}message " ;;
 		esac
 		if [ -n "$signals" ]; then echo "watch: $github limits us (403: ${signals% })" >&2; return 3; fi
-		echo "watch: $github refuses $1 (403)" >&2; return 1 ;;
+		if [ -z "$message" ]; then
+			echo "watch: $github answered 403 for $1 without a message: $(head -c 200 "$work/release" | tr -d '\n')" >&2
+			return 2
+		fi
+		echo "watch: $github refuses $1 (403: $message)" >&2; return 1 ;;
 	404 | 410 | 451) echo "watch: $github has no latest release of $1 ($code)" >&2; return 1 ;;
 	*) echo "watch: $github answered $code for the latest release of $1" >&2; return 2 ;;
 	esac
-	tag=$(jq -r '.tag_name // empty' "$work/release" 2>/dev/null) ||
-		{ echo "watch: $github answered 200 for $1, but not with JSON" >&2; return 2; }
+	# A 200 is a release only as a JSON object; anything else (empty, a page of a proxy) is GitHub's.
+	tag=$(jq -er 'if type == "object" then .tag_name // "" else error("not an object") end' \
+		"$work/release" 2>"$work/jq.err") || {
+		echo "watch: $github answered 200 for $1, but not with a JSON object: $(tail -n 1 "$work/jq.err")" >&2
+		return 2
+	}
 	safe "$tag" || { echo "watch: the latest release of $1 has the tag '$tag': not used" >&2; return 1; }
 	printf '%s\n' "$tag"
 }
@@ -293,7 +304,8 @@ watch_upstream() {
 		0) ;;
 		1) echo "unreadable $1 $3 -" >>"$work/found"; return 0 ;;
 		2) failed="$failed $1"; return 0 ;;
-		*) die "GitHub limits us: the upstream side could not check" ;;
+		3) die "GitHub limits us${failed:+ (and failed before for$failed)}: the upstream side could not check" ;;
+		*) die "latest() returned $rc for $1: could not tell what happened" ;;
 		esac
 		vgt "${theirs#v}" "${3#v}" && rc=0 || rc=$?
 		case $rc in
