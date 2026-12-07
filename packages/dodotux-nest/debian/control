@@ -16,7 +16,7 @@ Depends: ${misc:Depends},
  dodotux-archive-keyring,
  greetd,
  systemd-zram-generator,
- tuigreet,
+ tuigreet (>= 0.11),
 Conflicts: dodobian-desktop
 Description: Dodotux Nest: the Dodotux desktop on Debian with the system's defaults
  Installs the Dodotux desktop and makes a Debian system Dodotux Nest:
@@ -24,8 +24,9 @@ Description: Dodotux Nest: the Dodotux desktop on Debian with the system's defau
   - Dodotux as dpkg's vendor, derived from Debian, and Dodotux Nest in
     /etc/os-release (ID=dodotux, ID_LIKE=debian); base-files' os-release is
     diverted and comes back when this package is removed;
-  - the login screen: greetd with tuigreet, starting the Dodotux session,
-    configured in /etc/greetd/dodotux.toml;
+  - the login screen: greetd with tuigreet in the Chamarel Night colours,
+    offering only the Dodotux session; configured in
+    /etc/greetd/dodotux.toml and /etc/greetd/dodotux-tuigreet.toml;
   - compressed swap in memory (zram): half of the RAM, zstd, used before any
     swap on disk;
   - Firefox ESR in compact density by default (/etc/firefox-esr/dodotux.js;

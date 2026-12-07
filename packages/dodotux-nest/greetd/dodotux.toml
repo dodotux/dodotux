@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 The Dodotux authors
 #
-# The login screen of Dodotux Nest: greetd runs tuigreet, which starts the Dodotux session.
+# The login screen of Dodotux Nest: greetd runs our greeter (tuigreet in the Chamarel colours; its
+# settings are in /etc/greetd/dodotux-tuigreet.toml), which starts the Dodotux session.
 # greetd reads this file, not /etc/greetd/config.toml: dodotux-nest points greetd.service
 # at it (/usr/lib/systemd/system/greetd.service.d/dodotux.conf). Edit it here; apt keeps your
 # changes. To log in without a password, add an [initial_session] with your user name; see
@@ -11,5 +12,5 @@
 vt = 7
 
 [default_session]
-command = "tuigreet --time --remember --asterisks --cmd /usr/bin/dodo-session"
+command = "/usr/libexec/dodotux-nest/greeter"
 user = "_greetd"

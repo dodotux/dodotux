@@ -15,6 +15,8 @@
 #   - GRUB keeps Debian's name, so grub-install keeps EFI/debian as its boot loader id, and a
 #     GRUB_DISTRIBUTOR the administrator set stays;
 #   - greetd starts with our config, whose greeter and session commands exist, and logs no one in;
+#     tuigreet takes our settings and offers only the Dodotux session; the greeter runs tuigreet
+#     with them (its palette on a virtual terminal is checked by hand, in a VM);
 #   - Firefox ESR opens in compact density by default, and a user's own density wins;
 #   - zram-generator reads our config (half of the RAM), and a file of the same name in /etc
 #     replaces it;
@@ -138,6 +140,30 @@ for word in $cmd; do
 	esac
 done
 if grep -q '^\[initial_session\]' /etc/greetd/dodotux.toml; then fail "the package logs a user in"; fi
+# tuigreet takes our settings as they are (an unknown key or a bad value makes it refuse) and offers
+# only the sessions of our directory, the Dodotux one, without a fixed command.
+tuigreet --config /etc/greetd/dodotux-tuigreet.toml --dump-config >"$tmp/tuigreet.conf" 2>&1 ||
+	{ cat "$tmp/tuigreet.conf" >&2; fail "tuigreet refuses /etc/greetd/dodotux-tuigreet.toml"; }
+grep -qx 'sessions_dirs = \["/usr/share/dodotux-nest/sessions"\]' "$tmp/tuigreet.conf" ||
+	fail "tuigreet does not take its sessions from /usr/share/dodotux-nest/sessions"
+# A command in [session] would run instead of the session chosen ([keybindings] has its own "command").
+if sed -n '/^\[session\]$/,/^\[/p' "$tmp/tuigreet.conf" | grep -q '^command = '; then
+	fail "tuigreet runs a fixed command, not the session"
+fi
+sessions=$(ls /usr/share/dodotux-nest/sessions) || fail "no /usr/share/dodotux-nest/sessions"
+[ "$sessions" = dodo.desktop ] || fail "the sessions offered are: $sessions"
+desktop=/usr/share/dodotux-nest/sessions/dodo.desktop
+[ "$(sed -n 's/^Name=//p' "$desktop")" = Dodotux ] || fail "the session offered is not named Dodotux"
+exec_cmd=$(sed -n 's/^Exec=//p' "$desktop")
+command -v "$exec_cmd" >/dev/null || fail "the session's command $exec_cmd is missing"
+# The greeter, off a virtual terminal, sends no colour escapes and becomes tuigreet with our file
+# (a stand-in tuigreet first in PATH prints its arguments). On a virtual terminal it sets the
+# palette: seen on the login screen of a VM, not tested here.
+mkdir "$tmp/bin"
+printf '#!/bin/sh\necho "tuigreet $*"\n' >"$tmp/bin/tuigreet"
+chmod +x "$tmp/bin/tuigreet"
+got=$(PATH="$tmp/bin:$PATH" /usr/libexec/dodotux-nest/greeter </dev/null) || fail "the greeter failed"
+[ "$got" = "tuigreet --config /etc/greetd/dodotux-tuigreet.toml" ] || fail "the greeter ran: $got"
 
 echo "firefox"
 # Debian's Firefox ESR, started headless with a new profile, shows its window in compact density

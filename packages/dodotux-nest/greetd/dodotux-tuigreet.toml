@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+#
+# How the login screen of Dodotux Nest looks and behaves: tuigreet reads this file, started by
+# /usr/libexec/dodotux-nest/greeter (see /etc/greetd/dodotux.toml). Edit it here; apt keeps your
+# changes. Keys: /usr/share/doc/tuigreet/examples/example.config.toml.
+
+[display]
+show_time = true
+time_format = "%A %d %B   %H:%M"
+greeting = "Dodotux Nest"
+align_greeting = "center"
+
+[layout]
+width = 56
+container_padding = 2
+prompt_padding = 1
+
+[layout.widgets]
+time_position = "top"
+status_position = "bottom"
+
+# The key line leaves out F2 (type a command to run instead of the session; the key still works)
+# and F4 (background animations).
+[layout.widgets.status_bar]
+show_command = false
+show_background = false
+
+[remember]
+username = true
+session = true
+
+[secret]
+mode = "characters"
+characters = "•"
+
+# The sessions offered (F3): only Dodotux. /usr/share/wayland-sessions also holds a bare labwc,
+# which starts the compositor without the desktop.
+[session]
+sessions_dirs = ["/usr/share/dodotux-nest/sessions"]
+xsessions_dirs = []
+
+[power]
+shutdown = "systemctl poweroff"
+reboot = "systemctl reboot"
+
+# Named colours; the greeter redefines them on its terminal as Chamarel Night: black = jungle,
+# white = sand, green = sage, yellow = mango.
+[theme]
+border = "green"
+text = "white"
+time = "green"
+container = "black"
+title = "yellow"
+greet = "yellow"
+prompt = "green"
+input = "white"
+action = "yellow"
+button = "green"
