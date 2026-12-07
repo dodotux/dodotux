@@ -68,24 +68,27 @@ package is one more line in the workflow's matrix.
 
 What we carry moves outside this repository: Debian publishes new versions of the packages we rebuild,
 projects we package release new versions, and Debian's libraries move on under our binaries.
-`.github/workflows/watch.yml` runs `packages/watch.sh` every day; it compares, and changes nothing:
+`.github/workflows/watch.yml` runs `packages/watch.sh` every day, for each of two sides in a job of its
+own: `debian` (the first three findings below) and `upstream` (the last two). It compares, and changes
+nothing:
 
 | Finding | Compared | What follows |
 |---|---|---|
 | `rebuild` | a package with `series`: Debian forky's version against the one the newest build in our archive is made on | an issue, and `packages.yml` is started on `dev` every day until the rebuild is released: it builds the package on the new version, and a patch that no longer applies turns it red. A green run is released with `apt/release.sh`. |
 | `debian` | the same, when Debian's version is older or gone from forky, or ours was never released | an issue, nothing built |
-| `upstream` | `upstream` and `components`: the tag in the URL against the project's latest GitHub release, compared as versions (an older branch's release marked latest is not reported); a package with `series` and a `watch` file (`github <owner>/<repo>`): the upstream part of its version against that repository's latest release | an issue. For `upstream` and `components`, raise the version by hand; a rebuild follows Debian, so carry our patches to the release meanwhile (a new Debian version then opens a `rebuild` issue too) |
-| `unreadable` | the same, when a project has no latest release (GitHub answers 404: gone, private, only pre-releases) or its tag cannot be compared | an issue; the rest of the watch runs as usual |
 | `uninstallable` | the newest version of each binary package of this tree in our archive, installed on Debian forky as it is now (`dose-debcheck`, amd64 and arm64) | an issue: build the package again as a new version |
+| `upstream` | `upstream` and `components`: the tag in the URL against the project's latest GitHub release, compared as versions (an older branch's release marked latest is not reported); a package with `series` and a `watch` file (`github <owner>/<repo>`): the upstream part of its version against that repository's latest release | an issue. For `upstream` and `components`, raise the version by hand; a rebuild follows Debian, so carry our patches to the release meanwhile (a new Debian version then opens a `rebuild` issue too) |
+| `unreadable` | the same, when GitHub answers about a project but gives no release to use: none marked latest, the repository gone, blocked or disabled (404, 410, 451, a 403 not of the rate limit), or a tag that cannot be compared | an issue; the other projects are asked as usual |
 
-Three jobs, each with only the rights it needs. `look` runs `watch.sh` and can write nothing. `issues`
-runs `packages/watch-issues.sh`: one issue per finding, labelled `watch`, closed when the finding is
-gone. `build` runs `packages/watch-build.sh`: it starts `packages.yml` on `dev` while the report has a
-`rebuild` finding, and on Mondays whatever was found, even when `look` failed, so the whole tree is
-rebuilt against Debian as it is that week. `issues` and `build` do not wait for each other, so a
-failure of one never stops the other. A failure on our side (Debian's or our archive's indexes,
-dose-debcheck, GitHub not answering or limiting us) fails `look`: no issue is touched and only the
-weekly build runs. Until a rebuild is released, the archive's pin keeps users on our
+Each job has only the rights it needs, and none waits for a job it does not need, so a failure of one
+never hides another's work. `look-debian` and `look-upstream` run `watch.sh` and can write nothing.
+`issues-debian` and `issues-upstream` run `packages/watch-issues.sh`: one issue per finding, labelled
+`watch-debian` or `watch-upstream`, closed when the finding is gone; a side never touches the other's
+issues. `build` runs `packages/watch-build.sh`: it starts `packages.yml` on `dev` every day while the
+debian side has a `rebuild` finding, and on Mondays whatever was found, even when the debian side
+failed, so the whole tree is rebuilt against Debian as it is that week. A side that could not look
+(an index of Debian or of our archive, dose-debcheck; GitHub not answering or limiting us) fails its
+own job and leaves its issues as they are; the other side goes on. Until a rebuild is released, the archive's pin keeps users on our
 older build (see [apt/README.md](../apt/README.md)): the watch is what keeps that short. Its tests,
 `packages/test-watch.sh`, run in `lint.yml`. GitHub pauses scheduled runs after 60 days without
 activity in the repository; re-enable the workflow if that happens.
