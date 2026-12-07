@@ -74,12 +74,15 @@ projects we package release new versions, and Debian's libraries move on under o
 |---|---|---|
 | `rebuild` | a package with `series`: Debian forky's version against the one the newest build in our archive is made on | `packages.yml` is started on `dev`: it rebuilds the package on the new version, and a patch that no longer applies turns it red. A green run is released with `apt/release.sh`. |
 | `debian` | the same, when Debian's version is older or gone from forky, or ours was never released | an issue, nothing built |
-| `upstream` | `upstream` and `components`: the tag in the URL against the project's latest GitHub release; a package with `series` and a `watch` file (`github <owner>/<repo>`): the upstream part of its version against that repository's latest release | an issue: raise the version by hand |
+| `upstream` | `upstream` and `components`: the tag in the URL against the project's latest GitHub release, compared as versions (an older branch's release marked latest is not reported); a package with `series` and a `watch` file (`github <owner>/<repo>`): the upstream part of its version against that repository's latest release | an issue. For `upstream` and `components`, raise the version by hand; a rebuild follows Debian, so carry our patches to the release meanwhile (a new Debian version then opens a `rebuild` issue too) |
+| `unreadable` | the same, when a project's latest release cannot be read or its tag compared: it is gone, private, or tagged in a new form | an issue; the rest of the watch runs as usual |
 | `uninstallable` | the newest version of each binary package of this tree in our archive, installed on Debian forky as it is now (`dose-debcheck`, amd64 and arm64) | an issue: build the package again as a new version |
 
 `packages/watch-issues.sh` keeps one issue per finding, labelled `watch`, and closes it when the finding
-is gone. On Mondays `packages.yml` is started on `dev` whatever was found, so the whole tree is rebuilt
-against Debian as it is that week. Until a rebuild is released, the archive's pin keeps users on our
+is gone. A rebuild's build is started before its issue is opened, so a start that fails is tried again
+the next day. On Mondays `packages.yml` is started on `dev` whatever was found, and also when the watch
+itself failed, so the whole tree is rebuilt against Debian as it is that week. A failure on our side
+(Debian's or our archive's indexes, dose-debcheck) fails the run and touches no issue. Until a rebuild is released, the archive's pin keeps users on our
 older build (see [apt/README.md](../apt/README.md)): the watch is what keeps that short. Its tests,
 `packages/test-watch.sh`, run in `lint.yml`. GitHub pauses scheduled runs after 60 days without
 activity in the repository; re-enable the workflow if that happens.
