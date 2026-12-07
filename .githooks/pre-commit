@@ -68,13 +68,13 @@ if changes tools/needles.py tools/test-needles.sh; then needles=1; fi
 apt_paths="apt/ packages/build.sh packages/dodotux-archive-keyring/ .github/workflows/apt.yml" # as apt.yml
 # shellcheck disable=SC2086 # paths without spaces
 if changes $apt_paths; then archive=1; fi
-if [ -n "$theme$hooks$archive" ]; then
+if [ -n "$theme$hooks$archive$needles" ]; then
 	# Logs outside the snapshot: nothing written from the index decides where they go.
 	logs=$(mktemp -d "${TMPDIR:-/tmp}/pre-commit-logs.XXXXXX") || stop "cannot make a directory for logs: the tests did NOT run"
 	trap 'rm -rf "$logs" "${snap:-}"' EXIT
 	trap 'exit 130' INT TERM HUP
 fi
-if [ -n "$theme$hooks" ]; then
+if [ -n "$theme$hooks$needles" ]; then
 	# The snapshot honours GIT_INDEX_FILE, so `git commit -a` and `git commit <path>` are seen as committed.
 	snap=$(mktemp -d "${TMPDIR:-/tmp}/pre-commit.XXXXXX") || stop "cannot make a snapshot: the tests did NOT run"
 	git checkout-index -a --prefix="$snap/" || stop "cannot snapshot the index: the tests did NOT run"

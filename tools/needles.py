@@ -16,7 +16,8 @@ Input:  a JSON file (stdlib only):
           "needles": [
             {"file": "packages/watch.sh",           the code to break, one of the copied paths
              "old": "--latest 1 ", "new": "",       the break: old must occur exactly once
-             "check": "everything matches",         text of the FAIL line this needle must cause
+             "check": "everything matches",         the check this needle must fail: a failed line
+                                                    is "<fail> <check>...", on the test's stdout
              "what": "every version checked",       optional: the break in words, for the table
              "trim": {"from": "...", "to": "..."},  optional: cut [from, to) out of the test's copy
              "twice": "has_packages refuses too"}   optional: green is expected, and this is why
@@ -24,16 +25,24 @@ Input:  a JSON file (stdlib only):
         }
 Output: a markdown table, one row per needle in file order, then a summary line.
 Exit:   0 every needle turned its check red (or is marked "twice"); 1 a needle stayed green or did
-        not apply; 2 could not test (a bad needle file, a test that exited 2 or ran past --timeout).
+        not apply; 2 could not test: a bad needle file, a test that fails unbroken, a test that
+        exited other than 0 or 1 or ran past --timeout, an error of this tool; 130 interrupted.
 
-A needle's outcome:
-  red        the test printed a failed check containing "check": the check is proven
-  GREEN      no failed check contains "check": the check is not proven by this needle
+First the test runs in an unbroken copy, once for each trim the needles use (and once untrimmed if a
+needle has none): it must pass (exit 0, no failed line), or no needle can mean anything (a file
+missing from "copy" fails every check in every copy). Then each needle:
+  red        the test printed a failed line for "check": the check is proven
+  GREEN      the test answered (exit 0 or 1) without failing "check": the check is not proven
   twice      green as above, and the needle says why (the code is guarded twice)
   MISS       "old" (or a trim marker) does not occur exactly once: the needle did not go in
-  NO TEST    the test exited 2 (it could not test) or ran past --timeout; its processes are killed
-Each copy lives in a directory of its own under $TMPDIR, given to the test as TMPDIR, and removed
-whatever happens.
+  NO TEST    no answer: the test exited 2 or other than 0 and 1 (a crash, a signal), ran past
+             --timeout, or the needle's file or the test leads out of its copy through a link
+Each copy lives in a directory of its own under $TMPDIR; the test runs there with TMPDIR set to a
+directory of the copy's own, without the caller's git variables, in a process group of its own
+that is killed when it ends, at --timeout and on an interrupt. Its stdout and stderr go to files,
+and the tail of stderr is shown for an outcome that needs a look. The copy is removed; a copy that
+cannot be (files a container wrote as root) is named on stderr. Containers a test starts are not
+stopped by this tool.
 """
 import argparse
 import concurrent.futures
@@ -41,28 +50,41 @@ import json
 import os
 import shutil
 import signal
-import subprocess
 import sys
 import tempfile
+import threading
+import subprocess
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent.parent
+# What git reads from the caller's environment to find a repository: a test in a copy must not act on
+# the real one (the pre-commit hook clears the same list for its tests).
+GIT_VARIABLES = ("GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", "GIT_OBJECT_DIRECTORY",
+                 "GIT_COMMON_DIR", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT")
+LIVE = set()            # process groups of the tests running now
+LOCK = threading.Lock()
+STOP = threading.Event()
 
 
-def refuse(message):
-    print(f"needles: {message}", file=sys.stderr)
-    sys.exit(2)
+class Refused(Exception):
+    pass
+
+
+class Interrupted(BaseException):
+    """SIGTERM, raised in the main thread: like KeyboardInterrupt, never caught as an error."""
 
 
 def relative(value, what):
-    """A path inside the repository, as given: relative, no '..', present."""
+    """A path inside the repository, as given: relative, no '..', not the root, present."""
     if not isinstance(value, str) or not value:
-        refuse(f"{what}: a path is needed")
+        raise Refused(f"{what}: a path is needed")
     p = PurePosixPath(value)
     if p.is_absolute() or ".." in p.parts:
-        refuse(f"{what}: '{value}' must be a path inside the repository")
+        raise Refused(f"{what}: '{value}' must be a path inside the repository")
+    if not p.parts:
+        raise Refused(f"{what}: '{value}' names the whole repository; name what the test needs")
     if not (ROOT / p).exists():
-        refuse(f"{what}: '{value}' does not exist in {ROOT}")
+        raise Refused(f"{what}: '{value}' does not exist in {ROOT}")
     return str(p)
 
 
@@ -71,101 +93,173 @@ def load(path):
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, ValueError) as e:
-        refuse(f"cannot read {path}: {e}")
+        raise Refused(f"cannot read {path}: {e}")
     if not isinstance(data, dict):
-        refuse(f"{path}: an object with test, copy and needles is needed")
+        raise Refused(f"{path}: an object with test, copy and needles is needed")
     test = relative(data.get("test"), "test")
     copy = data.get("copy")
     if not isinstance(copy, list) or not copy:
-        refuse("copy: a list of paths is needed")
+        raise Refused("copy: a list of paths is needed")
     copy = [relative(c, "copy") for c in copy]
+    for a in copy:
+        for b in copy:
+            if a != b and PurePosixPath(b).is_relative_to(a):
+                raise Refused(f"copy: '{b}' is inside '{a}', which is copied already")
+    if len(set(copy)) != len(copy):
+        raise Refused("copy: a path is named twice")
     fail = data.get("fail", "FAIL")
     if not isinstance(fail, str) or not fail:
-        refuse("fail: a prefix is needed")
+        raise Refused("fail: a prefix is needed")
 
     def covered(p):
-        return any(p == c or p.startswith(c.rstrip("/") + "/") for c in copy)
+        return any(PurePosixPath(p).is_relative_to(c) for c in copy)
 
     if not covered(test):
-        refuse(f"test: '{test}' is not among the copied paths")
+        raise Refused(f"test: '{test}' is not among the copied paths")
     needles = data.get("needles")
     if not isinstance(needles, list) or not needles:
-        refuse("needles: a list is needed")
+        raise Refused("needles: a list is needed")
     for k, n in enumerate(needles, 1):
         if not isinstance(n, dict):
-            refuse(f"needle {k}: an object is needed")
+            raise Refused(f"needle {k}: an object is needed")
         n["file"] = relative(n.get("file"), f"needle {k}: file")
         if not covered(n["file"]):
-            refuse(f"needle {k}: '{n['file']}' is not among the copied paths")
+            raise Refused(f"needle {k}: '{n['file']}' is not among the copied paths")
         for key in ("old", "new", "check"):
             if not isinstance(n.get(key), str):
-                refuse(f"needle {k}: '{key}' must be text")
+                raise Refused(f"needle {k}: '{key}' must be text")
         if not n["old"] or not n["check"]:
-            refuse(f"needle {k}: 'old' and 'check' must not be empty")
+            raise Refused(f"needle {k}: 'old' and 'check' must not be empty")
         for key in ("what", "twice"):
             if key in n and not isinstance(n[key], str):
-                refuse(f"needle {k}: '{key}' must be text")
-        trim = n.get("trim")
-        if trim is not None and not (isinstance(trim, dict) and isinstance(trim.get("from"), str)
-                                     and isinstance(trim.get("to"), str) and trim["from"] and trim["to"]):
-            refuse(f"needle {k}: 'trim' needs 'from' and 'to'")
+                raise Refused(f"needle {k}: '{key}' must be text")
+        if "trim" in n:
+            t = n["trim"]
+            if not (isinstance(t, dict) and isinstance(t.get("from"), str) and isinstance(t.get("to"), str)
+                    and t["from"] and t["to"]):
+                raise Refused(f"needle {k}: 'trim' needs 'from' and 'to'")
     return test, copy, fail, needles
 
 
-def run(k, n, test, copy, fail, timeout):
-    """One needle in a copy of its own: (outcome, note). Any error of its own is no answer."""
+def inside(path, root):
+    """Does the path, links followed, stay inside root?"""
+    return path.resolve().is_relative_to(root.resolve())
+
+
+def tail(path, lines=2):
     try:
-        return attempt(n, test, copy, fail, timeout)
-    except Exception as e:  # an error is never read as green or red (docs/shell.md rule 25)
-        return "NO TEST", f"needle {k}: {type(e).__name__}: {e}"
+        text = path.read_text(encoding="utf-8", errors="replace").strip().splitlines()
+    except OSError:
+        return ""
+    return " / ".join(text[-lines:])
+
+
+def kill(proc):
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
 
 
 def attempt(n, test, copy, fail, timeout):
-    d = tempfile.mkdtemp(prefix="needle.")
+    """One copy, one break, one run: (outcome, note). A needle with "old" None is the unbroken run
+    (its trim, if any, still applies: it is the same test the needles run)."""
+    if STOP.is_set():
+        return "NO TEST", "interrupted before it started"
+    base = Path(tempfile.mkdtemp(prefix="needle."))
+    tree, tmp = base / "tree", base / "tmp"
     try:
+        tree.mkdir()
+        tmp.mkdir()
         for c in copy:
-            src, dst = ROOT / c, Path(d) / c
+            src, dst = ROOT / c, tree / c
             dst.parent.mkdir(parents=True, exist_ok=True)
             if src.is_dir():
                 shutil.copytree(src, dst, symlinks=True)
             else:
-                shutil.copy2(src, dst)
-        target = Path(d) / n["file"]
-        text = target.read_text(encoding="utf-8")
-        if text.count(n["old"]) != 1:
-            return "MISS", f"old occurs {text.count(n['old'])} times"
-        target.write_text(text.replace(n["old"], n["new"]), encoding="utf-8")
-        script = Path(d) / test
+                shutil.copy2(src, dst, follow_symlinks=False)
+        script = tree / test
+        if not inside(script, tree):
+            return "NO TEST", "the test leads out of its copy through a link"
+        if n["old"] is not None:
+            target = tree / n["file"]
+            if not inside(target, tree):
+                return "NO TEST", "the needle's file leads out of its copy through a link"
+            text = target.read_text(encoding="utf-8")
+            if text.count(n["old"]) != 1:
+                return "MISS", f"old occurs {text.count(n['old'])} times"
+            target.write_text(text.replace(n["old"], n["new"]), encoding="utf-8")
         if "trim" in n:
             body = script.read_text(encoding="utf-8")
             a, b = n["trim"]["from"], n["trim"]["to"]
             if body.count(a) != 1 or body.count(b) != 1 or body.index(a) > body.index(b):
                 return "MISS", "trim markers do not occur once each, in order"
             script.write_text(body[:body.index(a)] + body[body.index(b):], encoding="utf-8")
-        env = dict(os.environ, TMPDIR=d)
-        # A session of its own, so a timeout can stop the whole test, docker clients included.
-        proc = subprocess.Popen([str(script)], cwd=d, env=env, stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+        env = {k: v for k, v in os.environ.items() if k not in GIT_VARIABLES}
+        env["TMPDIR"] = str(tmp)
+        out, err = base / "stdout", base / "stderr"
+        with open(out, "wb") as fo, open(err, "wb") as fe:
+            # A process group of its own: a timeout, an interrupt or the test's end stops all of it.
+            proc = subprocess.Popen([str(script)], cwd=tree, env=env, stdin=subprocess.DEVNULL,
+                                    stdout=fo, stderr=fe, start_new_session=True)
+        with LOCK:
+            LIVE.add(proc)
         try:
-            out, _ = proc.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            os.killpg(proc.pid, signal.SIGKILL)
-            proc.communicate()
-            return "NO TEST", f"ran past {timeout} s"
-        if proc.returncode == 2:
-            return "NO TEST", "the test exited 2: it could not test"
-        failed = [line for line in out.splitlines() if line.startswith(fail)]
-        if any(n["check"] in line for line in failed):
+            try:
+                rc = proc.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                kill(proc)
+                proc.wait()
+                return "NO TEST", f"ran past {timeout} s"
+        finally:
+            kill(proc)
+            with LOCK:
+                LIVE.discard(proc)
+        if STOP.is_set():
+            return "NO TEST", "interrupted"
+        failed = [line[len(fail):].lstrip(" :")
+                  for line in out.read_text(encoding="utf-8", errors="replace").splitlines()
+                  if line.startswith(fail)]
+        if rc not in (0, 1):
+            why = f"exit {rc}" if rc >= 0 else f"killed by signal {-rc}"
+            return "NO TEST", f"{why}: no answer; stderr: {tail(err)}"
+        if n["old"] is None:
+            if rc != 0 or failed:
+                return "NO TEST", (f"the unbroken test fails ({len(failed)} failed, exit {rc}): "
+                                   f"{' / '.join(failed[:2])}; stderr: {tail(err)}")
+            return "red", "passes unbroken"
+        if any(f.startswith(n["check"]) for f in failed):
             return "red", f"{len(failed)} failed"
         if "twice" in n:
             return "twice", n["twice"]
-        return "GREEN", f"{len(failed)} failed, none of them this check"
+        return "GREEN", f"{len(failed)} failed, none of them this check; stderr: {tail(err)}"
     finally:
-        shutil.rmtree(d, ignore_errors=True)
+        problems = []
+        shutil.rmtree(base, onerror=lambda f, p, e: problems.append(p))
+        if problems:
+            print(f"needles: could not remove {len(problems)} paths of {base} (written by a container "
+                  f"as root?); remove it by hand", file=sys.stderr)
+
+
+def run(k, n, test, copy, fail, timeout):
+    """attempt(), where any error of its own is no answer (docs/shell.md rule 25)."""
+    try:
+        return attempt(n, test, copy, fail, timeout)
+    except Exception as e:
+        return "NO TEST", f"needle {k}: {type(e).__name__}: {e}"
 
 
 def cell(text):
     return " ".join(text.split()).replace("|", "\\|")
+
+
+def stop_everything(signum=None, frame=None):
+    STOP.set()
+    with LOCK:
+        for proc in list(LIVE):
+            kill(proc)
+    if signum is not None:
+        raise Interrupted()
 
 
 def main():
@@ -176,20 +270,42 @@ def main():
     ap.add_argument("--timeout", type=int, default=900, help="seconds for one test run (default 900)")
     args = ap.parse_args()
     if args.j < 1 or args.timeout < 1:
-        refuse("-j and --timeout must be 1 or more")
+        raise Refused("-j and --timeout must be 1 or more")
     test, copy, fail, needles = load(args.file)
-    numbers = range(1, len(needles) + 1)
+    numbers = list(range(1, len(needles) + 1))
     if args.only:
         try:
             wanted = {int(x) for x in args.only.split(",")}
         except ValueError:
-            refuse(f"--only: numbers separated by commas, not '{args.only}'")
+            raise Refused(f"--only: numbers separated by commas, not '{args.only}'")
         if not wanted <= set(numbers):
-            refuse(f"--only: the file has needles 1 to {len(needles)}")
+            raise Refused(f"--only: the file has needles 1 to {len(needles)}")
         numbers = sorted(wanted)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=args.j) as pool:
+    signal.signal(signal.SIGTERM, stop_everything)
+    trims = []
+    for k in numbers:
+        t = needles[k - 1].get("trim")
+        if t not in trims:
+            trims.append(t)
+    for t in trims:
+        unbroken = {"file": test, "old": None, "check": ""}
+        if t is not None:
+            unbroken["trim"] = t
+        outcome, note = run(0, unbroken, test, copy, fail, args.timeout)
+        if outcome == "MISS" and t is not None:
+            continue  # the needles with this trim will say MISS themselves
+        if outcome != "red":
+            raise Refused(f"no needle can mean anything: {note}")
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=args.j)
+    try:
         futures = {k: pool.submit(run, k, needles[k - 1], test, copy, fail, args.timeout) for k in numbers}
         results = {k: f.result() for k, f in futures.items()}
+    except (KeyboardInterrupt, Interrupted):
+        stop_everything()
+        pool.shutdown(wait=True, cancel_futures=True)
+        print("needles: interrupted: the running tests were stopped and their copies removed", file=sys.stderr)
+        return 130
+    pool.shutdown(wait=True)
     print("| # | file | needle | check | outcome |")
     print("|---|---|---|---|---|")
     count = {}
@@ -201,10 +317,32 @@ def main():
         print(f"| {k} | {n['file']} | {cell(what)} | {cell(n['check'])} | {outcome} ({cell(note)}) |")
     print("needles: " + ", ".join(f"{count.get(o, 0)} {o}" for o in ("red", "twice", "GREEN", "MISS", "NO TEST")))
     if count.get("NO TEST"):
-        sys.exit(2)
+        return 2
     if count.get("GREEN") or count.get("MISS"):
-        sys.exit(1)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        code = main()
+    except Refused as e:
+        print(f"needles: {e}", file=sys.stderr)
+        code = 2
+    except (KeyboardInterrupt, Interrupted):
+        stop_everything()
+        print("needles: interrupted", file=sys.stderr)
+        code = 130
+    except BrokenPipeError:
+        code = 2
+    except Exception as e:  # an error of this tool is never a result (docs/shell.md rule 25)
+        print(f"needles: {type(e).__name__}: {e}", file=sys.stderr)
+        code = 2
+    # Flushed here, and left with os._exit: a table that cannot be written must not leave by the
+    # interpreter's own flush at exit (code 120), nor as a success.
+    try:
+        sys.stdout.flush()
+    except (OSError, ValueError):
+        code = 2
+    sys.stderr.flush()
+    os._exit(code)
