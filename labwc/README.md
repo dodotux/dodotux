@@ -70,8 +70,10 @@ previous one. `SetKeyboardLayout to="last"` goes back to the layout used before,
 `<layoutScope>window</layoutScope>`; a new window goes back to the layout of the window before.
 `<keyboard><layoutOnLock>0</layoutOnLock>` gives the lock screen layout 0, and the unlock gives back
 the layout and the previous one. The global is a privileged interface: sandboxed clients do not see
-it. Without a physical keyboard the layout is kept on the keyboard group itself. Known limits: one
-seat; a new keymap forgets the previous layout.
+it. Without a physical keyboard (a headless test) the layout is kept on the keyboard group itself;
+only labwc and the protocol see it, nothing typed changes. Known limits: one seat; a new keymap
+forgets the previous layouts; on a remote desktop with no physical keyboard the indicator shows a
+layout nothing types with.
 
 **GLES2 is required.** The SceneFX renderer is GLES2 only: a patched Labwc does not start with the
 pixman renderer. Software GLES2 (Mesa llvmpipe) works, which is how `packages/labwc/test.sh`

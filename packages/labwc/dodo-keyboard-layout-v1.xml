@@ -24,7 +24,8 @@
     <request name="get_keyboard">
       <description summary="get the keyboard layout object of a seat">
         The new object sends the full state at once: one layout event per
-        layout, then current and locks, then done.
+        layout, then current and locks, then done. A compositor with one
+        seat gives that seat's state for any wl_seat.
       </description>
       <arg name="id" type="new_id" interface="dodo_keyboard_layout_v1"/>
       <arg name="seat" type="object" interface="wl_seat"/>
@@ -41,8 +42,7 @@
     <description summary="the keyboard layouts of one seat"/>
 
     <enum name="error">
-      <entry name="invalid_index" value="0" summary="no layout with that index"/>
-      <entry name="invalid_how" value="1" summary="not a value of the how enum"/>
+      <entry name="invalid_how" value="0" summary="not a value of the how enum"/>
     </enum>
 
     <enum name="how">
@@ -53,8 +53,10 @@
 
     <event name="layout">
       <description summary="one layout of the keymap">
-        Sent once per layout, in index order, before done. Sent again, with
-        all the other events of the state, when the keymap changes.
+        Sent once per layout, in index order from 0, before done. Sent
+        again, with all the other events of the state, when the keymap
+        changes: a full state replaces the list of layouts the client has,
+        so a layout event with index 0 starts the list anew.
       </description>
       <arg name="index" type="uint" summary="index of the layout, from 0"/>
       <arg name="name" type="string" summary="name of the layout in the keymap, such as English (US); may be empty"/>
@@ -86,8 +88,9 @@
 
     <request name="set">
       <description summary="switch to a layout">
-        Switching to the layout in use changes nothing. An index that is
-        not a layout of the keymap is the invalid_index error.
+        Switching to the layout in use changes nothing, and so does an index
+        that is not a layout of the keymap: the client may have sent it for
+        a keymap that has just been replaced, whose new state follows.
       </description>
       <arg name="index" type="uint"/>
     </request>

@@ -20,13 +20,18 @@ Description: Clients read and switch the keyboard layout, and a switch can go ba
  window next to its own layout. A window that has not lost the focus yet uses the seat's, so
  "last" in a new window goes back to the layout of the window before.
  .
- Without a physical keyboard (headless, a remote desktop) the layout is kept on the keyboard group
- itself, which also takes a new keymap on Reconfigure; before, such a switch was dropped with a log
- line. That is the path packages/labwc/test.sh sees: a switch through a physical keyboard, grp:*
- keys and Caps Lock are checked on a machine.
+ Without a physical keyboard (a headless test) the layout is kept on the keyboard group itself,
+ which also takes a new keymap on Reconfigure; before, such a switch was dropped with a log line.
+ Only labwc and the protocol see that layout: nothing typed changes, and a virtual keyboard (a
+ remote desktop) types with a layout of its own. That is the path packages/labwc/test.sh sees; a
+ switch through a physical keyboard, grp:* keys and Caps Lock are checked on a machine.
+ .
+ An index that is not a layout of the keymap is ignored, not a protocol error: a client may send it
+ for a keymap that has just been replaced.
  .
  Known limits: one seat; codes are empty when XKB_DEFAULT_LAYOUT does not name the layouts of the
- keymap one by one; a new keymap forgets the previous layout.
+ keymap one by one; a new keymap forgets the previous layouts, the seat's and the windows'; with
+ no physical keyboard the indicator of a remote desktop shows a layout nothing types with.
 Author: The Dodotux authors
 Origin: vendor, https://github.com/dodotux/dodotux/tree/main/labwc
 Forwarded: no
@@ -108,10 +113,10 @@ index f5c8829..a4994f2 100644
  	struct region *tiled_region;
 diff --git a/protocols/dodo-keyboard-layout-v1.xml b/protocols/dodo-keyboard-layout-v1.xml
 new file mode 100644
-index 0000000..ee23a76
+index 0000000..9a75bdc
 --- /dev/null
 +++ b/protocols/dodo-keyboard-layout-v1.xml
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,109 @@
 +<?xml version="1.0" encoding="UTF-8"?>
 +<protocol name="dodo_keyboard_layout_v1">
 +  <copyright>
@@ -138,7 +143,8 @@ index 0000000..ee23a76
 +    <request name="get_keyboard">
 +      <description summary="get the keyboard layout object of a seat">
 +        The new object sends the full state at once: one layout event per
-+        layout, then current and locks, then done.
++        layout, then current and locks, then done. A compositor with one
++        seat gives that seat's state for any wl_seat.
 +      </description>
 +      <arg name="id" type="new_id" interface="dodo_keyboard_layout_v1"/>
 +      <arg name="seat" type="object" interface="wl_seat"/>
@@ -155,8 +161,7 @@ index 0000000..ee23a76
 +    <description summary="the keyboard layouts of one seat"/>
 +
 +    <enum name="error">
-+      <entry name="invalid_index" value="0" summary="no layout with that index"/>
-+      <entry name="invalid_how" value="1" summary="not a value of the how enum"/>
++      <entry name="invalid_how" value="0" summary="not a value of the how enum"/>
 +    </enum>
 +
 +    <enum name="how">
@@ -167,8 +172,10 @@ index 0000000..ee23a76
 +
 +    <event name="layout">
 +      <description summary="one layout of the keymap">
-+        Sent once per layout, in index order, before done. Sent again, with
-+        all the other events of the state, when the keymap changes.
++        Sent once per layout, in index order from 0, before done. Sent
++        again, with all the other events of the state, when the keymap
++        changes: a full state replaces the list of layouts the client has,
++        so a layout event with index 0 starts the list anew.
 +      </description>
 +      <arg name="index" type="uint" summary="index of the layout, from 0"/>
 +      <arg name="name" type="string" summary="name of the layout in the keymap, such as English (US); may be empty"/>
@@ -200,8 +207,9 @@ index 0000000..ee23a76
 +
 +    <request name="set">
 +      <description summary="switch to a layout">
-+        Switching to the layout in use changes nothing. An index that is
-+        not a layout of the keymap is the invalid_index error.
++        Switching to the layout in use changes nothing, and so does an index
++        that is not a layout of the keymap: the client may have sent it for
++        a keymap that has just been replaced, whose new state follows.
 +      </description>
 +      <arg name="index" type="uint"/>
 +    </request>
@@ -340,18 +348,19 @@ index 89a8798..4a272a9 100644
  	rc.window_edge_strength = 20;
  	rc.unsnap_threshold = 20;
 diff --git a/src/input/keyboard.c b/src/input/keyboard.c
-index 6ca8813..5593387 100644
+index 6ca8813..01bd4e4 100644
 --- a/src/input/keyboard.c
 +++ b/src/input/keyboard.c
-@@ -744,7 +744,16 @@ keyboard_update_layout(struct seat *seat, xkb_layout_index_t layout)
+@@ -744,7 +744,17 @@ keyboard_update_layout(struct seat *seat, xkb_layout_index_t layout)
  		break;
  	}
  	if (!kb) {
 -		wlr_log(WLR_INFO, "Restoring kb layout failed: no physical keyboard found");
 +		/*
-+		 * Without a physical keyboard (headless, a remote desktop) the
-+		 * layout is kept on the keyboard group itself: it has no member
-+		 * that could override it.
++		 * Without a physical keyboard (a headless test) the layout is
++		 * kept on the keyboard group itself, which has no member to
++		 * override it. Only labwc and dodo_keyboard_layout_v1 see it:
++		 * nothing typed changes, a virtual keyboard has its own layout.
 +		 */
 +		kb = &seat->keyboard_group->keyboard;
 +		if (kb->modifiers.group != layout) {
@@ -361,9 +370,17 @@ index 6ca8813..5593387 100644
  		return;
  	}
  	if (kb->modifiers.group == layout) {
+@@ -772,6 +782,7 @@ reset_window_keyboard_layout_groups(void)
+ 	struct view *view;
+ 	for_each_view(view, &server.views, LAB_VIEW_CRITERIA_NONE) {
+ 		view->keyboard_layout = 0;
++		view->keyboard_layout_own = false;
+ 	}
+ 
+ 	struct view *active_view = server.active_view;
 diff --git a/src/keyboard-layout.c b/src/keyboard-layout.c
 new file mode 100644
-index 0000000..ce3c3c1
+index 0000000..5d15f46
 --- /dev/null
 +++ b/src/keyboard-layout.c
 @@ -0,0 +1,360 @@
@@ -587,8 +604,8 @@ index 0000000..ce3c3c1
 +	/*
 +	 * Called after the window got its layout back. A window that never had
 +	 * the focus keeps the seat's previous layout, so that "last" in a new
-+	 * window goes back to the layout of the window before. An index from
-+	 * an older keymap is refused by keyboard_layout_set().
++	 * window goes back to the layout of the window before. A new keymap
++	 * makes every window forget its own (reset_window_keyboard_layout_groups).
 +	 */
 +	if (view->keyboard_layout_own) {
 +		state.previous = view->keyboard_layout_previous;
@@ -627,11 +644,11 @@ index 0000000..ce3c3c1
 +handle_set(struct wl_client *client, struct wl_resource *resource,
 +		uint32_t index)
 +{
-+	if (!keyboard_layout_set(index)) {
-+		wl_resource_post_error(resource,
-+			DODO_KEYBOARD_LAYOUT_V1_ERROR_INVALID_INDEX,
-+			"no layout %u", index);
-+	}
++	/*
++	 * Not an error: the client may have sent it for a keymap that has
++	 * just been replaced. The next state tells it what there is.
++	 */
++	keyboard_layout_set(index);
 +}
 +
 +static void

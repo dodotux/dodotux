@@ -10,7 +10,8 @@
 #           the state on bind, set and set_relative from one client seen by another, the errors,
 #           the layout and the previous layout of each window (two foot windows, focus by wlrctl),
 #           a new window, the key binding, the lock, a client behind a security context, 1000
-#           clients, a window closed under a bound client, then a Reconfigure to us,ru;
+#           clients, a window closed under a bound client, then a Reconfigure to us,ru (the
+#           window in focus and one that is not);
 #   global  us,ru,ua, global scope, <layoutOnLock>1</layoutOnLock>: the lock gives the layout and
 #           the previous one back with no window to do it, also after a locker that died without
 #           unlocking;
@@ -19,9 +20,10 @@
 #           the lock says there is no layout 3;
 #   bad     <layoutOnLock>x</layoutOnLock> is refused with a message; us,,ru gives three layouts, the
 #           middle one without a name, and the codes (two) do not match them, so none is sent.
-# Headless labwc has no physical keyboard: the layout is that of the keyboard group itself. What
-# reaches it only through a physical keyboard (grp:* toggles, Caps Lock, a switch through a member
-# of the group) is checked on the VM stand, not here.
+# Headless labwc has no physical keyboard: the layout is that of the keyboard group itself, which
+# only labwc and the protocol see (programs type with the layout of their own keyboard). What reaches
+# it only through a physical keyboard (grp:* toggles, Caps Lock, a switch through a member of the
+# group, what programs then type) is checked on the VM stand, not here.
 # Exit status 0 when every check passes.
 here=$(cd "$(dirname "$0")" && pwd)
 run=$(mktemp -d)
@@ -98,8 +100,8 @@ term a; windows 1; focus a
 mark
 check "set 1" "1" "$(kb set 1 | sed 's/.* current=\([^ ]*\) .*/\1/')"
 check "set 1: another client is told" "current 1|done" "$(seen)"
-check "set 5: invalid_index" "error 0" "$(kb set 5)"
-check "set_relative 7: invalid_how" "error 1" "$(kb rel 7)"
+check "set 5: ignored, the client stays" "1" "$(kb set 5 | sed 's/.* current=\([^ ]*\) .*/\1/')"
+check "set_relative 7: invalid_how" "error 0" "$(kb rel 7)"
 mark; kb set 0 >/dev/null
 check "after the errors the others still get events" "current 0|done" "$(seen)"
 kb set 1 >/dev/null
@@ -149,6 +151,9 @@ kill "$term_b"; windows 1
 check "1000 clients, a window closed under a bound client" \
 	"us:English (US),ru:Russian,ua:Ukrainian current=1 locks=0,0" "$(kb churn 1000)"
 
+# c = (0, 1), not in focus at the Reconfigure
+term c; windows 2; kb set 1 >/dev/null; kb set 0 >/dev/null
+focus a
 kb set 2 >/dev/null
 printf 'XKB_DEFAULT_LAYOUT=us,ru\n' > "$RUN/config/environment"
 mark
@@ -156,6 +161,8 @@ labwc --reconfigure; sleep 1
 check "Reconfigure to us,ru: the state again" "layout 0 us|layout 1 ru|current 0|locks 0,0|done" "$(seen)"
 check "Reconfigure to us,ru: a new client" "us:English (US),ru:Russian current=0 locks=0,0" "$(kb state)"
 check "Reconfigure: last has nothing to go back to" "0" "$(rel last)"
+focus c
+check "Reconfigure: a window not in focus forgets its previous layout" "0 0" "$(cur) $(rel last)"
 kill "$watcher"
 echo DONE
 labwc --exit
