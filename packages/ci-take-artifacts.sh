@@ -12,7 +12,8 @@
 # for packages/build.sh to say, run with DODOTUX_BUILD_IN_PLACE: it alone reads the test-with lists.
 #
 # Usage: packages/ci-take-artifacts.sh <artifacts>
-#        META (environment): the metapackages, separated by spaces. Run from the repository's root.
+#        META (environment): the metapackages, separated by spaces. Works in the repository the
+#        script lies in, wherever it is run from.
 # Exit:  0 the packages are in build/; 1 refused: an artifact not named like a package, or no
 #        package in any artifact; 2 could not: a bad call, no artifacts, a copy that failed.
 set -eu
@@ -25,11 +26,12 @@ say() {
 die() { say "$*"; exit 2; }
 refuse() { say "$*"; exit 1; }
 [ "$#" = 1 ] || die "usage: packages/ci-take-artifacts.sh <artifacts>"
-built=$1
 meta=${META:-}
 [ -n "$meta" ] || die "META is empty: it names the metapackages"
-[ -f packages/build.sh ] || die "run from the repository's root: build/ is the one packages/build.sh reads"
-[ -d "$built" ] || die "no artifacts in $built: the download step put none there"
+[ -d "$1" ] || die "no artifacts in $1: the download step put none there"
+built=$(cd "$1" && pwd) || die "cannot read $1"
+# build/ of this repository, the one its packages/build.sh reads.
+cd "$(dirname "$0")/.." || die "cannot go to the repository of $0"
 
 took=
 for d in "$built"/*/; do

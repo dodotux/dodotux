@@ -42,7 +42,7 @@
 # DODOTUX_BUILD_IN_PLACE, when set, names the only packages that may be built that way (CI's meta
 # job, where the others come from the run's artifacts): any other one missing from build/ is refused,
 # all of them named at once, before this package is built. A package built in place checks its own
-# list when its build starts, which is after this package has been built: the refusal comes, later.
+# list when its build starts, which is after this package has been built: that refusal comes later.
 set -eu
 pkg=${1:?usage: packages/build.sh <package>}
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -58,17 +58,23 @@ if [ -f "$dir/test-with" ]; then
   rc=0; list=$(grep -v -e "^#" -e "^$" "$dir/test-with") || rc=$?
   [ "$rc" -le 1 ] || { echo "build.sh: could not read $dir/test-with" >&2; exit 2; }
   sibs=$(printf '%s\n' "$list" | tr '\n' ' ')
+  # Words of a file: Debian package names, or nothing reaches a path below.
+  for s in $sibs; do
+    case $s in [!a-z0-9]* | *[!a-z0-9+.-]*) echo "build.sh: $dir/test-with: '$s' is not a package name" >&2; exit 2 ;; esac
+  done
 fi
+# Is <package> built in build/? As the install test counts it: a .deb that is not debug symbols.
+built() {
+  for f in "$root/build/$1/"*.deb; do
+    case $f in *-dbgsym_*) ;; *) [ ! -e "$f" ] || return 0 ;; esac
+  done
+  return 1
+}
 if [ -n "${DODOTUX_BUILD_IN_PLACE+set}" ]; then
   missing=
   # shellcheck disable=SC2086 # $sibs holds package names separated by spaces, split on purpose
   for s in $sibs; do
-    # As the install test counts them: a package that is not debug symbols.
-    have=
-    for f in "$root/build/$s/"*.deb; do
-      case $f in *-dbgsym_*) ;; *) [ ! -e "$f" ] || have=1 ;; esac
-    done
-    [ -z "$have" ] || continue
+    built "$s" && continue
     case " $DODOTUX_BUILD_IN_PLACE " in *" $s "*) continue ;; esac
     missing="$missing $s"
   done
@@ -274,7 +280,7 @@ echo "--- install test"
 mkdir -p "$out/test"
 # shellcheck disable=SC2086 # $sibs holds package names separated by spaces, split on purpose
 for s in $sibs; do
-  ls "$root/build/$s/"*.deb >/dev/null 2>&1 || sh "$root/packages/build.sh" "$s"
+  built "$s" || sh "$root/packages/build.sh" "$s"
 done
 dev=
 if docker run --rm --device /dev/udmabuf "$image" true >/dev/null 2>&1; then dev="--device /dev/udmabuf"; fi

@@ -65,7 +65,9 @@ fresh
 run "a wrong call: could not" 2 "usage:" take
 fresh
 mkdir "$work/t/elsewhere"
-run "run away from the repository's root: could not" 2 "run from the repository's root" sh -c 'cd elsewhere && META="m1 m2" sh ../packages/ci-take-artifacts.sh ../art' 
+run "run from another directory: build/ of its own repository all the same" 0 "took" sh -c 'cd elsewhere && META="m1 m2" sh ../packages/ci-take-artifacts.sh ../art'
+if has x && [ ! -e "$work/t/elsewhere/build" ]; then ok "... and none in the directory it was run from"
+else bad "... and none in the directory it was run from"; fi
 fresh
 : >"$work/t/build"
 run "a copy that cannot be made: could not" 2 "cannot make build/" take art
@@ -85,6 +87,9 @@ run "in GitHub Actions a refusal is an annotation" 1 "::error::ci-take-artifacts
 echo "== build.sh with DODOTUX_BUILD_IN_PLACE"
 # Past the check, build.sh goes on to its theme check, which this tree cannot pass: the check
 # passed when its refusal is not in the output.
+fresh
+printf 'm1\ny*\n' >"$work/t/packages/m2/test-with"
+run "a test-with word that is no package name: could not" 2 "'y*' is not a package name" sh packages/build.sh m2
 fresh
 run "a package missing and not to be built here: refused, named" 1 "m2 needs y, not in build/" env DODOTUX_BUILD_IN_PLACE='m1 m2' sh packages/build.sh m2
 fresh
