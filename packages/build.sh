@@ -40,8 +40,9 @@
 # A package that depends on another of ours lists it in packages/<package>/test-with: that package's
 # build/<other>/*.deb is installed alongside in the install test (and built first if missing).
 # DODOTUX_BUILD_IN_PLACE, when set, names the only packages that may be built that way (CI's meta
-# job, where the others come from the run's artifacts): any other one missing from build/ is refused
-# before anything is built, here and in every package built in place.
+# job, where the others come from the run's artifacts): any other one missing from build/ is refused,
+# all of them named at once, before this package is built. A package built in place checks its own
+# list when its build starts, which is after this package has been built: the refusal comes, later.
 set -eu
 pkg=${1:?usage: packages/build.sh <package>}
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -59,14 +60,24 @@ if [ -f "$dir/test-with" ]; then
   sibs=$(printf '%s\n' "$list" | tr '\n' ' ')
 fi
 if [ -n "${DODOTUX_BUILD_IN_PLACE+set}" ]; then
+  missing=
+  # shellcheck disable=SC2086 # $sibs holds package names separated by spaces, split on purpose
   for s in $sibs; do
-    ls "$root/build/$s/"*.deb >/dev/null 2>&1 && continue
+    # As the install test counts them: a package that is not debug symbols.
+    have=
+    for f in "$root/build/$s/"*.deb; do
+      case $f in *-dbgsym_*) ;; *) [ ! -e "$f" ] || have=1 ;; esac
+    done
+    [ -z "$have" ] || continue
     case " $DODOTUX_BUILD_IN_PLACE " in *" $s "*) continue ;; esac
-    why="$pkg needs $s, which is not in build/$s/ and may not be built here (DODOTUX_BUILD_IN_PLACE: $DODOTUX_BUILD_IN_PLACE): its build job left no package, or it is missing from the workflow's build matrix"
+    missing="$missing $s"
+  done
+  if [ -n "$missing" ]; then
+    why="$pkg needs$missing, not in build/ and not to be built here (DODOTUX_BUILD_IN_PLACE: $DODOTUX_BUILD_IN_PLACE): their build jobs left no package, or they are missing from the workflow's build matrix"
     [ "${GITHUB_ACTIONS:-}" != true ] || echo "::error::build.sh: $why"
     echo "build.sh: $why" >&2
     exit 1
-  done
+  fi
 fi
 out="$root/build/$pkg"
 rm -rf "$out" && mkdir -p "$out"
@@ -261,6 +272,7 @@ echo "--- lintian"; cat "$out/lintian.txt"
 # CI is passed in (GitHub sets CI=true): a test that cannot check what it should says so in CI.
 echo "--- install test"
 mkdir -p "$out/test"
+# shellcheck disable=SC2086 # $sibs holds package names separated by spaces, split on purpose
 for s in $sibs; do
   ls "$root/build/$s/"*.deb >/dev/null 2>&1 || sh "$root/packages/build.sh" "$s"
 done

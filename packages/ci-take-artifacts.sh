@@ -19,8 +19,8 @@ set -eu
 export LC_ALL=C
 # In GitHub Actions a refusal is an annotation of the run, not only a line of the step's log.
 say() {
-	if [ "${GITHUB_ACTIONS:-}" = true ]; then echo "::error::ci-take-artifacts: $*" >&2
-	else echo "ci-take-artifacts: $*" >&2; fi
+	[ "${GITHUB_ACTIONS:-}" != true ] || echo "::error::ci-take-artifacts: $*"
+	echo "ci-take-artifacts: $*" >&2
 }
 die() { say "$*"; exit 2; }
 refuse() { say "$*"; exit 1; }
@@ -28,6 +28,7 @@ refuse() { say "$*"; exit 1; }
 built=$1
 meta=${META:-}
 [ -n "$meta" ] || die "META is empty: it names the metapackages"
+[ -f packages/build.sh ] || die "run from the repository's root: build/ is the one packages/build.sh reads"
 [ -d "$built" ] || die "no artifacts in $built: the download step put none there"
 
 took=

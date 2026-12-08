@@ -11,7 +11,7 @@
 # their own jobs (also when a job failed its checks: that run is red), instead of building them
 # again. A metapackage another one needs is built in place, as the metapackages run side by side:
 # those are not the bytes its own job uploads. packages/build.sh, run with DODOTUX_BUILD_IN_PLACE,
-# refuses any other package missing.
+# refuses any other package missing (one a metapackage built in place needs: once that build starts).
 name: packages
 
 on:

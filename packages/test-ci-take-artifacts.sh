@@ -64,6 +64,9 @@ meta='' run "META empty: could not" 2 "META is empty" take art
 fresh
 run "a wrong call: could not" 2 "usage:" take
 fresh
+mkdir "$work/t/elsewhere"
+run "run away from the repository's root: could not" 2 "run from the repository's root" sh -c 'cd elsewhere && META="m1 m2" sh ../packages/ci-take-artifacts.sh ../art' 
+fresh
 : >"$work/t/build"
 run "a copy that cannot be made: could not" 2 "cannot make build/" take art
 fresh
@@ -83,13 +86,21 @@ echo "== build.sh with DODOTUX_BUILD_IN_PLACE"
 # Past the check, build.sh goes on to its theme check, which this tree cannot pass: the check
 # passed when its refusal is not in the output.
 fresh
-run "a package missing and not to be built here: refused, named" 1 "m2 needs y, which is not in build/y/" env DODOTUX_BUILD_IN_PLACE='m1 m2' sh packages/build.sh m2
+run "a package missing and not to be built here: refused, named" 1 "m2 needs y, not in build/" env DODOTUX_BUILD_IN_PLACE='m1 m2' sh packages/build.sh m2
+fresh
+printf 'm1\ny\nq\n' >"$work/t/packages/m2/test-with"
+run "several missing: all named at once" 1 "m2 needs y q, not in build/" env DODOTUX_BUILD_IN_PLACE='m1 m2' sh packages/build.sh m2
+fresh
+mkdir -p "$work/t/build/y" && : >"$work/t/build/y/y-dbgsym_1_test.deb"
+run "only debug symbols of a package: missing, refused" 1 "m2 needs y, not in build/" env DODOTUX_BUILD_IN_PLACE='m1 m2' sh packages/build.sh m2
 fresh
 mkdir -p "$work/t/build/y" && : >"$work/t/build/y/y_1_test.deb"
 run "a missing metapackage it may build in place: not refused" 2 "" env DODOTUX_BUILD_IN_PLACE='m1 m2' sh packages/build.sh m2
 lacks "... nothing said of m1" "may not be built here"
 fresh
-run "a package missing inside a metapackage built in place: refused, named" 1 "m1 needs x" env DODOTUX_BUILD_IN_PLACE='m1 m2' sh packages/build.sh m1
+# The nested call (m2 building m1 in place) is past the theme check this tree cannot pass: that the
+# variable reaches it is checked by a real build of dodotux in CI's way, not here.
+run "a metapackage's own list: a package missing, refused, named" 1 "m1 needs x" env DODOTUX_BUILD_IN_PLACE='m1 m2' sh packages/build.sh m1
 fresh
 run "without DODOTUX_BUILD_IN_PLACE a missing package is not refused" 2 "" sh packages/build.sh m2
 lacks "... nothing said of y" "may not be built here"
