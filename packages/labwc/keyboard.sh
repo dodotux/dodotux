@@ -5,23 +5,30 @@
 # Test of patch 0008: the dodo_keyboard_layout_v1 protocol, the SetKeyboardLayout action and
 # <layoutOnLock>. Run by test.sh after the SceneFX checks, with its environment (headless, software
 # GLES2). keyboard.py is the client; its bindings are made here from the copy of the protocol next
-# to this file. Labwc runs five times:
+# to this file. Labwc runs seven times:
 #   window  layouts us,ru,ua, <layoutScope>window</layoutScope>, <layoutOnLock>0</layoutOnLock>:
-#           the state on bind, set and set_relative from one client seen by another, the errors,
-#           the layout and the previous layout of each window (two foot windows, focus by wlrctl),
+#           the state on bind, last with nothing to go back to, set and set_relative from one client
+#           seen by another (current and previous in one group), the errors, a layout object whose
+#           manager is gone, the layout and the previous layout of each window (two foot windows,
+#           focus by wlrctl; a window getting its pair back is told in one group),
 #           a new window, the key binding, the lock, a client behind a security context, 1000
 #           clients, a window closed under a bound client, then a Reconfigure to ru,us,ua that also
 #           leaves the window scope, and one back to it (the window in focus and one that is not,
 #           a set for the old keymap);
-#   global  us,ru,ua, global scope, <layoutOnLock>1</layoutOnLock>: the lock gives the layout and
-#           the previous one back with no window to do it, also after a locker that died without
-#           unlocking; after a new keymap under the lock and a switch on the lock screen, the
-#           unlock gives layout 0 with nothing to go back to;
+#   global  us,ru,ua, global scope, <layoutOnLock>1</layoutOnLock>: under the lock a client's set
+#           and set_relative are ignored and a key binding allowed when locked still switches; the
+#           lock gives the layout and the previous one back with no window to do it, also after a
+#           locker that died without unlocking; after a new keymap under the lock and a switch on
+#           the lock screen, the unlock gives layout 0 with nothing to go back to;
 #   plain   us,ru, no <layoutOnLock>: the lock leaves the layout alone;
 #   one     us alone, <layoutOnLock>3</layoutOnLock>: the state (the code of a single layout), and
 #           the lock says there is no layout 3;
 #   bad     <layoutOnLock>x</layoutOnLock> is refused with a message; us,,ru gives three layouts, the
-#           middle one without a name, and the codes (two) do not match them, so none is sent.
+#           middle one without a name and without a code;
+#   variants us,us,ru with the variants ,intl: each layout gets the variant at its place, the last
+#           one, which has none, the default;
+#   five    us,ru,ua,de,fr with a variant: the keymap holds four layouts, the codes do not match
+#           them, so neither codes nor variants are sent.
 # Headless labwc has no physical keyboard: the layout is that of the keyboard group itself, which
 # only labwc and the protocol see (programs type with the layout of their own keyboard). What reaches
 # it only through a physical keyboard (grp:* toggles, Caps Lock, a switch through a member of the
@@ -38,6 +45,7 @@ cat > "$run/scenario.sh" <<'EOF'
 exec > "$RUN/out" 2>&1
 kb() { python3 -I "$HERE/keyboard.py" "$RUN/proto" "$@" 2>/dev/null; }
 cur() { kb state | sed 's/.* current=\([^ ]*\) .*/\1/'; }
+prev() { kb state | sed 's/.* previous=\([^ ]*\) .*/\1/'; }
 rel() { kb rel "$1" | sed 's/.* current=\([^ ]*\) .*/\1/'; }
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected '$2', got '$3'"; fi; }
 # what the watcher has seen since mark, on one line
@@ -73,7 +81,7 @@ unlock() { touch "$RUN/ctl/unlock"; sleep 0.8; }
 kb watch "$RUN/watch" & watcher=$!
 sleep 0.5
 if [ "$MODE" = one ]; then
-	check "one layout: the state" "us:English (US) current=0 locks=0,0" "$(kb state)"
+	check "one layout: the state" "us:English (US) current=0 previous=0 locks=0,0" "$(kb state)"
 	lock
 	check "layoutOnLock 3 with one layout: said so" "1" "$(grep -c 'layoutOnLock: no layout 3' "$RUN/log")"
 	unlock
@@ -81,7 +89,17 @@ if [ "$MODE" = one ]; then
 fi
 if [ "$MODE" = bad ]; then
 	check "layoutOnLock x: said so" "1" "$(grep -c 'invalid value for <layoutOnLock>' "$RUN/log")"
-	check "us,,ru: a layout without a name, and no codes" ":English (US),:,:Russian current=0 locks=0,0" "$(kb state)"
+	check "us,,ru: a layout without a name and without a code" "us:English (US),:,ru:Russian current=0 previous=0 locks=0,0" "$(kb state)"
+	echo DONE; labwc --exit; exit
+fi
+if [ "$MODE" = variants ]; then
+	check "variants: each at its place, the default past the last one" \
+		"us:English (US),us(intl):English (US, intl., with dead keys),ru:Russian current=0 previous=0 locks=0,0" "$(kb state)"
+	echo DONE; labwc --exit; exit
+fi
+if [ "$MODE" = five ]; then
+	check "five layouts, four in the keymap: no codes and no variants" \
+		":English (US),:Russian,:Ukrainian,:German (Neo 2) current=0 previous=0 locks=0,0" "$(kb state)"
 	echo DONE; labwc --exit; exit
 fi
 if [ "$MODE" = plain ]; then
@@ -96,6 +114,12 @@ if [ "$MODE" = global ]; then
 	kb set 2 >/dev/null; kb set 0 >/dev/null
 	lock
 	check "global: layoutOnLock under the lock" "1" "$(cur)"
+	kb set 2 >/dev/null
+	check "under the lock a client's set is ignored" "1" "$(cur)"
+	kb rel next >/dev/null
+	check "under the lock a client's set_relative is ignored" "1" "$(cur)"
+	key F9
+	check "under the lock a key binding allowed when locked still switches" "0" "$(cur)"
 	unlock
 	check "global: the layout back after the unlock" "0" "$(cur)"
 	check "global: last after the unlock is the one before the lock" "2" "$(rel last)"
@@ -108,16 +132,17 @@ if [ "$MODE" = global ]; then
 	lock
 	printf 'XKB_DEFAULT_LAYOUT=ru,us\n' > "$RUN/config/environment"
 	labwc --reconfigure; sleep 1
-	# a switch on the lock screen, in the new keymap
-	kb set 1 >/dev/null
+	# a switch on the lock screen, in the new keymap: a key binding, as clients are ignored there
+	key F8
 	unlock
 	check "a new keymap under the lock: after the unlock layout 0, nothing to go back to" "0 0" "$(cur) $(rel last)"
 	echo DONE; labwc --exit; exit
 fi
 
-check "bind: layouts, current, locks" "us:English (US),ru:Russian,ua:Ukrainian current=0 locks=0,0" "$(kb state)"
-check "bind: the watcher got the whole state" "layout 0 us|layout 1 ru|layout 2 ua|current 0|locks 0,0|done 0" \
+check "bind: layouts, current, locks" "us:English (US),ru:Russian,ua:Ukrainian current=0 previous=0 locks=0,0" "$(kb state)"
+check "bind: the watcher got the whole state" "layout 0 us|layout 1 ru|layout 2 ua|current 0|previous 0|locks 0,0|done 0" \
 	"$(tr '\n' '|' < "$RUN/watch" | sed 's/|$//')"
+check "last at the start: nothing to go back to" "0" "$(rel last)"
 
 term a; windows 1; focus a
 mark
@@ -126,8 +151,11 @@ check "set 1: another client is told" "current 1|done 0" "$(seen)"
 check "set 5: invalid_index" "error 0" "$(kb set 5)"
 check "set_relative 7: invalid_how" "error 1" "$(kb rel 7)"
 check "set with a serial not the current one: ignored" "1" "$(kb setserial 7 2 | sed 's/.* current=\([^ ]*\) .*/\1/')"
+mark
+check "manager destroyed: its layout object still switches" "2" "$(kb orphan 2 | sed 's/.* current=\([^ ]*\) .*/\1/')"
+check "set 2 after 1: current and previous in one group" "current 2|previous 1|done 0" "$(seen)"
 mark; kb set 0 >/dev/null
-check "after the errors the others still get events" "current 0|done 0" "$(seen)"
+check "after the errors the others still get events" "current 0|previous 2|done 0" "$(seen)"
 kb set 1 >/dev/null
 
 # a = (1, 0). A new window b opened after it: last goes back to ru.
@@ -139,12 +167,14 @@ kb set 2 >/dev/null
 focus a
 check "window a: its layout back" "1" "$(cur)"
 check "window a: last is a's own previous" "0" "$(rel last)"
-focus b
+mark; focus b
+check "window b: its pair told in one group" "current 2|done 0" "$(seen)"
 check "window b: its layout back, last is b's own previous" "2 1" "$(cur) $(rel last)"
 
 focus a
 kb set 0 >/dev/null; kb set 1 >/dev/null; kb set 2 >/dev/null
 check "us, ru, ua, then last" "1" "$(rel last)"
+check "us, ru, ua, then last: previous is ua" "2" "$(prev)"
 check "and last again" "2" "$(rel last)"
 check "next after the last layout" "0" "$(rel next)"
 check "prev before the first layout" "2" "$(rel prev)"
@@ -173,7 +203,7 @@ check "security context: nothing logged as unknown" "0" "$(grep -c 'Blocking unk
 
 kill "$term_b"; windows 1
 check "1000 clients, a window closed under a bound client" \
-	"us:English (US),ru:Russian,ua:Ukrainian current=1 locks=0,0" "$(kb churn 1000)"
+	"us:English (US),ru:Russian,ua:Ukrainian current=1 previous=2 locks=0,0" "$(kb churn 1000)"
 
 # c = (1, 2), not in focus at the Reconfigure; after it 1 is us, not ru, and 2 still ua
 term c; windows 2; focus c; kb set 2 >/dev/null; kb set 1 >/dev/null
@@ -184,8 +214,8 @@ printf 'XKB_DEFAULT_LAYOUT=ru,us,ua\n' > "$RUN/config/environment"
 rc 's|<layoutScope>window</layoutScope>||'
 mark
 labwc --reconfigure; sleep 1
-check "Reconfigure to ru,us,ua: the state again" "layout 0 ru|layout 1 us|layout 2 ua|current 0|locks 0,0|done 1" "$(seen)"
-check "Reconfigure to ru,us,ua: a new client" "ru:Russian,us:English (US),ua:Ukrainian current=0 locks=0,0" "$(kb state)"
+check "Reconfigure to ru,us,ua: the state again" "layout 0 ru|layout 1 us|layout 2 ua|current 0|previous 0|locks 0,0|done 1" "$(seen)"
+check "Reconfigure to ru,us,ua: a new client" "ru:Russian,us:English (US),ua:Ukrainian current=0 previous=0 locks=0,0" "$(kb state)"
 check "Reconfigure: last has nothing to go back to" "0" "$(rel last)"
 check "Reconfigure: a set for the old keymap is ignored" "0" "$(kb setserial 0 1 | sed 's/.* current=\([^ ]*\) .*/\1/')"
 rc 's|<keyboard>|<keyboard><layoutScope>window</layoutScope>|'
@@ -229,25 +259,28 @@ else
 	echo "skip the protocol copy: no source package in /out (a dev run)"
 fi
 
-for MODE in window global plain one bad; do
+for MODE in window global plain one bad variants five; do
 	case $MODE in
 		window) layouts=us,ru,ua; keyboard='<layoutScope>window</layoutScope><layoutOnLock>0</layoutOnLock>' ;;
 		global) layouts=us,ru,ua; keyboard='<layoutOnLock>1</layoutOnLock>' ;;
 		plain) layouts=us,ru; keyboard='' ;;
 		one) layouts=us; keyboard='<layoutOnLock>3</layoutOnLock>' ;;
 		bad) layouts=us,,ru; keyboard='<layoutOnLock>x</layoutOnLock>' ;;
+		variants) layouts=us,us,ru; variants=,intl; keyboard='' ;;
+		five) layouts=us,ru,ua,de,fr; variants=,,,neo; keyboard='' ;;
 	esac
 	printf 'XKB_DEFAULT_LAYOUT=%s\n' "$layouts" > "$run/config/environment"
+	case $MODE in variants | five) printf 'XKB_DEFAULT_VARIANT=%s\n' "$variants" >> "$run/config/environment" ;; esac
 	cat > "$run/config/rc.xml" <<EOF
 <?xml version="1.0"?>
 <labwc_config>
   <keyboard>
     $keyboard
-    <keybind key="A-F5"><action name="SetKeyboardLayout" to="2"/></keybind>
+    <keybind key="A-F5" allowWhenLocked="yes"><action name="SetKeyboardLayout" to="2"/></keybind>
     <keybind key="A-F6"><action name="SetKeyboardLayout" to="last"/></keybind>
     <keybind key="A-F7"><action name="SetKeyboardLayout" to="7"/></keybind>
-    <keybind key="A-F8"><action name="SetKeyboardLayout" to="next"/></keybind>
-    <keybind key="A-F9"><action name="SetKeyboardLayout" to="prev"/></keybind>
+    <keybind key="A-F8" allowWhenLocked="yes"><action name="SetKeyboardLayout" to="next"/></keybind>
+    <keybind key="A-F9" allowWhenLocked="yes"><action name="SetKeyboardLayout" to="prev"/></keybind>
     <keybind key="A-F10"><action name="SetKeyboardLayout" to="foo"/></keybind>
     <keybind key="A-F11"><action name="SetKeyboardLayout" to=""/></keybind>
     <keybind key="A-F12"><action name="SetKeyboardLayout" to="4294967297"/></keybind>

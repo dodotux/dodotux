@@ -3,13 +3,17 @@
 #
 # Clients for packages/labwc/keyboard.sh (patch 0008). PROTO is a directory holding the Python
 # bindings of dodo-keyboard-layout-v1.xml made by pywayland.scanner (module dodo_keyboard_layout_v1).
-#   keyboard.py PROTO state           one line: "us:English (US),ru:Russian current=0 locks=0,0"
+#   keyboard.py PROTO state           one line: "us:English (US),ru:Russian current=0 previous=0
+#                                     locks=0,0"; a layout with a variant is "us(intl):…"
 #   keyboard.py PROTO set N           set N with the serial of the last done, then the state line;
 #                                     "error N" on a protocol error
 #   keyboard.py PROTO setserial S N   set N with serial S, then as set
 #   keyboard.py PROTO rel HOW         set_relative (last, next, prev, or a number), then as set
+#   keyboard.py PROTO orphan N        destroy the manager, then set N through the layout object, then
+#                                     as set
 #   keyboard.py PROTO watch FILE      one line per event into FILE until killed: "layout 0 us",
-#                                     "current 1", "locks 0,0", "done 0" (with its serial)
+#                                     "current 1", "previous 0", "locks 0,0", "done 0" (with its
+#                                     serial)
 #   keyboard.py PROTO churn N         N times: connect, bind, read the state, destroy, disconnect;
 #                                     then the state line of a last client
 #   keyboard.py PROTO lock DIR        lock the session (ext-session-lock-v1), print "locked", then
@@ -49,6 +53,7 @@ class Client:
         self.globals = {}
         self.layouts = {}
         self.current = None
+        self.previous = None
         self.locks = None
         self.done = 0
         self.serial = None
@@ -70,21 +75,26 @@ class Client:
         kb = self.manager.get_keyboard(self.seat)
         kb.dispatcher["layout"] = self._layout
         kb.dispatcher["current"] = self._current
+        kb.dispatcher["previous"] = self._previous
         kb.dispatcher["locks"] = self._locks
         kb.dispatcher["done"] = self._done
         self.keyboard = kb
         self.roundtrip()
         return self
 
-    def _layout(self, _kb, index, name, code):
+    def _layout(self, _kb, index, name, code, variant):
         if index == 0:
             self.layouts = {}
-        self.layouts[index] = (code, name)
+        self.layouts[index] = (f"{code}({variant})" if variant else code, name)
         self.on_event(f"layout {index} {code}")
 
     def _current(self, _kb, index):
         self.current = index
         self.on_event(f"current {index}")
+
+    def _previous(self, _kb, index):
+        self.previous = index
+        self.on_event(f"previous {index}")
 
     def _locks(self, _kb, caps, num):
         self.locks = f"{caps},{num}"
@@ -103,7 +113,7 @@ class Client:
 
     def state(self):
         names = ",".join(f"{code}:{name}" for _, (code, name) in sorted(self.layouts.items()))
-        return f"{names} current={self.current} locks={self.locks}"
+        return f"{names} current={self.current} previous={self.previous} locks={self.locks}"
 
     def close(self):
         self.keyboard.destroy()
@@ -119,9 +129,13 @@ def main():
     cmd = sys.argv[2]
     if cmd == "state":
         print(Client().bind().state())
-    elif cmd in ("set", "setserial", "rel"):
+    elif cmd in ("set", "setserial", "rel", "orphan"):
         c = Client().bind()
-        if cmd == "set":
+        if cmd == "orphan":
+            c.manager.destroy()
+            c.roundtrip()
+            c.keyboard.set(c.serial, int(sys.argv[3]))
+        elif cmd == "set":
             c.keyboard.set(c.serial, int(sys.argv[3]))
         elif cmd == "setserial":
             c.keyboard.set(int(sys.argv[3]), int(sys.argv[4]))

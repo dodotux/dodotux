@@ -5,12 +5,14 @@ Description: Clients read and switch the keyboard layout, and a switch can go ba
  (grp:*), and with <layoutScope>window</layoutScope> each window keeps its own.
  .
  A private protocol, dodo_keyboard_layout_v1 (protocols/dodo-keyboard-layout-v1.xml). A client
- gets the layouts of the keymap, each with its name and the XKB code it was made from
- (XKB_DEFAULT_LAYOUT), the layout in use and the lock keys, then every change; it switches to a
- layout by its index, or to the last, the next or the previous one. The layout in use is read from
- the keyboard group, so every switch is seen whatever made it: a key binding, a grp:* option, a
- client, a window getting its own layout back. The global is added to the privileged interfaces:
- hidden from sandboxed clients, and <privilegedInterfaces> can restrict it.
+ gets the layouts of the keymap, each with its name and the XKB code and variant it was made from
+ (XKB_DEFAULT_LAYOUT, XKB_DEFAULT_VARIANT), the layout in use, the one used before it and the lock
+ keys, then every change, one group of events per change; it switches to a layout by its index, or
+ to the last, the next or the previous one. The layout in use is read from the keyboard group, so
+ every switch is seen whatever made it: a key binding, a grp:* option, a client, a window getting
+ its own layout back. The global is added to the privileged interfaces:
+ hidden from sandboxed clients, and <privilegedInterfaces> can restrict it. While the session is
+ locked, requests from clients are ignored: key bindings allowed when locked still switch.
  .
  An action, SetKeyboardLayout to="N|next|prev|last", and <keyboard><layoutOnLock>N</layoutOnLock>:
  the lock screen gets layout N, and the unlock gives back the layout and the previous one. A new
@@ -31,8 +33,8 @@ Description: Clients read and switch the keyboard layout, and a switch can go ba
  the lock keeps are taken back only within the generation they were stored in; else a window, and
  the unlock, get layout 0, as labwc resets windows on a new keymap.
  .
- Known limits: one seat; codes are empty when XKB_DEFAULT_LAYOUT does not name the layouts of the
- keymap one by one; a new keymap forgets the previous layouts, the seat's, the windows' and the
+ Known limits: one seat; codes and variants are empty when XKB_DEFAULT_LAYOUT does not name the
+ layouts of the keymap one by one; a new keymap forgets the previous layouts, the seat's, the windows' and the
  lock's; a new keymap under the lock (a Reconfigure run from elsewhere) leaves the lock screen on
  the first layout of the new keymap, not <layoutOnLock> (setting it again from the keymap signal
  can reach the lock screen before its keymap); with no physical keyboard the indicator of a remote
@@ -63,10 +65,10 @@ index 1d42a87..3d22c57 100644
  	/* mouse */
 diff --git a/include/keyboard-layout.h b/include/keyboard-layout.h
 new file mode 100644
-index 0000000..e69173b
+index 0000000..98591a9
 --- /dev/null
 +++ b/include/keyboard-layout.h
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,38 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +#ifndef LABWC_KEYBOARD_LAYOUT_H
 +#define LABWC_KEYBOARD_LAYOUT_H
@@ -93,8 +95,10 @@ index 0000000..e69173b
 +bool keyboard_layout_set(xkb_layout_index_t index);
 +void keyboard_layout_set_relative(enum keyboard_layout_how how);
 +
-+/* A window keeps the previous layout next to its own (rc.kb_layout_per_window) */
-+xkb_layout_index_t keyboard_layout_of_view(struct view *view);
++/*
++ * A window keeps the previous layout next to its own (rc.kb_layout_per_window);
++ * activated gives both back
++ */
 +void keyboard_layout_view_deactivated(struct view *view);
 +void keyboard_layout_view_activated(struct view *view);
 +
@@ -123,10 +127,10 @@ index f5c8829..d61e4aa 100644
  	struct region *tiled_region;
 diff --git a/protocols/dodo-keyboard-layout-v1.xml b/protocols/dodo-keyboard-layout-v1.xml
 new file mode 100644
-index 0000000..ad08151
+index 0000000..4509956
 --- /dev/null
 +++ b/protocols/dodo-keyboard-layout-v1.xml
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,157 @@
 +<?xml version="1.0" encoding="UTF-8"?>
 +<protocol name="dodo_keyboard_layout_v1">
 +  <copyright>
@@ -136,15 +140,23 @@ index 0000000..ad08151
 +
 +  <description summary="read and switch the keyboard layout of a seat">
 +    Lets a client such as a panel indicator show the keyboard layouts of a
-+    seat, the one in use and the lock keys, and switch the layout.
++    seat, the one in use, the one used before it and the lock keys, and
++    switch the layout.
 +
 +    The layout in use is the layout group of the seat's keyboard. When the
 +    compositor keeps a layout per window, the layout in use is the one of
 +    the focused window, and a switch made through this protocol is kept by
-+    that window, exactly as a switch made by a key binding.
++    that window, exactly as a switch made by a key binding. A window focused
++    for the first time starts on layout 0, and the layout before it is the
++    one in use before that window got the focus. Surfaces that do not take
++    the focus from a window (panels, menus, popups) leave its layouts alone.
 +
 +    The compositor also keeps the layout used before the current one, so
 +    that a client can switch back to it ("last"), as a key binding can.
++
++    The state is the compositor's: done does not mean that a program has
++    already typed with the new layout. The keymap always holds at least one
++    layout.
 +  </description>
 +
 +  <interface name="dodo_keyboard_layout_manager_v1" version="1">
@@ -153,8 +165,8 @@ index 0000000..ad08151
 +    <request name="get_keyboard">
 +      <description summary="get the keyboard layout object of a seat">
 +        The new object sends the full state at once: one layout event per
-+        layout, then current and locks, then done. A compositor with one
-+        seat gives that seat's state for any wl_seat.
++        layout, then current, previous and locks, then done. A compositor
++        with one seat gives that seat's state for any wl_seat.
 +      </description>
 +      <arg name="id" type="new_id" interface="dodo_keyboard_layout_v1"/>
 +      <arg name="seat" type="object" interface="wl_seat"/>
@@ -168,7 +180,17 @@ index 0000000..ad08151
 +  </interface>
 +
 +  <interface name="dodo_keyboard_layout_v1" version="1">
-+    <description summary="the keyboard layouts of one seat"/>
++    <description summary="the keyboard layouts of one seat">
++      Requests break the protocol only when the client could have known
++      better: an index not in the layouts of the serial the client names,
++      or a how that is not a value of the enum. Both errors end the
++      connection, so a client checks an index against the state of its
++      serial before sending it.
++
++      While the session is locked, set and set_relative are ignored, whatever
++      they carry: the lock screen is no place for a switch from another
++      client. Key bindings the compositor allows when locked still switch.
++    </description>
 +
 +    <enum name="error">
 +      <entry name="invalid_index" value="0" summary="no layout with that index in the keymap of the serial"/>
@@ -186,11 +208,19 @@ index 0000000..ad08151
 +        Sent once per layout, in index order from 0, before done. Sent
 +        again, with all the other events of the state, when the keymap
 +        changes: a full state replaces the list of layouts the client has,
-+        so a layout event with index 0 starts the list anew.
++        so a layout event with index 0 starts the list anew. A new keymap
++        is the only time the list changes.
++
++        The code and the variant are what the keymap was built from, such
++        as us and intl for "us(intl)". Both are empty when the compositor
++        cannot tell which layout of its configuration a layout is. Two
++        layouts may share a code, and a code is not a language: the index
++        alone names a layout.
 +      </description>
 +      <arg name="index" type="uint" summary="index of the layout, from 0"/>
 +      <arg name="name" type="string" summary="name of the layout in the keymap, such as English (US); may be empty"/>
 +      <arg name="code" type="string" summary="XKB layout code the keymap was built from, such as us; empty when unknown"/>
++      <arg name="variant" type="string" summary="XKB variant of that layout, such as intl; empty for the default variant or when the code is empty"/>
 +    </event>
 +
 +    <event name="current">
@@ -200,9 +230,20 @@ index 0000000..ad08151
 +      <arg name="index" type="uint"/>
 +    </event>
 +
++    <event name="previous">
++      <description summary="the layout used before the current one">
++        The layout set_relative last switches to. Sent with the state, and
++        whenever it changes; a change of the layout in use usually changes
++        it too, in the same group of events. When it equals current, there
++        is no layout to go back to and last changes nothing.
++      </description>
++      <arg name="index" type="uint"/>
++    </event>
++
 +    <event name="locks">
 +      <description summary="the lock keys">
 +        Sent with the state, and whenever Caps Lock or Num Lock changes.
++        They are the locked modifiers of the seat's keyboard, not its LEDs.
 +      </description>
 +      <arg name="caps" type="uint" summary="1 when Caps Lock is on, else 0"/>
 +      <arg name="num" type="uint" summary="1 when Num Lock is on, else 0"/>
@@ -211,11 +252,13 @@ index 0000000..ad08151
 +    <event name="done">
 +      <description summary="end of a group of events">
 +        Ends every group of events: the full state, and each change of the
-+        layout in use or of the lock keys. A client applies what it has
-+        received on done.
++        layouts in use or of the lock keys. A client applies what it has
++        received on done; one change is one group, so current and previous
++        always arrive together.
 +
 +        The serial names the keymap the indices belong to. It changes with
 +        every new keymap, which also sends the full state; set names it.
++        A configuration reloaded with the same keymap sends nothing.
 +      </description>
 +      <arg name="serial" type="uint" summary="the keymap the indices belong to"/>
 +    </event>
@@ -234,7 +277,8 @@ index 0000000..ad08151
 +
 +    <request name="set_relative">
 +      <description summary="switch relative to the layout in use">
-+        With one layout, nothing changes.
++        With one layout, nothing changes; last with nothing to go back to
++        (previous equals current) changes nothing either.
 +      </description>
 +      <arg name="how" type="uint" enum="how"/>
 +    </request>
@@ -390,10 +434,10 @@ index 6ca8813..653a597 100644
  	if (kb->modifiers.group == layout) {
 diff --git a/src/keyboard-layout.c b/src/keyboard-layout.c
 new file mode 100644
-index 0000000..48990ef
+index 0000000..9e14f95
 --- /dev/null
 +++ b/src/keyboard-layout.c
-@@ -0,0 +1,397 @@
+@@ -0,0 +1,498 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * The keyboard layout of the seat for clients (dodo_keyboard_layout_v1), the
@@ -418,6 +462,7 @@ index 0000000..48990ef
 +#include "dodo-keyboard-layout-v1-protocol.h"
 +#include "input/keyboard.h"
 +#include "labwc.h"
++#include "session-lock.h"
 +#include "view.h"
 +
 +#define MANAGER_VERSION 1
@@ -427,14 +472,24 @@ index 0000000..48990ef
 +	struct wl_list resources; /* wl_resource_get_link() of each layout object */
 +	xkb_layout_index_t current;
 +	xkb_layout_index_t previous;
++	/* What the clients were last told: a change sends only what differs */
++	xkb_layout_index_t told_current;
++	xkb_layout_index_t told_previous;
++	uint32_t told_caps, told_num;
++	/* Above 0 while a change made of several steps is under way */
++	int batch;
 +	/*
 +	 * Grows with every new keymap: an index means a layout only within its
 +	 * generation. Clients get it as the serial of done and name it in set.
 +	 */
 +	uint32_t generation;
 +	uint32_t caps, num;
-+	/* XKB_DEFAULT_LAYOUT split at commas when the keymap was made */
++	/*
++	 * XKB_DEFAULT_LAYOUT and XKB_DEFAULT_VARIANT split at commas when the
++	 * keymap was made, one of each per layout, or none
++	 */
 +	char **codes;
++	char **variants;
 +	size_t nr_codes;
 +	/* <layoutOnLock>: the layouts to give back on unlock */
 +	bool lock_saved;
@@ -469,37 +524,75 @@ index 0000000..48990ef
 +}
 +
 +static void
++free_list(char **list, size_t n)
++{
++	for (size_t i = 0; i < n; i++) {
++		free(list[i]);
++	}
++	free(list);
++}
++
++static void
 +free_codes(void)
 +{
-+	for (size_t i = 0; i < state.nr_codes; i++) {
-+		free(state.codes[i]);
-+	}
-+	free(state.codes);
++	free_list(state.codes, state.nr_codes);
++	free_list(state.variants, state.nr_codes);
 +	state.codes = NULL;
++	state.variants = NULL;
 +	state.nr_codes = 0;
 +}
 +
-+/* Codes are only given when they name the layouts of the keymap one by one */
++/* Split at commas keeping the empty places, as libxkbcommon reads the list */
++static size_t
++split_list(const char *text, char ***list)
++{
++	size_t n = 0;
++	*list = NULL;
++	while (true) {
++		size_t len = strcspn(text, ",");
++		*list = xrealloc(*list, (n + 1) * sizeof(**list));
++		(*list)[n] = xzalloc(len + 1);
++		memcpy((*list)[n], text, len);
++		n++;
++		if (!text[len]) {
++			return n;
++		}
++		text += len + 1;
++	}
++}
++
++/*
++ * Codes are only given when they name the layouts of the keymap one by one.
++ * Variants go with them by place: libxkbcommon gives the default variant to
++ * a layout without one and drops variants past the last layout.
++ */
 +static void
 +read_codes(void)
 +{
 +	free_codes();
-+	const char *env = getenv("XKB_DEFAULT_LAYOUT");
-+	if (!env || !*env) {
++	const char *layouts = getenv("XKB_DEFAULT_LAYOUT");
++	if (!layouts || !*layouts) {
 +		return;
 +	}
-+	char *copy = xstrdup(env);
-+	char *save = NULL;
-+	for (char *tok = strtok_r(copy, ",", &save); tok;
-+			tok = strtok_r(NULL, ",", &save)) {
-+		state.codes = xrealloc(state.codes,
-+			(state.nr_codes + 1) * sizeof(*state.codes));
-+		state.codes[state.nr_codes++] = xstrdup(tok);
++	char **codes;
++	size_t n = split_list(layouts, &codes);
++	if (n != nr_layouts()) {
++		free_list(codes, n);
++		return;
 +	}
-+	free(copy);
-+	if (state.nr_codes != nr_layouts()) {
-+		free_codes();
++	char **variants = NULL;
++	size_t nr_variants = 0;
++	const char *env = getenv("XKB_DEFAULT_VARIANT");
++	if (env) {
++		nr_variants = split_list(env, &variants);
 +	}
++	state.variants = znew_n(*state.variants, n);
++	for (size_t i = 0; i < n; i++) {
++		state.variants[i] = xstrdup(i < nr_variants ? variants[i] : "");
++	}
++	free_list(variants, nr_variants);
++	state.codes = codes;
++	state.nr_codes = n;
 +}
 +
 +static void
@@ -510,40 +603,66 @@ index 0000000..48990ef
 +	for (xkb_layout_index_t i = 0; i < n; i++) {
 +		const char *name = xkb_keymap_layout_get_name(keymap, i);
 +		dodo_keyboard_layout_v1_send_layout(resource, i, name ? name : "",
-+			state.codes ? state.codes[i] : "");
++			state.codes ? state.codes[i] : "",
++			state.codes ? state.variants[i] : "");
 +	}
 +	dodo_keyboard_layout_v1_send_current(resource, state.current);
++	dodo_keyboard_layout_v1_send_previous(resource, state.previous);
 +	dodo_keyboard_layout_v1_send_locks(resource, state.caps, state.num);
 +	dodo_keyboard_layout_v1_send_done(resource, state.generation);
++}
++
++static void
++mark_told(void)
++{
++	state.told_current = state.current;
++	state.told_previous = state.previous;
++	state.told_caps = state.caps;
++	state.told_num = state.num;
++}
++
++/*
++ * Tells every client what changed since they were last told, in one group
++ * ending with done; a change made of several steps is told once, at its end.
++ */
++static void
++notify(void)
++{
++	if (state.batch) {
++		return;
++	}
++	bool current = state.current != state.told_current;
++	bool previous = state.previous != state.told_previous;
++	bool locks = state.caps != state.told_caps || state.num != state.told_num;
++	if (!current && !previous && !locks) {
++		return;
++	}
++	struct wl_resource *resource;
++	wl_resource_for_each(resource, &state.resources) {
++		if (current) {
++			dodo_keyboard_layout_v1_send_current(resource, state.current);
++		}
++		if (previous) {
++			dodo_keyboard_layout_v1_send_previous(resource, state.previous);
++		}
++		if (locks) {
++			dodo_keyboard_layout_v1_send_locks(resource, state.caps, state.num);
++		}
++		dodo_keyboard_layout_v1_send_done(resource, state.generation);
++	}
++	mark_told();
 +}
 +
 +static void
 +handle_modifiers(struct wl_listener *listener, void *data)
 +{
 +	xkb_layout_index_t group = group_keyboard()->modifiers.group;
-+	uint32_t caps, num;
-+	read_locks(&caps, &num);
-+	bool layout_changed = group != state.current;
-+	bool locks_changed = caps != state.caps || num != state.num;
-+	if (layout_changed) {
++	if (group != state.current) {
 +		state.previous = state.current;
 +		state.current = group;
 +	}
-+	state.caps = caps;
-+	state.num = num;
-+	if (!layout_changed && !locks_changed) {
-+		return;
-+	}
-+	struct wl_resource *resource;
-+	wl_resource_for_each(resource, &state.resources) {
-+		if (layout_changed) {
-+			dodo_keyboard_layout_v1_send_current(resource, group);
-+		}
-+		if (locks_changed) {
-+			dodo_keyboard_layout_v1_send_locks(resource, caps, num);
-+		}
-+		dodo_keyboard_layout_v1_send_done(resource, state.generation);
-+	}
++	read_locks(&state.caps, &state.num);
++	notify();
 +}
 +
 +static void
@@ -555,6 +674,7 @@ index 0000000..48990ef
 +	state.previous = state.current;
 +	read_locks(&state.caps, &state.num);
 +	read_codes();
++	mark_told();
 +	struct wl_resource *resource;
 +	wl_resource_for_each(resource, &state.resources) {
 +		send_state(resource);
@@ -612,8 +732,8 @@ index 0000000..48990ef
 + * The layout a window gets back: one stored under an older keymap means
 + * nothing, so 0, as labwc resets the windows on a new keymap.
 + */
-+xkb_layout_index_t
-+keyboard_layout_of_view(struct view *view)
++static xkb_layout_index_t
++layout_of_view(struct view *view)
 +{
 +	if (view->keyboard_layout_own
 +			&& view->keyboard_layout_generation != state.generation) {
@@ -634,15 +754,20 @@ index 0000000..48990ef
 +keyboard_layout_view_activated(struct view *view)
 +{
 +	/*
-+	 * Called after the window got its layout back. A window that never had
-+	 * the focus keeps the seat's previous layout, so that "last" in a new
-+	 * window goes back to the layout of the window before. A pair stored
-+	 * under an older keymap means nothing now.
++	 * The window gets its layout back, then its previous one, and clients
++	 * are told the pair once. A window that never had the focus keeps the
++	 * seat's previous layout, so that "last" in a new window goes back to
++	 * the layout of the window before. A pair stored under an older keymap
++	 * means nothing now.
 +	 */
++	state.batch++;
++	keyboard_update_layout(&server.seat, layout_of_view(view));
 +	if (view->keyboard_layout_own
 +			&& view->keyboard_layout_generation == state.generation) {
 +		state.previous = view->keyboard_layout_previous;
 +	}
++	state.batch--;
++	notify();
 +}
 +
 +void
@@ -670,6 +795,7 @@ index 0000000..48990ef
 +		return;
 +	}
 +	state.lock_saved = false;
++	state.batch++;
 +	/*
 +	 * A new keymap under the lock: the saved indices mean nothing now, so
 +	 * layout 0, as a window from an older keymap gets
@@ -677,16 +803,31 @@ index 0000000..48990ef
 +	if (state.lock_generation != state.generation) {
 +		keyboard_layout_set(0);
 +		state.previous = state.current;
-+		return;
++	} else {
++		keyboard_layout_set(state.lock_current);
++		state.previous = state.lock_previous;
 +	}
-+	keyboard_layout_set(state.lock_current);
-+	state.previous = state.lock_previous;
++	state.batch--;
++	notify();
++}
++
++/*
++ * The lock screen is no place for a switch from another client; key bindings
++ * allowed when locked still switch
++ */
++static bool
++locked(void)
++{
++	return server.session_lock_manager->locked;
 +}
 +
 +static void
 +handle_set(struct wl_client *client, struct wl_resource *resource,
 +		uint32_t serial, uint32_t index)
 +{
++	if (locked()) {
++		return;
++	}
 +	/* Sent for a keymap that has been replaced since: the index means nothing */
 +	if (serial != state.generation) {
 +		return;
@@ -702,6 +843,9 @@ index 0000000..48990ef
 +handle_set_relative(struct wl_client *client, struct wl_resource *resource,
 +		uint32_t how)
 +{
++	if (locked()) {
++		return;
++	}
 +	if (how > DODO_KEYBOARD_LAYOUT_V1_HOW_PREV) {
 +		wl_resource_post_error(resource,
 +			DODO_KEYBOARD_LAYOUT_V1_ERROR_INVALID_HOW,
@@ -778,6 +922,7 @@ index 0000000..48990ef
 +	state.previous = state.current;
 +	read_locks(&state.caps, &state.num);
 +	read_codes();
++	mark_told();
 +	state.modifiers.notify = handle_modifiers;
 +	wl_signal_add(&group_keyboard()->events.modifiers, &state.modifiers);
 +	state.keymap.notify = handle_keymap;
@@ -896,7 +1041,7 @@ index 59e17cf..a4c0533 100644
  	struct output *output;
  	wl_list_for_each(output, &server.outputs, link) {
 diff --git a/src/view.c b/src/view.c
-index 1dff128..2fadf23 100644
+index 1dff128..ce6e20a 100644
 --- a/src/view.c
 +++ b/src/view.c
 @@ -19,6 +19,7 @@
@@ -907,7 +1052,7 @@ index 1dff128..2fadf23 100644
  #include "labwc.h"
  #include "menu/menu.h"
  #include "output.h"
-@@ -479,9 +480,12 @@ view_set_activated(struct view *view, bool activated)
+@@ -479,9 +480,10 @@ view_set_activated(struct view *view, bool activated)
  			/* Store configured keyboard layout per view */
  			view->keyboard_layout =
  				server.seat.keyboard_group->keyboard.modifiers.group;
@@ -915,8 +1060,6 @@ index 1dff128..2fadf23 100644
  		} else {
  			/* Switch to previously stored keyboard layout */
 -			keyboard_update_layout(&server.seat, view->keyboard_layout);
-+			keyboard_update_layout(&server.seat,
-+				keyboard_layout_of_view(view));
 +			keyboard_layout_view_activated(view);
  		}
  	}
