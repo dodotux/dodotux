@@ -56,9 +56,15 @@ lock() { rm -f "$RUN/ctl/"*; kb lock "$RUN/ctl" > "$RUN/ctl/out" & sleep 0.8; }
 # edit rc.xml with a sed script (no sed -i: GNU and BSD read it differently); an edit that changes
 # nothing is a failed line, as the checks after it would test another case
 rc() {
-	sed "$1" "$RUN/config/rc.xml" > "$RUN/config/rc.new"
-	if cmp -s "$RUN/config/rc.new" "$RUN/config/rc.xml"; then echo "FAIL rc.xml: '$1' changed nothing"; fi
-	mv "$RUN/config/rc.new" "$RUN/config/rc.xml"
+	if ! sed "$1" "$RUN/config/rc.xml" > "$RUN/config/rc.new"; then
+		echo "FAIL rc.xml: sed '$1' failed, rc.xml left as it was"; return
+	fi
+	cmp -s "$RUN/config/rc.new" "$RUN/config/rc.xml" && same=0 || same=$?
+	case $same in
+		0) echo "FAIL rc.xml: '$1' changed nothing" ;;
+		1) mv "$RUN/config/rc.new" "$RUN/config/rc.xml" ;;
+		*) echo "FAIL rc.xml: could not compare it after '$1'" ;;
+	esac
 }
 unlock() { touch "$RUN/ctl/unlock"; sleep 0.8; }
 
@@ -97,12 +103,14 @@ if [ "$MODE" = global ]; then
 	check "a locker gone without unlocking: still layoutOnLock" "1" "$(cur)"
 	lock; unlock
 	check "unlock after a locker died: the layout before the first lock" "2" "$(cur)"
-	kb set 1 >/dev/null; kb set 0 >/dev/null
+	kb set 2 >/dev/null; kb set 1 >/dev/null
 	lock
 	printf 'XKB_DEFAULT_LAYOUT=ru,us\n' > "$RUN/config/environment"
 	labwc --reconfigure; sleep 1
+	# a switch on the lock screen, in the new keymap
+	kb set 1 >/dev/null
 	unlock
-	check "a new keymap under the lock: nothing of the old one comes back" "0 0" "$(cur) $(rel last)"
+	check "a new keymap under the lock: after the unlock layout 0, nothing to go back to" "0 0" "$(cur) $(rel last)"
 	echo DONE; labwc --exit; exit
 fi
 

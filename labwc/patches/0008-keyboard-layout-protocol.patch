@@ -28,14 +28,15 @@ Description: Clients read and switch the keyboard layout, and a switch can go ba
  .
  An index means a layout only within its keymap. Every new keymap starts a generation: done carries
  it as a serial, set names it, and a set for a replaced keymap is ignored. The layouts a window or
- the lock keeps are taken back only within the generation they were stored in: a window then gets
- layout 0, as labwc resets windows on a new keymap, and the unlock gives nothing back.
+ the lock keeps are taken back only within the generation they were stored in; else a window, and
+ the unlock, get layout 0, as labwc resets windows on a new keymap.
  .
  Known limits: one seat; codes are empty when XKB_DEFAULT_LAYOUT does not name the layouts of the
  keymap one by one; a new keymap forgets the previous layouts, the seat's, the windows' and the
  lock's; a new keymap under the lock (a Reconfigure run from elsewhere) leaves the lock screen on
- the first layout of the new keymap, not <layoutOnLock>; with no physical keyboard the indicator of
- a remote desktop shows a layout nothing types with.
+ the first layout of the new keymap, not <layoutOnLock> (setting it again from the keymap signal
+ can reach the lock screen before its keymap); with no physical keyboard the indicator of a remote
+ desktop shows a layout nothing types with.
 Author: The Dodotux authors
 Origin: vendor, https://github.com/dodotux/dodotux/tree/main/labwc
 Forwarded: no
@@ -389,10 +390,10 @@ index 6ca8813..653a597 100644
  	if (kb->modifiers.group == layout) {
 diff --git a/src/keyboard-layout.c b/src/keyboard-layout.c
 new file mode 100644
-index 0000000..580b369
+index 0000000..48990ef
 --- /dev/null
 +++ b/src/keyboard-layout.c
-@@ -0,0 +1,392 @@
+@@ -0,0 +1,397 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * The keyboard layout of the seat for clients (dodo_keyboard_layout_v1), the
@@ -669,8 +670,13 @@ index 0000000..580b369
 +		return;
 +	}
 +	state.lock_saved = false;
-+	/* A new keymap under the lock: the saved indices mean nothing now */
++	/*
++	 * A new keymap under the lock: the saved indices mean nothing now, so
++	 * layout 0, as a window from an older keymap gets
++	 */
 +	if (state.lock_generation != state.generation) {
++		keyboard_layout_set(0);
++		state.previous = state.current;
 +		return;
 +	}
 +	keyboard_layout_set(state.lock_current);
