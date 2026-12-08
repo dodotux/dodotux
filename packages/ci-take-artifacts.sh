@@ -29,9 +29,10 @@ refuse() { say "$*"; exit 1; }
 meta=${META:-}
 [ -n "$meta" ] || die "META is empty: it names the metapackages"
 [ -d "$1" ] || die "no artifacts in $1: the download step put none there"
-built=$(cd "$1" && pwd) || die "cannot read $1"
+# CDPATH would send a relative cd elsewhere, and make it print where it went.
+built=$(CDPATH='' cd -- "$1" && pwd) || die "cannot read $1"
 # build/ of this repository, the one its packages/build.sh reads.
-cd "$(dirname "$0")/.." || die "cannot go to the repository of $0"
+CDPATH='' cd -- "$(dirname "$0")/.." || die "cannot go to the repository of $0"
 
 took=
 for d in "$built"/*/; do

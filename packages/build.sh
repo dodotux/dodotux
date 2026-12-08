@@ -57,10 +57,14 @@ sibs=
 if [ -f "$dir/test-with" ]; then
   rc=0; list=$(grep -v -e "^#" -e "^$" "$dir/test-with") || rc=$?
   [ "$rc" -le 1 ] || { echo "build.sh: could not read $dir/test-with" >&2; exit 2; }
+  # Only what package names are made of, and whitespace, before the list is split into words: no
+  # character a split would expand as a pattern of file names ever reaches a loop below.
+  rest=$(printf '%s' "$list" | LC_ALL=C tr -d 'a-z0-9+.\t\n -')
+  [ -z "$rest" ] || { echo "build.sh: $dir/test-with: package names only, not '$rest'" >&2; exit 2; }
   sibs=$(printf '%s\n' "$list" | tr '\n' ' ')
-  # Words of a file: Debian package names, or nothing reaches a path below.
+  # shellcheck disable=SC2086 # $sibs holds package names separated by spaces, split on purpose
   for s in $sibs; do
-    case $s in [!a-z0-9]* | *[!a-z0-9+.-]*) echo "build.sh: $dir/test-with: '$s' is not a package name" >&2; exit 2 ;; esac
+    case $s in [!a-z0-9]* | ?) echo "build.sh: $dir/test-with: '$s' is not a package name" >&2; exit 2 ;; esac
   done
 fi
 # Is <package> built in build/? As the install test counts it: a .deb that is not debug symbols.
