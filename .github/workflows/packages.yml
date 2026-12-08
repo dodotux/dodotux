@@ -8,7 +8,8 @@
 # applies turns that run red). Nothing is signed or published: release signing is done locally.
 # Two steps: every package but the three metapackages builds at once (build); then the metapackages
 # (meta) take the packages their install test needs from this run's artifacts, the very bytes tested
-# above, instead of building them again one by one.
+# above, instead of building them again one by one. A metapackage another one needs is still built in
+# place, as the metapackages run side by side.
 name: packages
 
 on:
@@ -71,23 +72,26 @@ jobs:
   meta:
     name: ${{ matrix.package }} (all)
     needs: build
+    # Also when a build job failed: a broken install of a metapackage must not hide behind it (a red
+    # run is not released anyway). A sibling whose job left no package fails the step, by name.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
+        # The same three as META below.
         package: [dodo-session, dodotux, dodotux-nest]
+    env:
+      META: dodo-session dodotux dodotux-nest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Every artifact of the run, each into a directory of its own: with no pattern there are always
+      # many, and only a single match would be unpacked without its directory.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: "*-all"
-          path: ${{ runner.temp }}/built
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: "*-amd64"
           path: ${{ runner.temp }}/built
       # Each artifact <package>-<arch> into build/<package>/, where packages/build.sh looks for a package
       # it installs alongside; a metapackage another one needs is built in place, as before.
@@ -99,16 +103,22 @@ jobs:
           BUILT: ${{ runner.temp }}/built
         run: |
           set -eu
+          case " $META " in *" $PKG "*) ;; *) echo "::error::$PKG is not in META"; exit 1 ;; esac
+          [ -d "$BUILT" ] || { echo "::error::no artifacts of this run were downloaded"; exit 1; }
           for d in "$BUILT"/*/; do
+            [ -d "$d" ] || continue
             a=$(basename "$d")
+            # amd64 and all only: the metapackages test on amd64.
+            case $a in *-all | *-amd64) ;; *) continue ;; esac
             p=${a%-*}
             # Never a metapackage, which may or may not be uploaded yet: they are built in place.
-            case $p in dodo-session | dodotux | dodotux-nest) continue ;; esac
+            case " $META " in *" $p "*) continue ;; esac
             mkdir -p "build/$p"
-            cp "$d"/*.deb "build/$p/"
+            # A job that failed before it built leaves no package: the check below names it.
+            cp "$d"/*.deb "build/$p/" 2>/dev/null || true
           done
           for s in $(grep -v -e '^#' -e '^$' "packages/$PKG/test-with"); do
-            case $s in dodo-session | dodotux | dodotux-nest) continue ;; esac
+            case " $META " in *" $s "*) continue ;; esac
             ls "build/$s/"*.deb >/dev/null 2>&1 || { echo "::error::no package of $s in this run's artifacts"; exit 1; }
           done
       - name: Build, check and test

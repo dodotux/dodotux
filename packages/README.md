@@ -62,7 +62,9 @@ maintainer scripts never touch `$HOME`. A user's own `~/.config` always wins.
 `.github/workflows/packages.yml` runs `build.sh` for every package on each push to `dev` and each pull
 request: architecture `all` packages on amd64, the others on amd64 and arm64. The results (`.deb`,
 `.dsc`, `lintian.txt`) are kept as run artifacts for 14 days. CI signs and publishes nothing. A new
-package is one more line in the workflow's matrix.
+package is one more line in the `build` job's matrix. The metapackages (`dodo-session`, `dodotux`,
+`dodotux-nest`) run in a second job, `meta`, after the others, and install the packages of their
+`test-with` from the run's artifacts; a new metapackage goes into that job's matrix and its `META`.
 
 ## The watch
 
