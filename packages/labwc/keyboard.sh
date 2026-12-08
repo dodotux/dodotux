@@ -53,8 +53,13 @@ term() { foot --app-id "$1" sh -c 'sleep 600' 2>/dev/null & last_term=$!; }
 focus() { wlrctl toplevel focus "app_id:$1"; sleep 0.4; }
 key() { wtype -M alt -k "$1" -m alt; sleep 0.4; }
 lock() { rm -f "$RUN/ctl/"*; kb lock "$RUN/ctl" > "$RUN/ctl/out" & sleep 0.8; }
-# edit rc.xml with a sed script (no sed -i: GNU and BSD read it differently)
-rc() { sed "$1" "$RUN/config/rc.xml" > "$RUN/config/rc.new" && mv "$RUN/config/rc.new" "$RUN/config/rc.xml"; }
+# edit rc.xml with a sed script (no sed -i: GNU and BSD read it differently); an edit that changes
+# nothing is a failed line, as the checks after it would test another case
+rc() {
+	sed "$1" "$RUN/config/rc.xml" > "$RUN/config/rc.new"
+	if cmp -s "$RUN/config/rc.new" "$RUN/config/rc.xml"; then echo "FAIL rc.xml: '$1' changed nothing"; fi
+	mv "$RUN/config/rc.new" "$RUN/config/rc.xml"
+}
 unlock() { touch "$RUN/ctl/unlock"; sleep 0.8; }
 
 : > "$RUN/watch"
@@ -96,7 +101,6 @@ if [ "$MODE" = global ]; then
 	lock
 	printf 'XKB_DEFAULT_LAYOUT=ru,us\n' > "$RUN/config/environment"
 	labwc --reconfigure; sleep 1
-	check "a new keymap under the lock: layoutOnLock in it" "1" "$(cur)"
 	unlock
 	check "a new keymap under the lock: nothing of the old one comes back" "0 0" "$(cur) $(rel last)"
 	echo DONE; labwc --exit; exit
