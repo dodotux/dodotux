@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+option('xfce4-panel-plugin', type: 'feature', value: 'auto',
+  description: 'the indicator as a plugin of xfce4-panel (GTK 3)')
+option('tests', type: 'boolean', value: true,
+  description: 'build the tests run by meson test (they need wayland-server)')

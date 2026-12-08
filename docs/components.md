@@ -45,6 +45,7 @@ out, and stay as they are (a `series` of patches, see [packages/README.md](../pa
 
 ## In what order
 
+The first one laid out this way from the start is `dodo-keyboard` (`packages/dodo-keyboard`).
 Components move to this layout one at a time, as each one is next worked on: Chamarel, then the
 compositor, then `dodo-session`. Until then a component may still install from `debian/install`;
 this page says where it is going.

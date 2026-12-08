@@ -24,7 +24,11 @@ Sources of our Debian packages. Configs ship as `.deb`, so `apt upgrade` updates
 packages/build.sh dodo-theme
 ```
 
-A directory with `debian/` is our own package. A directory with `upstream` and `debian/` packages a
+A directory with `debian/` is our own package. When its `debian/source/format` is `3.0 (quilt)`, it is
+a component of ours laid out by [docs/components.md](../docs/components.md): its version is its own
+and the Debian revision ours, and the orig tarball holds the files git knows in the directory,
+without `debian/` (stage them before a build), packed with the time of the first changelog entry of
+the version, so a new revision packs the same bytes. A directory with `upstream` and `debian/` packages a
 project that is not in Debian: `upstream` names the release tarball and its sha256, `build.sh` fetches
 it on the host, refuses it if the sum differs, and builds it with our `debian/` on top. A directory with `series` is a Debian package rebuilt
 with our patches: `build.sh` fetches the source from the archive, adds the patches listed in `series`

@@ -1,0 +1,6 @@
+dodo-keyboard (0.1.0-1) unstable; urgency=medium
+
+  * First release: a client of the dodo_keyboard_layout_v1 protocol
+    without GTK, the dodo-keyboard command and an xfce4-panel plugin.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Tue, 08 Dec 2026 21:56:52 +0400

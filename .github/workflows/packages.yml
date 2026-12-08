@@ -55,6 +55,9 @@ jobs:
           - { package: xfdesktop4, arch: arm64, runner: ubuntu-24.04-arm }
           - { package: labwc, arch: amd64, runner: ubuntu-24.04 }
           - { package: labwc, arch: arm64, runner: ubuntu-24.04-arm }
+          # Its test runs our labwc: test-with builds it in this job too, from the same commit.
+          - { package: dodo-keyboard, arch: amd64, runner: ubuntu-24.04 }
+          - { package: dodo-keyboard, arch: arm64, runner: ubuntu-24.04-arm }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

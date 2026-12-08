@@ -89,6 +89,31 @@ packages/chamarel-theme/test.sh                                                 
 packages/chamarel-theme/themes.list                                                     build
 packages/chamarel-theme/themes.sh                                                       build
 
+# dodo-keyboard
+packages/dodo-keyboard/NEWS                                                             data
+packages/dodo-keyboard/debian/changelog                                                 packaging
+packages/dodo-keyboard/debian/control                                                   packaging
+packages/dodo-keyboard/debian/copyright                                                 packaging
+packages/dodo-keyboard/debian/rules                                                     packaging
+packages/dodo-keyboard/debian/source/format                                             packaging
+packages/dodo-keyboard/meson.build                                                      build
+packages/dodo-keyboard/meson_options.txt                                                build
+packages/dodo-keyboard/protocol/dodo-keyboard-layout-v1.xml                             build
+packages/dodo-keyboard/src/cli/main.c                                                   code
+packages/dodo-keyboard/src/core/dk-client.c                                             code
+packages/dodo-keyboard/src/core/dk-client.h                                             code
+packages/dodo-keyboard/src/core/dk-label.c                                              code
+packages/dodo-keyboard/src/core/dk-label.h                                              code
+packages/dodo-keyboard/src/xfce4/dodo-keyboard.desktop                                  data
+packages/dodo-keyboard/src/xfce4/plugin.c                                               code
+packages/dodo-keyboard/test-with                                                        build
+packages/dodo-keyboard/test.sh                                                          test
+packages/dodo-keyboard/tests/fake-server.c                                              test
+packages/dodo-keyboard/tests/fake-server.h                                              test
+packages/dodo-keyboard/tests/test-cli.c                                                 test
+packages/dodo-keyboard/tests/test-client.c                                              test
+packages/dodo-keyboard/tests/test-label.c                                               test
+
 # dodo-session
 packages/dodo-session/bin/dodo-session                                                  code
 packages/dodo-session/debian/changelog                                                  packaging

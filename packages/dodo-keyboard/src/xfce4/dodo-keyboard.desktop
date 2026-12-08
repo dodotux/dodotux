@@ -1,0 +1,10 @@
+[Xfce Panel]
+Type=X-XFCE-PanelPlugin
+Encoding=UTF-8
+Name=Keyboard Layout (Dodo)
+Comment=Shows the keyboard layout in use; a click goes back to the previous one, a right click lists them all
+Icon=input-keyboard
+X-XFCE-Module=dodo-keyboard
+X-XFCE-Internal=true
+X-XFCE-Unique=false
+X-XFCE-API=2.0

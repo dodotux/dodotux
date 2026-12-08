@@ -9,8 +9,15 @@
 #         test/ with what the package test leaves to look at).
 # Needs docker; installs nothing on the host. Any failed check fails the build.
 #
-# Four kinds of package:
+# Five kinds of package:
 #   packages/<package>/debian/  our own package, built from this directory
+#   packages/<package>/debian/source/format "3.0 (quilt)"
+#                               our own component (docs/components.md): its version is its own and
+#                               the Debian revision ours. The orig tarball holds the files git knows
+#                               in the package directory, without debian/, packed in the container
+#                               with fixed owners, times and modes: a new Debian revision packs the
+#                               same files into the same bytes (the time is that of the first
+#                               debian/changelog entry of the version).
 #   packages/<package>/upstream a project that is not in Debian, packaged by us: the file names the
 #                               release tarball (url) and its sha256; it is fetched and checked on
 #                               the host before the build, and our debian/ goes on top. The upstream
@@ -49,7 +56,11 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 dir="$root/packages/$pkg"
 if [ -f "$dir/components" ]; then kind=components
 elif [ -f "$dir/upstream" ]; then kind=upstream
-elif [ -d "$dir/debian" ]; then kind=own
+elif [ -d "$dir/debian" ]; then
+  kind=own
+  rc=0; format=$(cat "$dir/debian/source/format" 2>/dev/null) || rc=$?
+  [ "$rc" = 0 ] || [ ! -e "$dir/debian/source/format" ] || { echo "build.sh: could not read $dir/debian/source/format" >&2; exit 2; }
+  [ "$format" != "3.0 (quilt)" ] || kind=component
 elif [ -f "$dir/series" ]; then kind=patched
 else echo "no such package: $pkg" >&2; exit 1
 fi
@@ -124,6 +135,18 @@ if [ "$kind" = upstream ]; then
   curl -fsSL --proto '=https' --max-time 300 -o "$orig" "$url"
   echo "$sum  $orig" | sha256sum -c --quiet - || { echo "$url: sha256 differs from $dir/upstream" >&2; rm -f "$orig"; exit 1; }
 fi
+# The main tarball: the files git knows in this package directory, without debian/. Nothing
+# untracked (notes, a release unpacked to try assemble.sh) goes into the published source.
+# NUL-separated and relative to the package directory, as tar reads it (--null --no-recursion).
+main_files() {
+  rc=0; git -C "$dir" ls-files -z -- . ':!debian' > "$out/.main" || rc=$?
+  [ "$rc" = 0 ] || { echo "build.sh: git ls-files failed in $dir: could not list the files of $pkg" >&2; exit 2; }
+  [ -s "$out/.main" ] || { echo "build.sh: git knows no files of packages/$pkg besides debian/" >&2; exit 1; }
+}
+if [ "$kind" = component ]; then
+  command -v git >/dev/null || { echo "build.sh: git is missing: could not list the files of $pkg" >&2; exit 2; }
+  main_files
+fi
 if [ "$kind" = components ]; then
   echo "--- fetch"
   for t in curl sha256sum git; do
@@ -140,12 +163,7 @@ if [ "$kind" = components ]; then
   # Words only, so that "kora 2.0.6" is not found inside "kora 2.0.60".
   entry=$(awk 'NR > 1 && /^[^ ]/ { exit } { print }' "$dir/debian/changelog" | tr -c '0-9A-Za-z.+~-' ' ' | tr -s ' ')
   entry=" $(printf '%s' "$entry" | sed 's/\. / /g; s/\.$//') "
-  # The main tarball: the files git knows in this package directory, without debian/. Nothing
-  # untracked (notes, a release unpacked to try assemble.sh) goes into the published source.
-  # NUL-separated and relative to the package directory, as tar reads it (--null --no-recursion).
-  rc=0; git -C "$dir" ls-files -z -- . ':!debian' > "$out/.main" || rc=$?
-  [ "$rc" = 0 ] || { echo "build.sh: git ls-files failed in $dir: could not list the files of $pkg" >&2; exit 2; }
-  [ -s "$out/.main" ] || { echo "build.sh: git knows no files of packages/$pkg besides debian/" >&2; exit 1; }
+  main_files
   tr '\0' '\n' < "$out/.main" > "$out/.main-lines"
   # Each component: "<name> <version> <url> <sha256>", unpacked into <name>/ of the source.
   names=
@@ -210,26 +228,35 @@ docker run --rm -v "$root:/src:ro" -v "$out:/out" -e PKG="$pkg" -e KIND="$kind" 
       cp -a "/src/packages/$PKG/debian" "/work/$PKG/debian"
       cd "/work/$PKG"
       apt-get build-dep -y -qq ./ >/dev/null
-    elif [ "$KIND" = components ]; then
+    elif [ "$KIND" = components ] || [ "$KIND" = component ]; then
       apt-get install -y -qq --no-install-recommends dpkg-dev xz-utils >/dev/null
-      ver=$(dpkg-parsechangelog -l "/src/packages/$PKG/debian/changelog" -S Version)
+      log="/src/packages/$PKG/debian/changelog"
+      ver=$(dpkg-parsechangelog -l "$log" -S Version)
       uver=${ver%-*}
-      when=$(dpkg-parsechangelog -l "/src/packages/$PKG/debian/changelog" -S Timestamp)
+      # The time of the first changelog entry of this version, so that a new Debian revision packs
+      # the same files into the same bytes (a package of components is always -1: its only entry).
+      when=$(dpkg-parsechangelog -l "$log" --all --format rfc822 | awk -v v="$uver" "
+        /^Version: / { ours = index(\$2, v \"-\") == 1 }
+        /^Timestamp: / && ours { t = \$2 }
+        END { print t }")
+      [ -n "$when" ] || { echo "$log: no entry of version $uver" >&2; exit 1; }
       # The main tarball is ours: the files listed on the host (git, without debian/), in that sorted
       # order, packed here so that the same files always give the same bytes (one GNU tar; owners
-      # and modes fixed, every time that of the latest changelog entry).
+      # and modes fixed, every time that of the first entry of the version).
       tar --mtime="@$when" --owner=0 --group=0 --numeric-owner --mode=go-w --null --no-recursion \
         --transform "s,^,$PKG-$uver/," -C "/src/packages/$PKG" -cf "/work/main.tar" -T /out/.main
       rm /out/.main
       xz -9 -T1 -c /work/main.tar > "/work/${PKG}_${uver}.orig.tar.xz"
       rm /work/main.tar
-      cp /out/*.orig-*.tar.* /work/
       mkdir "/work/$PKG" && tar xf "/work/${PKG}_${uver}.orig.tar.xz" -C "/work/$PKG" --strip-components=1
-      # Each component release unpacks into the directory of its name, as dpkg-source expects.
-      for t in /work/*.orig-*.tar.*; do
-        c=${t##*.orig-}; c=${c%%.tar.*}
-        mkdir "/work/$PKG/$c" && tar xf "$t" -C "/work/$PKG/$c" --strip-components=1
-      done
+      if [ "$KIND" = components ]; then
+        cp /out/*.orig-*.tar.* /work/
+        # Each component release unpacks into the directory of its name, as dpkg-source expects.
+        for t in /work/*.orig-*.tar.*; do
+          c=${t##*.orig-}; c=${c%%.tar.*}
+          mkdir "/work/$PKG/$c" && tar xf "$t" -C "/work/$PKG/$c" --strip-components=1
+        done
+      fi
       cp -a "/src/packages/$PKG/debian" "/work/$PKG/debian"
       cd "/work/$PKG"
       apt-get build-dep -y -qq ./ >/dev/null
