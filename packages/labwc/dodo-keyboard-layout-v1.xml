@@ -42,7 +42,8 @@
     <description summary="the keyboard layouts of one seat"/>
 
     <enum name="error">
-      <entry name="invalid_how" value="0" summary="not a value of the how enum"/>
+      <entry name="invalid_index" value="0" summary="no layout with that index in the keymap of the serial"/>
+      <entry name="invalid_how" value="1" summary="not a value of the how enum"/>
     </enum>
 
     <enum name="how">
@@ -83,15 +84,22 @@
         Ends every group of events: the full state, and each change of the
         layout in use or of the lock keys. A client applies what it has
         received on done.
+
+        The serial names the keymap the indices belong to. It changes with
+        every new keymap, which also sends the full state; set names it.
       </description>
+      <arg name="serial" type="uint" summary="the keymap the indices belong to"/>
     </event>
 
     <request name="set">
       <description summary="switch to a layout">
-        Switching to the layout in use changes nothing, and so does an index
-        that is not a layout of the keymap: the client may have sent it for
-        a keymap that has just been replaced, whose new state follows.
+        Switching to the layout in use changes nothing. A serial other than
+        the one of the last done is ignored: the index belongs to a keymap
+        that has been replaced, whose new state is on its way. With the
+        current serial, an index that is not a layout of the keymap is the
+        invalid_index error.
       </description>
+      <arg name="serial" type="uint" summary="the serial of the last done"/>
       <arg name="index" type="uint"/>
     </request>
 

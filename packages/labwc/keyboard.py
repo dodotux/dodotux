@@ -4,10 +4,12 @@
 # Clients for packages/labwc/keyboard.sh (patch 0008). PROTO is a directory holding the Python
 # bindings of dodo-keyboard-layout-v1.xml made by pywayland.scanner (module dodo_keyboard_layout_v1).
 #   keyboard.py PROTO state           one line: "us:English (US),ru:Russian current=0 locks=0,0"
-#   keyboard.py PROTO set N           set N, then the state line; "error N" on a protocol error
+#   keyboard.py PROTO set N           set N with the serial of the last done, then the state line;
+#                                     "error N" on a protocol error
+#   keyboard.py PROTO setserial S N   set N with serial S, then as set
 #   keyboard.py PROTO rel HOW         set_relative (last, next, prev, or a number), then as set
 #   keyboard.py PROTO watch FILE      one line per event into FILE until killed: "layout 0 us",
-#                                     "current 1", "locks 0,0", "done"
+#                                     "current 1", "locks 0,0", "done 0" (with its serial)
 #   keyboard.py PROTO churn N         N times: connect, bind, read the state, destroy, disconnect;
 #                                     then the state line of a last client
 #   keyboard.py PROTO lock DIR        lock the session (ext-session-lock-v1), print "locked", then
@@ -49,6 +51,7 @@ class Client:
         self.current = None
         self.locks = None
         self.done = 0
+        self.serial = None
         self.on_event = on_event or (lambda line: None)
         registry = self.display.get_registry()
         registry.dispatcher["global"] = self._global
@@ -87,9 +90,10 @@ class Client:
         self.locks = f"{caps},{num}"
         self.on_event(f"locks {self.locks}")
 
-    def _done(self, _kb):
+    def _done(self, _kb, serial):
         self.done += 1
-        self.on_event("done")
+        self.serial = serial
+        self.on_event(f"done {serial}")
 
     def roundtrip(self):
         if self.display.roundtrip() == -1:
@@ -115,10 +119,12 @@ def main():
     cmd = sys.argv[2]
     if cmd == "state":
         print(Client().bind().state())
-    elif cmd in ("set", "rel"):
+    elif cmd in ("set", "setserial", "rel"):
         c = Client().bind()
         if cmd == "set":
-            c.keyboard.set(int(sys.argv[3]))
+            c.keyboard.set(c.serial, int(sys.argv[3]))
+        elif cmd == "setserial":
+            c.keyboard.set(int(sys.argv[3]), int(sys.argv[4]))
         else:
             how = sys.argv[3]
             c.keyboard.set_relative(HOW[how] if how in HOW else int(how))

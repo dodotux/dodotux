@@ -10,11 +10,12 @@
 #           the state on bind, set and set_relative from one client seen by another, the errors,
 #           the layout and the previous layout of each window (two foot windows, focus by wlrctl),
 #           a new window, the key binding, the lock, a client behind a security context, 1000
-#           clients, a window closed under a bound client, then a Reconfigure to us,ru (the
-#           window in focus and one that is not);
+#           clients, a window closed under a bound client, then a Reconfigure to us,ru that also
+#           leaves the window scope, and one back to it (the window in focus and one that is not,
+#           a set for the old keymap);
 #   global  us,ru,ua, global scope, <layoutOnLock>1</layoutOnLock>: the lock gives the layout and
 #           the previous one back with no window to do it, also after a locker that died without
-#           unlocking;
+#           unlocking, and nothing of an old keymap after a new one under the lock;
 #   plain   us,ru, no <layoutOnLock>: the lock leaves the layout alone;
 #   one     us alone, <layoutOnLock>3</layoutOnLock>: the state (the code of a single layout), and
 #           the lock says there is no layout 3;
@@ -89,21 +90,28 @@ if [ "$MODE" = global ]; then
 	check "a locker gone without unlocking: still layoutOnLock" "1" "$(cur)"
 	lock; unlock
 	check "unlock after a locker died: the layout before the first lock" "2" "$(cur)"
+	kb set 1 >/dev/null; kb set 0 >/dev/null
+	lock
+	printf 'XKB_DEFAULT_LAYOUT=ru,us\n' > "$RUN/config/environment"
+	labwc --reconfigure; sleep 1
+	unlock
+	check "a new keymap under the lock: nothing of the old one comes back" "0 0" "$(cur) $(rel last)"
 	echo DONE; labwc --exit; exit
 fi
 
 check "bind: layouts, current, locks" "us:English (US),ru:Russian,ua:Ukrainian current=0 locks=0,0" "$(kb state)"
-check "bind: the watcher got the whole state" "layout 0 us|layout 1 ru|layout 2 ua|current 0|locks 0,0|done" \
+check "bind: the watcher got the whole state" "layout 0 us|layout 1 ru|layout 2 ua|current 0|locks 0,0|done 0" \
 	"$(tr '\n' '|' < "$RUN/watch" | sed 's/|$//')"
 
 term a; windows 1; focus a
 mark
 check "set 1" "1" "$(kb set 1 | sed 's/.* current=\([^ ]*\) .*/\1/')"
-check "set 1: another client is told" "current 1|done" "$(seen)"
-check "set 5: ignored, the client stays" "1" "$(kb set 5 | sed 's/.* current=\([^ ]*\) .*/\1/')"
-check "set_relative 7: invalid_how" "error 0" "$(kb rel 7)"
+check "set 1: another client is told" "current 1|done 0" "$(seen)"
+check "set 5: invalid_index" "error 0" "$(kb set 5)"
+check "set_relative 7: invalid_how" "error 1" "$(kb rel 7)"
+check "set with a serial not the current one: ignored" "1" "$(kb setserial 7 2 | sed 's/.* current=\([^ ]*\) .*/\1/')"
 mark; kb set 0 >/dev/null
-check "after the errors the others still get events" "current 0|done" "$(seen)"
+check "after the errors the others still get events" "current 0|done 0" "$(seen)"
 kb set 1 >/dev/null
 
 # a = (1, 0). A new window b opened after it: last goes back to ru.
@@ -152,15 +160,20 @@ check "1000 clients, a window closed under a bound client" \
 	"us:English (US),ru:Russian,ua:Ukrainian current=1 locks=0,0" "$(kb churn 1000)"
 
 # c = (0, 1), not in focus at the Reconfigure
-term c; windows 2; kb set 1 >/dev/null; kb set 0 >/dev/null
+term c; windows 2; focus c; kb set 1 >/dev/null; kb set 0 >/dev/null
 focus a
 kb set 2 >/dev/null
 printf 'XKB_DEFAULT_LAYOUT=us,ru\n' > "$RUN/config/environment"
+# the same Reconfigure leaves <layoutScope>window</layoutScope> for the global one
+sed -i 's|<layoutScope>window</layoutScope>||' "$RUN/config/rc.xml"
 mark
 labwc --reconfigure; sleep 1
-check "Reconfigure to us,ru: the state again" "layout 0 us|layout 1 ru|current 0|locks 0,0|done" "$(seen)"
+check "Reconfigure to us,ru: the state again" "layout 0 us|layout 1 ru|current 0|locks 0,0|done 1" "$(seen)"
 check "Reconfigure to us,ru: a new client" "us:English (US),ru:Russian current=0 locks=0,0" "$(kb state)"
 check "Reconfigure: last has nothing to go back to" "0" "$(rel last)"
+check "Reconfigure: a set for the old keymap is ignored" "0" "$(kb setserial 0 1 | sed 's/.* current=\([^ ]*\) .*/\1/')"
+sed -i 's|<keyboard>|<keyboard><layoutScope>window</layoutScope>|' "$RUN/config/rc.xml"
+labwc --reconfigure; sleep 1
 focus c
 check "Reconfigure: a window not in focus forgets its previous layout" "0 0" "$(cur) $(rel last)"
 kill "$watcher"

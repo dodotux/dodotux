@@ -26,12 +26,14 @@ Description: Clients read and switch the keyboard layout, and a switch can go ba
  remote desktop) types with a layout of its own. That is the path packages/labwc/test.sh sees; a
  switch through a physical keyboard, grp:* keys and Caps Lock are checked on a machine.
  .
- An index that is not a layout of the keymap is ignored, not a protocol error: a client may send it
- for a keymap that has just been replaced.
+ An index means a layout only within its keymap. Every new keymap starts a generation: done carries
+ it as a serial, set names it, and a set for a replaced keymap is ignored; the previous layout kept
+ by a window or by the lock is taken back only within the generation it was stored in.
  .
  Known limits: one seat; codes are empty when XKB_DEFAULT_LAYOUT does not name the layouts of the
- keymap one by one; a new keymap forgets the previous layouts, the seat's and the windows'; with
- no physical keyboard the indicator of a remote desktop shows a layout nothing types with.
+ keymap one by one; a new keymap forgets the previous layouts, the seat's, the windows' and the
+ lock's; with no physical keyboard the indicator of a remote desktop shows a layout nothing types
+ with.
 Author: The Dodotux authors
 Origin: vendor, https://github.com/dodotux/dodotux/tree/main/labwc
 Forwarded: no
@@ -98,25 +100,29 @@ index 0000000..fcbc446
 +
 +#endif /* LABWC_KEYBOARD_LAYOUT_H */
 diff --git a/include/view.h b/include/view.h
-index f5c8829..a4994f2 100644
+index f5c8829..d61e4aa 100644
 --- a/include/view.h
 +++ b/include/view.h
-@@ -204,6 +204,9 @@ struct view {
+@@ -204,6 +204,13 @@ struct view {
  	enum lab_edge edges_visible;
  	bool inhibits_keybinds; /* also inhibits mousebinds */
  	xkb_layout_index_t keyboard_layout;
-+	/* The layout used before keyboard_layout; own once the view lost the focus */
++	/*
++	 * The layout used before keyboard_layout, stored when the view lost the
++	 * focus; it holds while the keymap generation is the same.
++	 */
 +	xkb_layout_index_t keyboard_layout_previous;
 +	bool keyboard_layout_own;
++	uint32_t keyboard_layout_generation;
  
  	/* Pointer to an output owned struct region, may be NULL */
  	struct region *tiled_region;
 diff --git a/protocols/dodo-keyboard-layout-v1.xml b/protocols/dodo-keyboard-layout-v1.xml
 new file mode 100644
-index 0000000..9a75bdc
+index 0000000..ad08151
 --- /dev/null
 +++ b/protocols/dodo-keyboard-layout-v1.xml
-@@ -0,0 +1,109 @@
+@@ -0,0 +1,117 @@
 +<?xml version="1.0" encoding="UTF-8"?>
 +<protocol name="dodo_keyboard_layout_v1">
 +  <copyright>
@@ -161,7 +167,8 @@ index 0000000..9a75bdc
 +    <description summary="the keyboard layouts of one seat"/>
 +
 +    <enum name="error">
-+      <entry name="invalid_how" value="0" summary="not a value of the how enum"/>
++      <entry name="invalid_index" value="0" summary="no layout with that index in the keymap of the serial"/>
++      <entry name="invalid_how" value="1" summary="not a value of the how enum"/>
 +    </enum>
 +
 +    <enum name="how">
@@ -202,15 +209,22 @@ index 0000000..9a75bdc
 +        Ends every group of events: the full state, and each change of the
 +        layout in use or of the lock keys. A client applies what it has
 +        received on done.
++
++        The serial names the keymap the indices belong to. It changes with
++        every new keymap, which also sends the full state; set names it.
 +      </description>
++      <arg name="serial" type="uint" summary="the keymap the indices belong to"/>
 +    </event>
 +
 +    <request name="set">
 +      <description summary="switch to a layout">
-+        Switching to the layout in use changes nothing, and so does an index
-+        that is not a layout of the keymap: the client may have sent it for
-+        a keymap that has just been replaced, whose new state follows.
++        Switching to the layout in use changes nothing. A serial other than
++        the one of the last done is ignored: the index belongs to a keymap
++        that has been replaced, whose new state is on its way. With the
++        current serial, an index that is not a layout of the keymap is the
++        invalid_index error.
 +      </description>
++      <arg name="serial" type="uint" summary="the serial of the last done"/>
 +      <arg name="index" type="uint"/>
 +    </request>
 +
@@ -348,7 +362,7 @@ index 89a8798..4a272a9 100644
  	rc.window_edge_strength = 20;
  	rc.unsnap_threshold = 20;
 diff --git a/src/input/keyboard.c b/src/input/keyboard.c
-index 6ca8813..01bd4e4 100644
+index 6ca8813..653a597 100644
 --- a/src/input/keyboard.c
 +++ b/src/input/keyboard.c
 @@ -744,7 +744,17 @@ keyboard_update_layout(struct seat *seat, xkb_layout_index_t layout)
@@ -370,20 +384,12 @@ index 6ca8813..01bd4e4 100644
  		return;
  	}
  	if (kb->modifiers.group == layout) {
-@@ -772,6 +782,7 @@ reset_window_keyboard_layout_groups(void)
- 	struct view *view;
- 	for_each_view(view, &server.views, LAB_VIEW_CRITERIA_NONE) {
- 		view->keyboard_layout = 0;
-+		view->keyboard_layout_own = false;
- 	}
- 
- 	struct view *active_view = server.active_view;
 diff --git a/src/keyboard-layout.c b/src/keyboard-layout.c
 new file mode 100644
-index 0000000..5d15f46
+index 0000000..873a6d7
 --- /dev/null
 +++ b/src/keyboard-layout.c
-@@ -0,0 +1,360 @@
+@@ -0,0 +1,378 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * The keyboard layout of the seat for clients (dodo_keyboard_layout_v1), the
@@ -417,12 +423,18 @@ index 0000000..5d15f46
 +	struct wl_list resources; /* wl_resource_get_link() of each layout object */
 +	xkb_layout_index_t current;
 +	xkb_layout_index_t previous;
++	/*
++	 * Grows with every new keymap: an index means a layout only within its
++	 * generation. Clients get it as the serial of done and name it in set.
++	 */
++	uint32_t generation;
 +	uint32_t caps, num;
 +	/* XKB_DEFAULT_LAYOUT split at commas when the keymap was made */
 +	char **codes;
 +	size_t nr_codes;
 +	/* <layoutOnLock>: the layouts to give back on unlock */
 +	bool lock_saved;
++	uint32_t lock_generation;
 +	xkb_layout_index_t lock_current;
 +	xkb_layout_index_t lock_previous;
 +	struct wl_listener modifiers;
@@ -498,7 +510,7 @@ index 0000000..5d15f46
 +	}
 +	dodo_keyboard_layout_v1_send_current(resource, state.current);
 +	dodo_keyboard_layout_v1_send_locks(resource, state.caps, state.num);
-+	dodo_keyboard_layout_v1_send_done(resource);
++	dodo_keyboard_layout_v1_send_done(resource, state.generation);
 +}
 +
 +static void
@@ -526,13 +538,14 @@ index 0000000..5d15f46
 +		if (locks_changed) {
 +			dodo_keyboard_layout_v1_send_locks(resource, caps, num);
 +		}
-+		dodo_keyboard_layout_v1_send_done(resource);
++		dodo_keyboard_layout_v1_send_done(resource, state.generation);
 +	}
 +}
 +
 +static void
 +handle_keymap(struct wl_listener *listener, void *data)
 +{
++	state.generation++;
 +	state.current = group_keyboard()->modifiers.group;
 +	/* The indices of the old keymap mean nothing in the new one */
 +	state.previous = state.current;
@@ -596,6 +609,7 @@ index 0000000..5d15f46
 +{
 +	view->keyboard_layout_previous = state.previous;
 +	view->keyboard_layout_own = true;
++	view->keyboard_layout_generation = state.generation;
 +}
 +
 +void
@@ -604,10 +618,11 @@ index 0000000..5d15f46
 +	/*
 +	 * Called after the window got its layout back. A window that never had
 +	 * the focus keeps the seat's previous layout, so that "last" in a new
-+	 * window goes back to the layout of the window before. A new keymap
-+	 * makes every window forget its own (reset_window_keyboard_layout_groups).
++	 * window goes back to the layout of the window before. A pair stored
++	 * under an older keymap means nothing now.
 +	 */
-+	if (view->keyboard_layout_own) {
++	if (view->keyboard_layout_own
++			&& view->keyboard_layout_generation == state.generation) {
 +		state.previous = view->keyboard_layout_previous;
 +	}
 +}
@@ -621,6 +636,7 @@ index 0000000..5d15f46
 +	if (first) {
 +		state.lock_current = state.current;
 +		state.lock_previous = state.previous;
++		state.lock_generation = state.generation;
 +		state.lock_saved = true;
 +	}
 +	if (!keyboard_layout_set(rc.kb_layout_on_lock)) {
@@ -636,19 +652,27 @@ index 0000000..5d15f46
 +		return;
 +	}
 +	state.lock_saved = false;
++	/* A new keymap under the lock: the saved indices mean nothing now */
++	if (state.lock_generation != state.generation) {
++		return;
++	}
 +	keyboard_layout_set(state.lock_current);
 +	state.previous = state.lock_previous;
 +}
 +
 +static void
 +handle_set(struct wl_client *client, struct wl_resource *resource,
-+		uint32_t index)
++		uint32_t serial, uint32_t index)
 +{
-+	/*
-+	 * Not an error: the client may have sent it for a keymap that has
-+	 * just been replaced. The next state tells it what there is.
-+	 */
-+	keyboard_layout_set(index);
++	/* Sent for a keymap that has been replaced since: the index means nothing */
++	if (serial != state.generation) {
++		return;
++	}
++	if (!keyboard_layout_set(index)) {
++		wl_resource_post_error(resource,
++			DODO_KEYBOARD_LAYOUT_V1_ERROR_INVALID_INDEX,
++			"no layout %u", index);
++	}
 +}
 +
 +static void

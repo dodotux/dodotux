@@ -66,7 +66,8 @@ left alone. Sizes are kept by output name, so a monitor on another connector sta
 `dodo_keyboard_layout_v1` (`protocols/dodo-keyboard-layout-v1.xml` in the patch) gets the layouts of
 the keymap, each with its name and its XKB code from `XKB_DEFAULT_LAYOUT`, the layout in use, Caps Lock
 and Num Lock, and every change, however it was made; it switches to a layout or to the last, next or
-previous one. `SetKeyboardLayout to="last"` goes back to the layout used before, kept per window with
+previous one, naming the keymap by the serial of its last `done` (a switch for a replaced keymap is
+ignored). `SetKeyboardLayout to="last"` goes back to the layout used before, kept per window with
 `<layoutScope>window</layoutScope>`; a new window goes back to the layout of the window before.
 `<keyboard><layoutOnLock>0</layoutOnLock>` gives the lock screen layout 0, and the unlock gives back
 the layout and the previous one. The global is a privileged interface: sandboxed clients do not see
