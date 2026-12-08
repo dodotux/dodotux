@@ -8,8 +8,10 @@
 # applies turns that run red). Nothing is signed or published: release signing is done locally.
 # Two steps: every package but the three metapackages builds at once (build); then the metapackages
 # (meta) take the packages their install test needs from this run's artifacts, the bytes built in
-# their own jobs (also when a job failed its checks: that run is red), instead of building them again. A metapackage another one needs is
-# built in place, as the metapackages run side by side: those are not the bytes its own job uploads.
+# their own jobs (also when a job failed its checks: that run is red), instead of building them
+# again. A metapackage another one needs is built in place, as the metapackages run side by side:
+# those are not the bytes its own job uploads. packages/build.sh, run with DODOTUX_BUILD_IN_PLACE,
+# refuses any other package missing.
 name: packages
 
 on:
@@ -93,17 +95,16 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: ${{ runner.temp }}/built
-      # Into build/<package>/, where packages/build.sh looks for a package it installs alongside;
-      # every one the install test needs must have come (packages/ci-take-artifacts.sh says how).
+      # Into build/<package>/, where packages/build.sh looks for a package it installs alongside.
       - name: Take this run's packages
         env:
-          PKG: ${{ matrix.package }}
           BUILT: ${{ runner.temp }}/built
-        run: packages/ci-take-artifacts.sh "$PKG" "$BUILT"
+        run: packages/ci-take-artifacts.sh "$BUILT"
+      # Only a metapackage may be built here; any other package missing is refused by name.
       - name: Build, check and test
         env:
           PKG: ${{ matrix.package }}
-        run: packages/build.sh "$PKG"
+        run: DODOTUX_BUILD_IN_PLACE=$META packages/build.sh "$PKG"
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -39,6 +39,9 @@
 #
 # A package that depends on another of ours lists it in packages/<package>/test-with: that package's
 # build/<other>/*.deb is installed alongside in the install test (and built first if missing).
+# DODOTUX_BUILD_IN_PLACE, when set, names the only packages that may be built that way (CI's meta
+# job, where the others come from the run's artifacts): any other one missing from build/ is refused
+# before anything is built, here and in every package built in place.
 set -eu
 pkg=${1:?usage: packages/build.sh <package>}
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -48,6 +51,22 @@ elif [ -f "$dir/upstream" ]; then kind=upstream
 elif [ -d "$dir/debian" ]; then kind=own
 elif [ -f "$dir/series" ]; then kind=patched
 else echo "no such package: $pkg" >&2; exit 1
+fi
+sibs=
+if [ -f "$dir/test-with" ]; then
+  rc=0; list=$(grep -v -e "^#" -e "^$" "$dir/test-with") || rc=$?
+  [ "$rc" -le 1 ] || { echo "build.sh: could not read $dir/test-with" >&2; exit 2; }
+  sibs=$(printf '%s\n' "$list" | tr '\n' ' ')
+fi
+if [ -n "${DODOTUX_BUILD_IN_PLACE+set}" ]; then
+  for s in $sibs; do
+    ls "$root/build/$s/"*.deb >/dev/null 2>&1 && continue
+    case " $DODOTUX_BUILD_IN_PLACE " in *" $s "*) continue ;; esac
+    why="$pkg needs $s, which is not in build/$s/ and may not be built here (DODOTUX_BUILD_IN_PLACE: $DODOTUX_BUILD_IN_PLACE): its build job left no package, or it is missing from the workflow's build matrix"
+    [ "${GITHUB_ACTIONS:-}" != true ] || echo "::error::build.sh: $why"
+    echo "build.sh: $why" >&2
+    exit 1
+  done
 fi
 out="$root/build/$pkg"
 rm -rf "$out" && mkdir -p "$out"
@@ -242,13 +261,9 @@ echo "--- lintian"; cat "$out/lintian.txt"
 # CI is passed in (GitHub sets CI=true): a test that cannot check what it should says so in CI.
 echo "--- install test"
 mkdir -p "$out/test"
-sibs=
-if [ -f "$dir/test-with" ]; then
-  sibs=$(grep -v -e "^#" -e "^$" "$dir/test-with" | tr '\n' ' ')
-  for s in $sibs; do
-    ls "$root/build/$s/"*.deb >/dev/null 2>&1 || sh "$root/packages/build.sh" "$s"
-  done
-fi
+for s in $sibs; do
+  ls "$root/build/$s/"*.deb >/dev/null 2>&1 || sh "$root/packages/build.sh" "$s"
+done
 dev=
 if docker run --rm --device /dev/udmabuf "$image" true >/dev/null 2>&1; then dev="--device /dev/udmabuf"; fi
 # shellcheck disable=SC2086 # $dev is empty or one option and its argument

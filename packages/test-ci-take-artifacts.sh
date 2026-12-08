@@ -2,15 +2,18 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 The Dodotux authors
 #
-# Tests packages/ci-take-artifacts.sh on a tree of its own: two metapackages, m1 and m2, where m2
-# needs m1 (built in place) and y, and only m1 needs w and x; z is built for arm64 only, v is not
-# needed. Artifacts are directories <package>-<arch> holding a stand-in .deb.
+# Tests what CI's meta job relies on, on trees of its own:
+#   - packages/ci-take-artifacts.sh: artifacts <package>-<arch> holding a stand-in .deb (x and w for
+#     amd64, y and v for all, z for arm64, m1 a metapackage) go into build/<package>/;
+#   - packages/build.sh with DODOTUX_BUILD_IN_PLACE: two metapackages, m1 and m2, where m2 needs m1
+#     and y, and m1 needs x; a package missing from build/ that the variable does not name is refused
+#     before anything is built (the build itself is not reached: there is no docker or brand/ here).
 #
 # Usage: packages/test-ci-take-artifacts.sh   exit 0 when every case behaves, 1 otherwise
 set -eu
 export LC_ALL=C
-# The script reads META and GITHUB_ACTIONS: the cases set them, never the caller's environment.
-unset META GITHUB_ACTIONS
+# The scripts read these: the cases set them, never the caller's environment.
+unset META GITHUB_ACTIONS DODOTUX_BUILD_IN_PLACE meta
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/test-ci-take.XXXXXX")
 trap 'rm -rf "$work"' EXIT
@@ -19,72 +22,90 @@ failures=0
 ok() { echo "PASS $*"; }
 bad() { echo "FAIL $*"; failures=$((failures + 1)); }
 
-# A fresh tree in $work/t: the script, the test-with lists, and the artifacts in $work/t/art.
+# A fresh tree in $work/t: the two scripts, packages m1 and m2 with their test-with, and artifacts.
 fresh() {
-	rm -rf "$work/t" && mkdir -p "$work/t/packages/m1" "$work/t/packages/m2" "$work/t/art"
-	cp "$root/packages/ci-take-artifacts.sh" "$work/t/packages/"
-	# x on a last line with no newline, after a trailing space and an empty line.
-	printf '# what m1 installs alongside\n\nw \nx' >"$work/t/packages/m1/test-with"
+	rm -rf "$work/t" && mkdir -p "$work/t/packages/m1/debian" "$work/t/packages/m2/debian" "$work/t/art"
+	cp "$root/packages/ci-take-artifacts.sh" "$root/packages/build.sh" "$work/t/packages/"
+	printf '# what m1 installs alongside\n\nx\n' >"$work/t/packages/m1/test-with"
 	printf 'm1\ny\n' >"$work/t/packages/m2/test-with"
-	for a in x-amd64 y-all z-arm64 w-amd64 v-amd64 m1-all; do
+	for a in x-amd64 w-amd64 y-all v-all z-arm64 m1-all; do
 		mkdir -p "$work/t/art/$a" && : >"$work/t/art/$a/${a%-*}_1_test.deb"
 	done
 }
-# <label> <want exit> <grep -F pattern of stderr and stdout, or empty> <args...>; META is $meta, if set.
+# <label> <want exit> <grep -F pattern of the output, or empty> <command...>, run in $work/t.
 run() {
 	label=$1 want=$2 pat=$3; shift 3
-	(cd "$work/t" && META=${meta-m1 m2} sh packages/ci-take-artifacts.sh "$@") >"$work/out" 2>&1 && rc=0 || rc=$?
+	(cd "$work/t" && "$@") >"$work/out" 2>&1 && rc=0 || rc=$?
 	if [ "$rc" = "$want" ] && { [ -z "$pat" ] || grep -qF -- "$pat" "$work/out"; }; then ok "$label"
 	else bad "$label: exit $rc, want $want; $(tail -n 1 "$work/out")"; fi
 }
+# <label> <pattern>: the last run's output does not hold the pattern.
+lacks() { if grep -qF -- "$2" "$work/out"; then bad "$1: '$2' in the output"; else ok "$1"; fi; }
 has() { [ -e "$work/t/build/$1/$1_1_test.deb" ]; }
+take() { META=${meta-m1 m2} sh packages/ci-take-artifacts.sh "$@"; }
 
+echo "== taking the artifacts"
 fresh
-run "a metapackage takes what its test-with names" 0 "m1 takes w x" m1 art
-if has x; then ok "... into build/<package>/"; else bad "... into build/<package>/: no build/x"; fi
-fresh
-run "a metapackage built in place brings what it needs" 0 "m2 takes y w x" m2 art
-if has x && has y; then ok "... both are in build/"; else bad "... both are in build/: x $(has x && echo yes || echo no), y $(has y && echo yes || echo no)"; fi
+run "amd64 and all artifacts are taken" 0 "took" take art
+if has x && has w && has y && has v; then ok "... each into build/<package>/"; else bad "... each into build/<package>/"; fi
 if has z; then bad "an arm64 artifact is left out: build/z is there"; else ok "an arm64 artifact is left out"; fi
 if has m1; then bad "a metapackage is never taken from an artifact: build/m1 is there"; else ok "a metapackage is never taken from an artifact"; fi
-if has v; then ok "an artifact nobody needs is taken all the same"; else bad "an artifact nobody needs is taken all the same: no build/v"; fi
-
-fresh
-rm -r "$work/t/art/x-amd64"
-run "a need of a metapackage built in place, missing: refused, named" 1 "not in this run's artifacts: x" m2 art
 fresh
 rm "$work/t/art/y-all/y_1_test.deb"
-run "an artifact with no package (its job failed): refused, named" 1 "not in this run's artifacts: y" m2 art
-fresh
-run "no artifacts at all: refused" 2 "no artifacts in" m2 nowhere
+run "an artifact with no package (its job failed) is left out" 0 "took" take art
+if has y; then bad "... and nothing of it is in build/: build/y is there"; else ok "... and nothing of it is in build/"; fi
 fresh
 rm -r "$work/t/art"/* && mkdir "$work/t/art/x-amd64"
-run "artifacts with no packages in them: refused" 2 "no packages in the artifacts" m2 art
+run "no package in any artifact: refused" 1 "every build job left none" take art
 fresh
-run "a package not in META: refused" 2 "x is not in META" x art
+run "no artifacts at all: could not" 2 "no artifacts in" take nowhere
 fresh
-meta='' run "META empty: refused" 2 "META is empty" m1 art
+meta='' run "META empty: could not" 2 "META is empty" take art
 fresh
-: >"$work/t/build" 2>/dev/null || true
-run "a copy that cannot be made: refused" 2 "cannot make build/" m1 art
+run "a wrong call: could not" 2 "usage:" take
 fresh
-run "a wrong call: refused" 2 "usage:" m1
+: >"$work/t/build"
+run "a copy that cannot be made: could not" 2 "cannot make build/" take art
 fresh
-meta='m1 m2 m3' run "a metapackage with no test-with: refused" 2 "no packages/m3/test-with" m3 art
+mkdir "$work/t/art/-all"
+run "an artifact with no package name: refused" 1 "has no package name" take art
 fresh
-printf 'm1\ny\nx\n' >"$work/t/packages/m2/test-with"
-run "a package named twice is needed once" 0 "m2 takes y x w from" m2 art
+mkdir "$work/t/art/+x-all"
+run "an artifact whose name begins with neither a letter nor a digit: refused" 1 "begins with a letter or a digit" take art
 fresh
-printf '# nothing yet\n' >"$work/t/packages/m1/test-with"
-run "a test-with with no package: takes nothing" 0 "m1 takes nothing from" m1 art
+mkdir "$work/t/art/x_y-all"
+run "an artifact whose name holds a character a package name cannot: refused" 1 "holds only a-z" take art
 fresh
-mkdir "$work/t/art/Bad_name-all" && : >"$work/t/art/Bad_name-all/b_1_test.deb"
-run "an artifact not named like a package: refused" 2 "is not named <package>-<arch>" m1 art
+mkdir "$work/t/art/+x-all"
+run "in GitHub Actions a refusal is an annotation" 1 "::error::ci-take-artifacts:" env GITHUB_ACTIONS=true META='m1 m2' sh packages/ci-take-artifacts.sh art
+
+echo "== build.sh with DODOTUX_BUILD_IN_PLACE"
+# Past the check, build.sh goes on to its theme check, which this tree cannot pass: the check
+# passed when its refusal is not in the output.
 fresh
-rm -r "$work/t/art/x-amd64"
-(cd "$work/t" && GITHUB_ACTIONS=true META='m1 m2' sh packages/ci-take-artifacts.sh m1 art) >"$work/out" 2>/dev/null || true
-if grep -q '^::error::ci-take-artifacts: not in this run' "$work/out"; then ok "in GitHub Actions a refusal is an annotation too"
-else bad "in GitHub Actions a refusal is an annotation too: $(tail -n 1 "$work/out")"; fi
+run "a package missing and not to be built here: refused, named" 1 "m2 needs y, which is not in build/y/" env DODOTUX_BUILD_IN_PLACE='m1 m2' sh packages/build.sh m2
+fresh
+mkdir -p "$work/t/build/y" && : >"$work/t/build/y/y_1_test.deb"
+run "a missing metapackage it may build in place: not refused" 2 "" env DODOTUX_BUILD_IN_PLACE='m1 m2' sh packages/build.sh m2
+lacks "... nothing said of m1" "may not be built here"
+fresh
+run "a package missing inside a metapackage built in place: refused, named" 1 "m1 needs x" env DODOTUX_BUILD_IN_PLACE='m1 m2' sh packages/build.sh m1
+fresh
+run "without DODOTUX_BUILD_IN_PLACE a missing package is not refused" 2 "" sh packages/build.sh m2
+lacks "... nothing said of y" "may not be built here"
+fresh
+printf 'm1\ny' >"$work/t/packages/m2/test-with"
+run "a last line with no newline is read too" 1 "m2 needs y" env DODOTUX_BUILD_IN_PLACE='m1 m2' sh packages/build.sh m2
+fresh
+chmod 000 "$work/t/packages/m2/test-with"
+if [ -r "$work/t/packages/m2/test-with" ]; then
+	ok "a test-with that cannot be read: could not (not testable as root: skipped)"
+else
+	run "a test-with that cannot be read: could not" 2 "could not read" env DODOTUX_BUILD_IN_PLACE='m1 m2' sh packages/build.sh m2
+fi
+chmod 644 "$work/t/packages/m2/test-with"
+fresh
+run "in GitHub Actions the refusal is an annotation" 1 "::error::build.sh: m2 needs y" env GITHUB_ACTIONS=true DODOTUX_BUILD_IN_PLACE='m1 m2' sh packages/build.sh m2
 
 echo "== $failures failed"
 [ "$failures" = 0 ]
