@@ -15,7 +15,8 @@
 #           a set for the old keymap);
 #   global  us,ru,ua, global scope, <layoutOnLock>1</layoutOnLock>: the lock gives the layout and
 #           the previous one back with no window to do it, also after a locker that died without
-#           unlocking, and nothing of an old keymap after a new one under the lock;
+#           unlocking; after a new keymap under the lock and a switch on the lock screen, the
+#           unlock gives layout 0 with nothing to go back to;
 #   plain   us,ru, no <layoutOnLock>: the lock leaves the layout alone;
 #   one     us alone, <layoutOnLock>3</layoutOnLock>: the state (the code of a single layout), and
 #           the lock says there is no layout 3;
