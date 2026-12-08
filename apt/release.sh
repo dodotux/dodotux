@@ -8,8 +8,8 @@
 #
 # Usage: apt/release.sh <step>, the steps in this order:
 #   fetch [run-id]  packages of the green push or manual CI run of the commit dev points at (or of
-#                   run-id: a push or manual run on dev's history, or a scheduled rebuild, which GitHub
-#                   runs on main), whose commit must have main in its history: main moves forward only
+#                   run-id: a push or manual run on dev's history), whose commit must have main in its
+#                   history (main moves forward only) and green lint and apt runs of its own
 #   build           add what is new to the aptly repo, snapshot it, publish the snapshot unsigned
 #   sign            sign the Release file (InRelease, Release.gpg) with the archive subkey
 #   check           in a clean debian:forky container, served as apt.dodotux.org over local http:
@@ -20,7 +20,8 @@
 #                   nothing), after checking again that it is still on dev and main has not moved aside
 #
 # Branches (CONTRIBUTING.md, "How a change reaches users"): work is pushed to dev, CI builds and tests
-# it there, a release takes a green dev commit, and main always names what the archive holds.
+# it there, a release takes a green dev commit, and main names the commit of the last finished
+# release (upload moves it last: a release that stops before that says how to finish it).
 # Channel: suite forky-testing, component main; amd64, arm64 and source. Debug symbols stay out.
 # A package whose name, version and architecture are already in the archive is skipped: another
 # build of the same version (the weekly CI rebuild) never replaces a published file.
@@ -115,6 +116,21 @@ take() { # <dir> <arch of the build>
 	done
 }
 
+# A release takes a commit only when its other checks are green too: the newest push or manual run
+# of <workflow> on dev for <commit> must have completed with success. No answer, a run still going, a
+# red or cancelled one, or gh failing all refuse: what could not be asked never reads as green.
+green() { # <workflow file> <commit>
+	g=$(gh run list -R "$repo" --workflow "$1" --branch "$from" --commit "$2" --json event,status,conclusion \
+		-q '[.[] | select(.event == "push" or .event == "workflow_dispatch") | "\(.status) \(.conclusion)"][0] // empty') ||
+		die "cannot read the $1 runs of $2 from GitHub"
+	case $g in
+	"completed success") ;;
+	"") die "no $1 run of $2 on $from yet: GitHub's search can lag a few minutes behind a finished run; try again" ;;
+	completed*) die "the $1 run of $2 is ${g#completed }: a release takes only a commit whose checks are all green" ;;
+	*) die "the $1 run of $2 is still ${g%% *}" ;;
+	esac
+}
+
 fetch() {
 	case ${1:-0} in *[!0-9]*) die "a run id is a number, not $1" ;; esac
 	sha=$(tip "$from") || exit 1
@@ -127,13 +143,10 @@ fetch() {
 	# shellcheck disable=SC2086 # seven words, split on purpose
 	set -- $info
 	[ "$1" = "$repo" ] || die "run $run was built in $1, not $repo"
-	case $2 in push | schedule | workflow_dispatch) ;; *) die "run $run is a $2 run" ;; esac
-	# Push and manual runs of dev; GitHub runs a schedule on the default branch, main, and such a
-	# rebuild (a new Debian revision) is of the released commit, which is on dev too.
-	case "$2 $3" in
-	"push $from" | "workflow_dispatch $from" | "schedule $to") ;;
-	*) die "run $run built $3, not $from (a $2 run)" ;;
-	esac
+	# Push and manual runs of dev only: the watch starts rebuilds on dev as manual runs, and packages.yml
+	# has no schedule.
+	case $2 in push | workflow_dispatch) ;; *) die "run $run is a $2 run" ;; esac
+	[ "$3" = "$from" ] || die "run $run built $3, not $from (a $2 run)"
 	[ "${7:-}" = .github/workflows/packages.yml ] || die "run $run is of ${7:-no workflow}, not packages.yml"
 	# The newest green run is on dev itself; a run named by hand may be an older dev commit
 	# (when the newest one is red or still building), but never one outside dev's history.
@@ -144,6 +157,8 @@ fetch() {
 	now=$(tip "$to") || exit 1
 	git -C "$root" merge-base --is-ancestor "$now" "$4" 2>/dev/null ||
 		die "run $run built $4, and $to ($now) is not in its history: a release moves $to forward only"
+	green lint.yml "$4"
+	green apt.yml "$4"
 	# New packages void the last check, and the commit of the last fetch: build, sign and check run
 	# again before an upload. A fetch refused before this point (a wrong or red run) leaves both as
 	# they were; one whose download fails leaves neither.

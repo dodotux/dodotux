@@ -62,10 +62,11 @@ apt/release.sh upload     # rsync to the server: files, indexes, Release, deleti
 
 - `fetch` takes only a push or manual run of `dev` in this repository: by default the green run of
   the commit `dev` points at; a run named by hand may build an older commit of `dev`, never one outside
-  its history. It also takes a scheduled run, which GitHub makes on `main`: `packages.yml` had a weekly
-  one until December 2026, and has none now (the watch starts rebuilds on `dev`, see
-  [packages/README.md](../packages/README.md)). `main` must be in the commit's history: a release moves `main`
-  forward only. A pull request from a fork never qualifies, whatever its branch is called. A new fetch
+  its history. No scheduled run: `packages.yml` has none (the watch starts rebuilds on `dev` as manual
+  runs, see [packages/README.md](../packages/README.md)). The commit's own `lint.yml` and `apt.yml` runs
+  must be green too, the newest push or manual run of each; none yet, one still running, a red or
+  cancelled one, or GitHub not answering all refuse. `main` must be in the commit's history: a release
+  moves `main` forward only. A pull request from a fork never qualifies, whatever its branch is called. A new fetch
   voids the last check.
 - `build` adds only what the archive does not have yet: a version already published is never
   replaced, a change ships as a new version. Packages are told apart by their `Package` field: none

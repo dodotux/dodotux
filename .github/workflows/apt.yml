@@ -9,13 +9,10 @@
 name: apt
 
 on:
+  # Every push, not only one that touches the paths below: a release takes a commit only when this
+  # workflow is green on it (apt/release.sh fetch).
   push:
     branches: [main, dev]
-    paths:
-      - apt/**
-      - packages/build.sh
-      - packages/dodotux-archive-keyring/**
-      - .github/workflows/apt.yml
   pull_request:
     paths:
       - apt/**

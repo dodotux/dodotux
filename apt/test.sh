@@ -11,7 +11,7 @@
 # APT_TEST_RELEASE and APT_TEST_KEYGEN run the cases against another copy of a script: that is how a
 # new case is proven to fail, once, by breaking its guard in a copy (the result goes in the commit
 # message; the broken copies are not kept).
-# Needs docker, bash, git (this clone's history: HEAD and two parents), gpg, rsync. Installs nothing on the host;
+# Needs docker, bash, git (this clone's history: HEAD and two parents), gpg, rsync, jq. Installs nothing on the host;
 # leaves only build/dodotux-archive-keyring, a normal build of the package; the packages of a real
 # release in build/apt/ are never touched.
 # SC2015: ok and bad always return 0, so "test && ok || bad" is an if-then-else here.
@@ -146,11 +146,27 @@ fixtures() {
 	done
 
 	# gh: answers from STUB_* only. rsync: logs every call, then does the real thing.
+	# The runs of lint.yml and apt.yml are JSON lists, newest first as gh gives them, put through the
+	# caller's own -q filter with jq; STUB_LINT or STUB_APT set to "gh fails" makes gh fail. Asked about
+	# another branch than dev or another commit than the run's (STUB_SHA), GitHub would have no runs.
 	mkdir -p "$work/bin"
 	cat >"$work/bin/gh" <<-'EOF'
 	#!/bin/sh
 	case "$1 $2" in
-	"run list") echo "$STUB_RUN" ;;
+	"run list")
+		w= q= b= c=
+		while [ $# -gt 0 ]; do
+			case $1 in --workflow) w=$2 ;; -q) q=$2 ;; --branch) b=$2 ;; --commit) c=$2 ;; esac
+			shift
+		done
+		case $w in
+		lint.yml) list=${STUB_LINT-'[{"event":"push","status":"completed","conclusion":"success"}]'} ;;
+		apt.yml) list=${STUB_APT-'[{"event":"push","status":"completed","conclusion":"success"}]'} ;;
+		*) echo "$STUB_RUN"; exit 0 ;;
+		esac
+		[ "$list" != "gh fails" ] || { echo "gh stub: HTTP 502" >&2; exit 1; }
+		[ "$b $c" = "dev $STUB_SHA" ] || list='[]'
+		printf '%s\n' "$list" | jq -r "$q" ;;
 	"api "*) echo "$STUB_INFO" ;;
 	"run download") shift 2; while [ $# -gt 0 ]; do [ "$1" = -D ] && { mkdir -p "$2"; cp -r "$STUB_ART"/. "$2"/; }; shift; done ;;
 	*) echo "gh stub: $*" >&2; exit 1 ;;
@@ -185,14 +201,16 @@ rel() {
 run_as() { # <artifact set> <run> <repo event branch sha conclusion name [workflow path]>
 	local info=$3
 	[ "$(printf '%s' "$info" | wc -w)" -ge 7 ] || info="$info .github/workflows/packages.yml"
-	export STUB_ART=$work/art-$1 STUB_RUN=$2 STUB_INFO=$info; }
+	# shellcheck disable=SC2086 # the words of info, split on purpose
+	STUB_SHA=$(set -- $info; echo "$4")
+	export STUB_ART=$work/art-$1 STUB_RUN=$2 STUB_INFO=$info STUB_SHA; }
 fresh_target() { rm -rf "$work/t-$1"; mkdir -p "$work/t-$1"; mkdir -p "$work/cfg-$1/dodotux"
 	printf "upload_to='%s/'\nupload_ssh=ssh\n" "$work/t-$1" >"$work/cfg-$1/dodotux/release.conf"; }
 
 # ---------------------------------------------------------------- cases
 
 case_fetch() {
-	step "fetch: only this repository's push or manual runs on dev's history, or scheduled rebuilds, ahead of main"
+	step "fetch: only this repository's push or manual runs on dev's history, ahead of main, with green lint and apt"
 	reset_remote
 	run_as good 1 "$repo push dev $dev success packages"
 	expect "run of dev" pass "CI run 1" "" rel f held fetch &&
@@ -207,9 +225,9 @@ case_fetch() {
 	run_as good 4 "$repo push main $dev success packages"
 	expect "push run of main refused" fail "built main, not dev" "" rel f held fetch 4
 	run_as good 5 "$repo schedule main $older success packages"
-	expect "scheduled rebuild (on main) of a commit on dev" pass "CI run 5" "" rel f held fetch 5
+	expect "a scheduled run on main: refused" fail "is a schedule run" "" rel f held fetch 5
 	run_as good 6 "$repo schedule dev $dev success packages"
-	expect "a scheduled run on dev is not one GitHub makes: refused" fail "built dev, not dev (a schedule run)" "" rel f held fetch 6
+	expect "a scheduled run on dev: refused" fail "is a schedule run" "" rel f held fetch 6
 	reset_remote "$oldest"
 	run_as good 7 "$repo push dev $older success packages"
 	expect "older dev commit by run id" pass "CI run 7" "" rel f held fetch 7
@@ -224,6 +242,39 @@ case_fetch() {
 	reset_remote "$dev"
 	run_as good 11 "$repo push dev $older success packages"
 	expect "a commit main is already past: refused" fail "forward only" "" rel f held fetch 11
+	reset_remote
+	case_gates
+}
+
+# The commit's own lint and apt runs, as gh lists them for it on dev, newest first.
+case_gates() {
+	step "fetch: the commit's lint and apt runs must be green, the newest of them"
+	local s='{"event":"push","status":"completed","conclusion":"success"}'
+	local r='{"event":"push","status":"completed","conclusion":"failure"}'
+	run_as good 12 "$repo push dev $dev success packages"
+	expect "green lint and apt: taken" pass "CI run 12" "" rel f held fetch 12
+	STUB_LINT="[$r]" expect "red lint: refused" fail "lint.yml run of $dev is failure" "" rel f held fetch 12
+	[ "$(cat "$work/commit" 2>/dev/null)" = "$dev" ] && [ -n "$(ls -A "$work/incoming")" ] &&
+		ok "a refused gate leaves the last fetch as it was" ||
+		bad "a refused gate leaves the last fetch as it was: commit $(cat "$work/commit" 2>/dev/null)"
+	STUB_APT="[$r]" expect "red apt: refused" fail "apt.yml run of $dev is failure" "" rel f held fetch 12
+	STUB_LINT='[]' expect "no lint run: refused" fail "no lint.yml run of $dev on dev yet" "" rel f held fetch 12
+	STUB_APT='[]' expect "no apt run: refused" fail "no apt.yml run of $dev on dev yet" "" rel f held fetch 12
+	STUB_LINT='[{"event":"push","status":"in_progress","conclusion":""}]' \
+		expect "lint still running: refused" fail "lint.yml run of $dev is still in_progress" "" rel f held fetch 12
+	STUB_LINT='[{"event":"push","status":"completed","conclusion":"cancelled"}]' \
+		expect "lint cancelled: refused" fail "lint.yml run of $dev is cancelled" "" rel f held fetch 12
+	STUB_LINT="[$r,$s]" expect "newest lint red over an older green one: refused" fail "is failure" "" rel f held fetch 12
+	STUB_LINT="[$s,$r]" expect "newest lint green over an older red one: taken" pass "CI run 12" "" rel f held fetch 12
+	STUB_LINT='[{"event":"pull_request","status":"completed","conclusion":"success"}]' \
+		expect "only a pull request's lint run: refused" fail "no lint.yml run of $dev" "" rel f held fetch 12
+	STUB_LINT='[{"event":"workflow_dispatch","status":"completed","conclusion":"success"}]' \
+		expect "a manual lint run: taken" pass "CI run 12" "" rel f held fetch 12
+	STUB_LINT='gh fails' expect "gh cannot be asked: refused" fail "cannot read the lint.yml runs of $dev" "" rel f held fetch 12
+	STUB_APT='gh fails' expect "gh cannot be asked about apt: refused" fail "cannot read the apt.yml runs of $dev" "" rel f held fetch 12
+	reset_remote "$oldest"
+	run_as good 13 "$repo push dev $older success packages"
+	expect "an older dev commit by run id: its own lint and apt asked" pass "CI run 13" "" rel f held fetch 13
 	reset_remote
 }
 
