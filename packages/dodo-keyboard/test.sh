@@ -125,11 +125,14 @@ check "plugin: follows a switch made elsewhere" "1" "$(logged 'shown RU')"
 check "last, next, prev" "0 1 0" \
 	"$(dodo-keyboard last | cut -f1) $(dodo-keyboard next | cut -f1) $(dodo-keyboard prev | cut -f1)"
 
-# the key is the only plugin, at the left end of the top panel
+# the key is the only plugin, at the left end of the top panel; from (2, previous 0) two clicks
+# go 0 then 2 (next would go 0 then 1, prev 1 then 0)
 dodo-keyboard set 2 > /dev/null
 mark
-at 12 16; wlrctl pointer click left; sleep 0.5
-check "plugin: a click goes back to the previous layout" "0" "$(cur)"
+at 12 16; wlrctl pointer click left; sleep 0.5; first=$(cur)
+wlrctl pointer click left; sleep 0.5
+check "plugin: a click goes back to the previous layout" "0 2" "$first $(cur)"
+dodo-keyboard set 0 > /dev/null
 wait_log "shown EN"
 
 # the list: EN (in use), RU, UA, under the key; the second item by the pointer (items about 26 px

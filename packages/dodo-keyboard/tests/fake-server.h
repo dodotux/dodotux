@@ -23,7 +23,7 @@ void fake_server_pump(FakeServer *server, int timeout_ms);
 
 /* While locked, set and set_relative are ignored, as the compositor does */
 void fake_server_set_locked(FakeServer *server, gboolean locked);
-/* A set brings a new keymap (same layouts, a new serial) instead of the switch */
+/* A set or set_relative brings a new keymap (same layouts, a new serial) before it is made */
 void fake_server_set_renew_on_set(FakeServer *server, gboolean renew);
 /* Switches as a key binding would: every client is told */
 void fake_server_switch(FakeServer *server, uint32_t index);

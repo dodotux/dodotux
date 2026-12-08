@@ -15,6 +15,7 @@ Sources of our Debian packages. Configs ship as `.deb`, so `apt upgrade` updates
 | `labwc` | any | Debian's package rebuilt with our Labwc patches from `labwc/patches/`: renders with SceneFX (needs GLES2), the base for rounded corners and shadows |
 | `dodotux-archive-keyring` | all | The key that signs the Dodotux archive, the APT source for `forky-testing` and a pin that keeps our packages ahead of Debian's (see `apt/`) |
 | `dodo-session` | all | The Dodotux login session: labwc, xfce4-panel and xfdesktop defaults in `/usr/share/dodo/xdg` (found through `XDG_CONFIG_DIRS`, so `~/.config` wins), per-machine monitors in `/etc/dodo/session.conf`, systemd user units |
+| `dodo-keyboard` | any | Our own component (meson, `docs/components.md`): the keyboard layout indicator for xfce4-panel and the `dodo-keyboard` command, clients of the `dodo_keyboard_layout_v1` protocol of our labwc |
 | `dodotux` | all | Metapackage, the Dodotux desktop itself: the session and what a desktop needs around it (sound, network, mounting, an authentication agent, portals, Xwayland), the everyday programs as recommendations; no login screen, nothing tied to Debian |
 | `dodotux-nest` | all | Metapackage, Dodotux Nest: `dodotux`, the archive keyring, the login screen (greetd with tuigreet, `/etc/greetd/dodotux.toml`; its look and sessions in `/etc/greetd/dodotux-tuigreet.toml`), zram swap, and Dodotux as dpkg's vendor and in `/etc/os-release` (`NAME="Dodotux Nest"`, `ID=dodotux`, `ID_LIKE=debian`; base-files' file is diverted and comes back on remove); GRUB keeps Debian's name, so its EFI directory stays `debian`. Never touches disks or swap partitions; it takes the place of `dodobian-desktop`, the package of the old name (they conflict) |
 
@@ -28,7 +29,8 @@ A directory with `debian/` is our own package. When its `debian/source/format` i
 a component of ours laid out by [docs/components.md](../docs/components.md): its version is its own
 and the Debian revision ours, and the orig tarball holds the files git knows in the directory,
 without `debian/` (stage them before a build), packed with the time of the first changelog entry of
-the version, so a new revision packs the same bytes. A directory with `upstream` and `debian/` packages a
+the version. The revision is always `-1`: any change is a new version of the component, because the
+archive refuses other bytes under an orig name it already has. A directory with `upstream` and `debian/` packages a
 project that is not in Debian: `upstream` names the release tarball and its sha256, `build.sh` fetches
 it on the host, refuses it if the sum differs, and builds it with our `debian/` on top. A directory with `series` is a Debian package rebuilt
 with our patches: `build.sh` fetches the source from the archive, adds the patches listed in `series`
@@ -44,7 +46,7 @@ top-level `brand/` directory are listed in its `brand.list`.
 
 Any failed check fails the build:
 
-- every `*.xml` in our own packages passes `xmllint`, every `*.json` passes `jq` (strict JSON, so no
+- every `*.xml` in our own packages (not components, whose XML their build reads) passes `xmllint`, every `*.json` passes `jq` (strict JSON, so no
   comments: a broken config would otherwise start silently at login);
 - `lintian` finds no errors (warnings and info are printed, not fatal);
 - the binary packages install, remove and purge in a second clean container, leaving no files behind;

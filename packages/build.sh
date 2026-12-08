@@ -15,9 +15,10 @@
 #                               our own component (docs/components.md): its version is its own and
 #                               the Debian revision ours. The orig tarball holds the files git knows
 #                               in the package directory, without debian/, packed in the container
-#                               with fixed owners, times and modes: a new Debian revision packs the
-#                               same files into the same bytes (the time is that of the first
-#                               debian/changelog entry of the version).
+#                               with fixed owners, times and modes (the time of the first
+#                               debian/changelog entry of the version). The revision is always -1:
+#                               the archive refuses other bytes under an orig name it already has,
+#                               and nothing here can tell that only debian/ changed.
 #   packages/<package>/upstream a project that is not in Debian, packaged by us: the file names the
 #                               release tarball (url) and its sha256; it is fetched and checked on
 #                               the host before the build, and our debian/ goes on top. The upstream
@@ -145,6 +146,8 @@ main_files() {
 }
 if [ "$kind" = component ]; then
   command -v git >/dev/null || { echo "build.sh: git is missing: could not list the files of $pkg" >&2; exit 2; }
+  ver=$(sed -n '1s/^[^ ]* (\([^)]*\)).*/\1/p' "$dir/debian/changelog")
+  case $ver in *-1) ;; *) echo "$dir/debian/changelog: '$ver': an own component is always revision -1 (its orig holds every file but debian/); change the component's version" >&2; exit 1 ;; esac
   main_files
 fi
 if [ "$kind" = components ]; then

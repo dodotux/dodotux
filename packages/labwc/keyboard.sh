@@ -23,8 +23,8 @@
 #   plain   us,ru, no <layoutOnLock>: the lock leaves the layout alone;
 #   one     us alone, <layoutOnLock>3</layoutOnLock>: the state (the code of a single layout), and
 #           the lock says there is no layout 3;
-#   bad     <layoutOnLock>x</layoutOnLock> is refused with a message; us,,ru gives three layouts, the
-#           middle one without a name and without a code;
+#   bad     <layoutOnLock>x</layoutOnLock> is refused with a message; us,,ru with the variants ,intl
+#           gives three layouts, the middle one without a name, a code or a variant;
 #   variants us,us,ru with the variants ,intl: each layout gets the variant at its place, the last
 #           one, which has none, the default;
 #   five    us,ru,ua,de,fr with a variant: the keymap holds four layouts, the codes do not match
@@ -89,7 +89,7 @@ if [ "$MODE" = one ]; then
 fi
 if [ "$MODE" = bad ]; then
 	check "layoutOnLock x: said so" "1" "$(grep -c 'invalid value for <layoutOnLock>' "$RUN/log")"
-	check "us,,ru: a layout without a name and without a code" "us:English (US),:,ru:Russian current=0 previous=0 locks=0,0" "$(kb state)"
+	check "us,,ru with ,intl: the middle layout without a name, a code or a variant" "us:English (US),:,ru:Russian current=0 previous=0 locks=0,0" "$(kb state)"
 	echo DONE; labwc --exit; exit
 fi
 if [ "$MODE" = variants ]; then
@@ -111,18 +111,19 @@ if [ "$MODE" = plain ]; then
 	echo DONE; labwc --exit; exit
 fi
 if [ "$MODE" = global ]; then
-	kb set 2 >/dev/null; kb set 0 >/dev/null
+	# (0, previous 1) before the lock; on the lock screen a key goes to 2, which is neither
+	kb set 1 >/dev/null; kb set 0 >/dev/null
 	lock
 	check "global: layoutOnLock under the lock" "1" "$(cur)"
 	kb set 2 >/dev/null
 	check "under the lock a client's set is ignored" "1" "$(cur)"
 	kb rel next >/dev/null
 	check "under the lock a client's set_relative is ignored" "1" "$(cur)"
-	key F9
-	check "under the lock a key binding allowed when locked still switches" "0" "$(cur)"
+	key F5
+	check "under the lock a key binding allowed when locked still switches" "2" "$(cur)"
 	unlock
 	check "global: the layout back after the unlock" "0" "$(cur)"
-	check "global: last after the unlock is the one before the lock" "2" "$(rel last)"
+	check "global: last after the unlock is the one before the lock" "1" "$(rel last)"
 	kb set 2 >/dev/null
 	lock; touch "$RUN/ctl/die"; sleep 0.5
 	check "a locker gone without unlocking: still layoutOnLock" "1" "$(cur)"
@@ -265,12 +266,12 @@ for MODE in window global plain one bad variants five; do
 		global) layouts=us,ru,ua; keyboard='<layoutOnLock>1</layoutOnLock>' ;;
 		plain) layouts=us,ru; keyboard='' ;;
 		one) layouts=us; keyboard='<layoutOnLock>3</layoutOnLock>' ;;
-		bad) layouts=us,,ru; keyboard='<layoutOnLock>x</layoutOnLock>' ;;
+		bad) layouts=us,,ru; variants=,intl; keyboard='<layoutOnLock>x</layoutOnLock>' ;;
 		variants) layouts=us,us,ru; variants=,intl; keyboard='' ;;
 		five) layouts=us,ru,ua,de,fr; variants=,,,neo; keyboard='' ;;
 	esac
 	printf 'XKB_DEFAULT_LAYOUT=%s\n' "$layouts" > "$run/config/environment"
-	case $MODE in variants | five) printf 'XKB_DEFAULT_VARIANT=%s\n' "$variants" >> "$run/config/environment" ;; esac
+	case $MODE in bad | variants | five) printf 'XKB_DEFAULT_VARIANT=%s\n' "$variants" >> "$run/config/environment" ;; esac
 	cat > "$run/config/rc.xml" <<EOF
 <?xml version="1.0"?>
 <labwc_config>
@@ -280,7 +281,7 @@ for MODE in window global plain one bad variants five; do
     <keybind key="A-F6"><action name="SetKeyboardLayout" to="last"/></keybind>
     <keybind key="A-F7"><action name="SetKeyboardLayout" to="7"/></keybind>
     <keybind key="A-F8" allowWhenLocked="yes"><action name="SetKeyboardLayout" to="next"/></keybind>
-    <keybind key="A-F9" allowWhenLocked="yes"><action name="SetKeyboardLayout" to="prev"/></keybind>
+    <keybind key="A-F9"><action name="SetKeyboardLayout" to="prev"/></keybind>
     <keybind key="A-F10"><action name="SetKeyboardLayout" to="foo"/></keybind>
     <keybind key="A-F11"><action name="SetKeyboardLayout" to=""/></keybind>
     <keybind key="A-F12"><action name="SetKeyboardLayout" to="4294967297"/></keybind>

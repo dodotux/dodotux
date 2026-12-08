@@ -178,6 +178,20 @@ test_keymap_changed(void)
 	fake_server_free(server);
 }
 
+/* A relative switch has no serial: made in the new keymap, it is done */
+static void
+test_keymap_changed_relative(void)
+{
+	FakeServer *server = fake_server_new(TRUE, three);
+	fake_server_set_renew_on_set(server, TRUE);
+	Run r = RUN(server, "next");
+	g_assert_cmpint(r.status, ==, 0);
+	g_assert_cmpstr(r.out, ==, "1\tcurrent\tRU\tru\t\tRussian\n");
+	g_assert_cmpstr(r.err, ==, "");
+	run_clear(&r);
+	fake_server_free(server);
+}
+
 /* K5: no protocol, no compositor, bad arguments: could not do it */
 static void
 test_could_not(void)
@@ -237,6 +251,7 @@ main(int argc, char **argv)
 	g_test_add_func("/cli/no-such-layout", test_no_such_layout);
 	g_test_add_func("/cli/locked", test_locked);
 	g_test_add_func("/cli/keymap-changed", test_keymap_changed);
+	g_test_add_func("/cli/keymap-changed-relative", test_keymap_changed_relative);
 	g_test_add_func("/cli/could-not", test_could_not);
 	g_test_add_func("/cli/menu", test_menu);
 	int rc = g_test_run();

@@ -177,7 +177,8 @@ main(int argc, char **argv)
 		goto out;
 	}
 	print_layout(state, state->current);
-	if (state->serial != serial) {
+	/* A relative switch carries no serial: the compositor made it in the new keymap */
+	if (is_set && state->serial != serial) {
 		fprintf(stderr, "dodo-keyboard: the keymap changed meanwhile: layout %u is another"
 			" layout now, nothing was switched to it\n", target);
 		rc = 1;

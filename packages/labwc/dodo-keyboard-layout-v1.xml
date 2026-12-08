@@ -54,6 +54,10 @@
       connection, so a client checks an index against the state of its
       serial before sending it.
 
+      The group of events a request causes is sent before the compositor
+      handles the client's next request: a client that waits for the answer
+      to a wl_display.sync sent after a request has seen what it did.
+
       While the session is locked, set and set_relative are ignored, whatever
       they carry: the lock screen is no place for a switch from another
       client. Key bindings the compositor allows when locked still switch.

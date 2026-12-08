@@ -108,13 +108,14 @@ show(Indicator *ind, const DkState *state)
 	g_free(ind->label);
 	ind->label = label;
 	ind->caps = state->caps;
+	/* Every time: a new keymap may give the same label to a layout of another name */
+	const char *name = state->layouts[state->current].name;
+	gtk_widget_set_tooltip_text(ind->button, *name ? name : label);
 	if (same) {
 		return;
 	}
 	ind->shown = TRUE;
 	g_debug("shown %s%s", label, state->caps ? " caps" : "");
-	const char *name = state->layouts[state->current].name;
-	gtk_widget_set_tooltip_text(ind->button, *name ? name : label);
 	fit_key(ind);
 	gtk_widget_show(ind->button);
 	gtk_widget_queue_draw(ind->key);
@@ -230,6 +231,10 @@ static void
 free_data(XfcePanelPlugin *plugin, Indicator *ind)
 {
 	dk_client_free(ind->client);
+	/* GTK emits deactivate while it destroys an open menu: that must not queue an idle on ind */
+	if (ind->menu) {
+		g_signal_handlers_disconnect_by_data(ind->menu, ind);
+	}
 	g_clear_handle_id(&ind->menu_idle, g_source_remove);
 	g_clear_pointer(&ind->menu, gtk_widget_destroy);
 	g_free(ind->label);

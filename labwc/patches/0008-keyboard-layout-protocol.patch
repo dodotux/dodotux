@@ -127,10 +127,10 @@ index f5c8829..d61e4aa 100644
  	struct region *tiled_region;
 diff --git a/protocols/dodo-keyboard-layout-v1.xml b/protocols/dodo-keyboard-layout-v1.xml
 new file mode 100644
-index 0000000..4509956
+index 0000000..333cb8e
 --- /dev/null
 +++ b/protocols/dodo-keyboard-layout-v1.xml
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,161 @@
 +<?xml version="1.0" encoding="UTF-8"?>
 +<protocol name="dodo_keyboard_layout_v1">
 +  <copyright>
@@ -186,6 +186,10 @@ index 0000000..4509956
 +      or a how that is not a value of the enum. Both errors end the
 +      connection, so a client checks an index against the state of its
 +      serial before sending it.
++
++      The group of events a request causes is sent before the compositor
++      handles the client's next request: a client that waits for the answer
++      to a wl_display.sync sent after a request has seen what it did.
 +
 +      While the session is locked, set and set_relative are ignored, whatever
 +      they carry: the lock screen is no place for a switch from another
@@ -434,10 +438,10 @@ index 6ca8813..653a597 100644
  	if (kb->modifiers.group == layout) {
 diff --git a/src/keyboard-layout.c b/src/keyboard-layout.c
 new file mode 100644
-index 0000000..9e14f95
+index 0000000..012fbcb
 --- /dev/null
 +++ b/src/keyboard-layout.c
-@@ -0,0 +1,498 @@
+@@ -0,0 +1,499 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * The keyboard layout of the seat for clients (dodo_keyboard_layout_v1), the
@@ -564,7 +568,8 @@ index 0000000..9e14f95
 +/*
 + * Codes are only given when they name the layouts of the keymap one by one.
 + * Variants go with them by place: libxkbcommon gives the default variant to
-+ * a layout without one and drops variants past the last layout.
++ * a layout without one and drops variants past the last layout. A layout
++ * without a code gets no variant either: alone, it names nothing.
 + */
 +static void
 +read_codes(void)
@@ -588,7 +593,7 @@ index 0000000..9e14f95
 +	}
 +	state.variants = znew_n(*state.variants, n);
 +	for (size_t i = 0; i < n; i++) {
-+		state.variants[i] = xstrdup(i < nr_variants ? variants[i] : "");
++		state.variants[i] = xstrdup(i < nr_variants && *codes[i] ? variants[i] : "");
 +	}
 +	free_list(variants, nr_variants);
 +	state.codes = codes;

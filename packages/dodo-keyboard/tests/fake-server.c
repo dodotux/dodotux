@@ -116,6 +116,9 @@ handle_set_relative(struct wl_client *client, struct wl_resource *resource, uint
 	if (server->locked || n < 2) {
 		return;
 	}
+	if (server->renew_on_set) {
+		renew(server);
+	}
 	switch (how) {
 	case DODO_KEYBOARD_LAYOUT_V1_HOW_LAST:
 		fake_server_switch(server, server->previous);

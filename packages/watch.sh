@@ -194,7 +194,8 @@ base() {
 	esac
 }
 
-# The packages of this tree and their kind, told apart as packages/build.sh tells them.
+# The packages of this tree and their kind, told apart as packages/build.sh tells them (its own
+# components, debian/source/format 3.0 (quilt), count as own here: the watch treats them alike).
 for d in "$root"/packages/*/; do
 	[ -d "$d" ] || continue
 	p=$(basename "$d")
