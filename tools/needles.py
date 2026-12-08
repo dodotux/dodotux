@@ -168,20 +168,24 @@ def tail(path, lines=2):
     return " / ".join(text[-lines:])
 
 
-def labels(lines, prefix):
-    """The labels of the lines '<prefix> <label>' and '<prefix>: <label>', in order."""
-    pattern = re.compile(re.escape(prefix) + r":? (.*)")
+def labels(lines, prefix, empty=False):
+    """The labels of the lines that are the prefix, alone or before ':' or a space ('FAIL', 'FAIL:adds',
+    'FAIL adds'; not 'FAILURES: 0'), in order. A line with no label counts only when empty is true: a
+    bare failed line is a failure, a bare passed line names no check."""
+    pattern = re.compile(re.escape(prefix) + r"(?::|\s|$)\s*(.*)")
     found = []
     for line in lines:
         m = pattern.fullmatch(line)
-        if m and m.group(1).strip():
+        if m and (empty or m.group(1).strip()):
             found.append(m.group(1).strip())
     return found
 
 
 def about(label, known):
     """The check a failed line's label is about: the longest known check that is the whole label or
-    begins it before anything but a letter or a digit; None when no check the test knows is."""
+    begins it before anything but a letter or a digit; None when no check the test knows is.
+    A limit: with checks 'adds' and 'adds: negatives', a failed 'adds' whose detail begins
+    ': negatives' is read as the longer one. Name checks so that no detail repeats another's name."""
     best = None
     for check in known:
         if label == check or (label.startswith(check) and not label[len(check)].isalnum()):
@@ -259,7 +263,7 @@ def attempt(n, test, copy, marks, known, timeout):
         if STOP.is_set():
             return "NO TEST", "interrupted", []
         lines = out.read_text(encoding="utf-8", errors="replace").splitlines()
-        failed = labels(lines, marks[1])
+        failed = labels(lines, marks[1], empty=True)
         if rc not in (0, 1):
             why = f"exit {rc}" if rc >= 0 else f"killed by signal {-rc}"
             return "NO TEST", f"{why}: no answer; stderr: {tail(err)}", []

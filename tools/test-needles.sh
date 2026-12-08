@@ -64,6 +64,11 @@ sed "s/printf 'FAIL %s: got/printf 'FAIL %s got/" "$r/t/test-calc.sh" >"$r/t/tes
 sed -e 's/echo "PASS /echo "PASS: /' -e "s/printf 'FAIL %s/printf 'FAIL: %s/" "$r/t/test-calc.sh" >"$r/t/test-colon.sh"
 # A failed line about no check the test passes: "FAIL broken adds" for "PASS adds".
 sed "s/printf 'FAIL %s: got/printf 'FAIL broken %s: got/" "$r/t/test-calc.sh" >"$r/t/test-other.sh"
+# No space after the mark: "FAIL:adds: got 0".
+sed "s/printf 'FAIL %s: got/printf 'FAIL:%s: got/" "$r/t/test-calc.sh" >"$r/t/test-nospace.sh"
+# A bare failed line, and still exit 0.
+# shellcheck disable=SC2016 # sed programs; $f is the test's own
+sed 's/^echo "FAILURES: \$f"$/echo "FAILURES: $f"; echo FAIL/' "$r/t/test-calc.sh" | sed 's/^\[ "\$f" = 0 \]$/true/' >"$r/t/test-bare.sh"
 # A check passed twice under one name.
 sed 's/^c "negates" "neg 4" -4$/c "adds" "neg 4" -4/' "$r/t/test-calc.sh" >"$r/t/test-dup.sh"
 # Two checks, one the start of the other's name before a colon: a failed line about the longer one
@@ -109,6 +114,8 @@ run() {
 	[ "$left" = 0 ] || why="$why; $left copies left behind"
 	[ -z "${errwant:-}" ] || grep -qF -- "$errwant" "$work/err" || why="$why; no '$errwant' on stderr"
 	if [ -z "$why" ]; then ok "$label"; else bad "$label: $why; err: $(tail -n 2 "$work/err" | tr '\n' ' ')"; fi
+	# A shell in POSIX mode (bash as macOS sh) keeps "errwant=... run" after the call: clear it here.
+	errwant=
 }
 head='"test": "t/test-calc.sh", "copy": ["t/calc.sh", "t/test-calc.sh"]'
 # shellcheck disable=SC2016 # JSON with shell code in it, kept literal
@@ -139,6 +146,8 @@ run "'FAIL: adds: got 0' after 'PASS: adds': red" 0 "| red (=1" "$(calc test-col
 div='{"file": "t/calc.sh", "old": "*) echo \"calc: unknown operation\"", "new": "div) echo 6 ;;\n*) echo \"calc: unknown operation\"", "check": "refuses"}'
 run "a failed line about the longer of two checks is not about the shorter: GREEN" 1 "| GREEN (=1" "$(calc test-two.sh "$div")"
 run "... and the longer one is red" 0 "| red (=1" "$(calc test-two.sh "$(printf '%s' "$div" | sed 's/"check": "refuses"/"check": "refuses: an unknown operation"/')")"
+run "'FAIL:adds: got 0', no space after the mark: red" 0 "| red (=1" "$(calc test-nospace.sh "$zero")"
+errwant="the unbroken test fails" run "a bare FAIL line, though the test exits 0: the unbroken run is refused" 2 "| =0" "$(calc test-bare.sh "$zero")"
 run "a failed line about no check the test passes: GREEN, and the note names it" 1 "| GREEN (=1;about no check the test knows: broken adds=1" "$(calc test-other.sh "$zero")"
 run "passed lines marked as the file says (pass): red" 0 "| red (=1" "$(calc test-ok.sh "$zero" '"pass": "OK", ')"
 errwant="is not a check the unbroken test passes (no 'PASS adds' line)" run "... and without it no check is known: refused" 2 "| =0" "$(calc test-ok.sh "$zero")"
@@ -205,10 +214,12 @@ rm -f "$work/slow.pid"
 runner=$!
 n=0
 until [ -s "$work/slow.pid" ]; do n=$((n + 1)); [ "$n" -le 100 ] || break; sleep 0.1; done
-kill -HUP "$runner" 2>/dev/null || true
+# The HUP must reach a runner whose needle is running, or the case proves nothing.
+sent=no
+if [ -s "$work/slow.pid" ] && kill -HUP "$runner" 2>/dev/null; then sent=yes; fi
 wait "$runner" && rc=0 || rc=$?
-if [ "$rc" = 1 ] && grep -qF '| GREEN (' "$work/out"; then ok "HUP ignored by the caller: the run goes on to its table"
-else bad "HUP ignored by the caller: the run goes on to its table: exit $rc; err: $(tail -n 1 "$work/err")"; fi
+if [ "$sent" = yes ] && [ "$rc" = 1 ] && grep -qF '| GREEN (' "$work/out"; then ok "HUP ignored by the caller: the run goes on to its table"
+else bad "HUP ignored by the caller: the run goes on to its table: HUP sent while a needle ran: $sent, exit $rc; err: $(tail -n 1 "$work/err")"; fi
 
 echo "== order, --only, output"
 run "five at once: rows in file order" 0 "| 1 | =1;| 2 | =1;| 3 | =1;| 4 | =1;| 5 | =1;needles: 5 red=1" "{$head, \"needles\": [$red, $red, $red, $red, $red]}" -j 4
