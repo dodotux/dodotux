@@ -15,13 +15,15 @@ format of their own.
    from no file of its own. One exception: the compositor's `rc.xml`, inherited from Labwc, a layer
    for those who know it, where the user's file wins over ours.
 3. **Foreign programs read files at their own paths.** A default that no setting changes ships as a
-   file of the package under `/usr/share/dodo/xdg/`, a layer of `XDG_CONFIG_DIRS` below the user's
-   own. What follows from a setting is written by the bridge into `$XDG_RUNTIME_DIR/dodo/xdg/`, a
-   layer above the package's. The bridge is one program, run by whoever changes a setting (the
-   settings window, the command line) and at the start of a session; it does not stay running.
-4. **Layers.** A key takes the schema's default (sensible on any system), over it the distribution's
-   `.gschema.override` (Dodotux Nest ships its own in `dodotux-nest`), over that the user's choice.
-   An administrator may lock a key, and then the user cannot change it.
+   file of the package at the path the program reads; for a program that reads `XDG_CONFIG_DIRS`,
+   under `/usr/share/dodo/xdg/`, a layer below the user's own. What follows from a setting goes into
+   `$XDG_RUNTIME_DIR/dodo/xdg/`, a layer above the package's, written by the bridge: one program,
+   run by whoever changes a setting (the settings window, the command line) and at the start of a
+   session; it does not stay running.
+4. **Layers.** A key takes the schema's default (sensible on any system); over it the
+   `.gschema.override` files packages ship, the desktop's own and then a distribution's (Dodotux
+   Nest's go in `dodotux-nest`); over that the user's choice. An administrator may lock a key, and
+   then the user cannot change it.
 5. **A key never changes its meaning.** To rename a key or change its type, add a new key and migrate
    at the start of a session; each migration records what it did in the component's state and has a
    test of its own.
@@ -45,29 +47,36 @@ packaging, and files read only while a package is built.
 ## The check
 
 `tools/check-file-kinds.sh` runs in the pre-commit hook and in CI. It reads `packages/file-kinds`
-and the file names from the index, so it judges what is being committed. Each line is
-`<pattern> <kind> [<program>]`; a pattern is a shell pattern over the path from the repository's
-root, and `*` crosses `/`.
+and the file names from the tree the index would commit, so it judges what is being committed.
+Each line is `<path> <kind> [<program>]`: the path from the repository's root, written out and never
+a pattern, so that every new file shows in the list's diff.
 
 | Kind | What | Example |
 |---|---|---|
 | `settings` | a GSettings schema or override | `etc/20_dodo-session.gschema.override` |
 | `config <program>` | configuration a foreign program reads | `xdg/fuzzel/fuzzel.ini` (fuzzel) |
-| `data` | the look and other content | `gtk/*.css`, icons, `.desktop` entries |
-| `code` | programs and scripts that are installed | `libexec/*` |
+| `data` | the look and other content | `gtk/apps-light.css`, icons, `.desktop` entries |
+| `code` | programs and scripts that are installed | `libexec/lock` |
 | `test` | tests | `test.sh` |
-| `build` | read only while building, never installed | `test-with`, `*.in` |
+| `build` | read only by our tools (the build, the theme generator), never installed | `test-with`, `gtk/apps.css.in` |
 | `packaging` | files of `debian/` | `debian/control` |
 
-It covers `packages/dodo-*`, `packages/chamarel-*` and `packages/dodotux*`, and refuses: a file no
-line names, a file two lines name, a line that names no file, and a `config` line whose program is
-ours. Whether a file has the right kind is for review: the list is kept by people. The check does
-not see what a program's code reads; a component that parses a file of its own breaks rule 2 all
-the same.
+It covers `packages/dodo-*`, `packages/chamarel-*`, `packages/dodotux*` and `packages/libdodo*`,
+and refuses: a file no line names, a file two lines name, a line that names no file, and a `config`
+line whose program is ours. Whether a file has the right kind is for review: the list is kept by
+people. The check does not see what a program's code reads; a component that parses a file of its
+own breaks rule 2 all the same.
 
 ## Today
 
-- `dodo-session` reads `/etc/dodo/session.conf` (`primary=`, `lock-background=`), the one
-  configuration format of our own the check lets through. It moves into a schema with the settings
-  window and takes no new keys before then.
+- `dodo-session` reads `/etc/dodo/session.conf` and the user's `~/.config/dodo/session.conf`,
+  which wins (`primary=`, `lock-background=`): the one configuration format of our own the check
+  lets through. It moves into a schema with the settings window and takes no new keys before then.
+- There is no bridge yet: `dodo-session` writes `$XDG_RUNTIME_DIR/dodo/xdg/` itself at login, from
+  `session.conf` and the monitors present.
+- At the first login `dodo-session` sets mc's skin once in the user's own mc settings, and never
+  again.
+- Its state is not yet under `dodo/<component>/`: `~/.local/state/dodo-session.log` and
+  `~/.local/state/dodo/mc-skin`. It moves when `dodo-session` takes the layout of
+  [components.md](components.md).
 - When the compositor becomes ours, `rc.xml` gets its program and its exception in the check.
