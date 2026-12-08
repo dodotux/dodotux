@@ -69,6 +69,8 @@ sed "s/printf 'FAIL %s: got/printf 'FAIL:%s: got/" "$r/t/test-calc.sh" >"$r/t/te
 # A bare failed line, and still exit 0.
 # shellcheck disable=SC2016 # sed programs; $f is the test's own
 sed 's/^echo "FAILURES: \$f"$/echo "FAILURES: $f"; echo FAIL/' "$r/t/test-calc.sh" | sed 's/^\[ "\$f" = 0 \]$/true/' >"$r/t/test-bare.sh"
+# A bare failed line when a check fails, nothing after the mark.
+sed "s/printf 'FAIL %s: got %s \\\\377\\\\n' \"\$1\" \"\$got\"/echo FAIL/" "$r/t/test-calc.sh" >"$r/t/test-barefail.sh"
 # A check passed twice under one name.
 sed 's/^c "negates" "neg 4" -4$/c "adds" "neg 4" -4/' "$r/t/test-calc.sh" >"$r/t/test-dup.sh"
 # Two checks, one the start of the other's name before a colon: a failed line about the longer one
@@ -148,6 +150,7 @@ run "a failed line about the longer of two checks is not about the shorter: GREE
 run "... and the longer one is red" 0 "| red (=1" "$(calc test-two.sh "$(printf '%s' "$div" | sed 's/"check": "refuses"/"check": "refuses: an unknown operation"/')")"
 run "'FAIL:adds: got 0', no space after the mark: red" 0 "| red (=1" "$(calc test-nospace.sh "$zero")"
 errwant="the unbroken test fails" run "a bare FAIL line, though the test exits 0: the unbroken run is refused" 2 "| =0" "$(calc test-bare.sh "$zero")"
+run "a bare failed line when a check fails: GREEN, and the note says so" 1 "| GREEN (=1;(a bare failed line)=1" "$(calc test-barefail.sh "$zero")"
 run "a failed line about no check the test passes: GREEN, and the note names it" 1 "| GREEN (=1;about no check the test knows: broken adds=1" "$(calc test-other.sh "$zero")"
 run "passed lines marked as the file says (pass): red" 0 "| red (=1" "$(calc test-ok.sh "$zero" '"pass": "OK", ')"
 errwant="is not a check the unbroken test passes (no 'PASS adds' line)" run "... and without it no check is known: refused" 2 "| =0" "$(calc test-ok.sh "$zero")"

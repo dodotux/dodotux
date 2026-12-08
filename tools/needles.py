@@ -275,7 +275,7 @@ def attempt(n, test, copy, marks, known, timeout):
         checks = [about(f, known) for f in failed]
         if n["check"] in checks:
             return "red", f"{len(failed)} failed", []
-        stray = [f for f, c in zip(failed, checks) if c is None]
+        stray = [f or "(a bare failed line)" for f, c in zip(failed, checks) if c is None]
         unknown = f"; {len(stray)} about no check the test knows: {stray[0]}" if stray else ""
         if "twice" in n:
             return "twice", n["twice"] + unknown, []
