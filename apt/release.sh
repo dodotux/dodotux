@@ -117,11 +117,18 @@ take() { # <dir> <arch of the build>
 	done
 }
 
-# A gh call that hangs is cut off (docs/shell.md 27): by timeout, or gtimeout from coreutils on a Mac;
-# without either the call runs unbounded, and the operator of an interactive release sees it hang.
+# A gh call that hangs is cut off (docs/shell.md 27): by timeout, or gtimeout from coreutils on a Mac,
+# in the foreground where it can (GNU), so Ctrl-C still reaches gh; without either the call runs
+# unbounded, and green() says so.
 limit=
 for t in timeout gtimeout; do
-	if command -v "$t" >/dev/null 2>&1; then limit="$t ${DODOTUX_GH_TIMEOUT:-60}"; break; fi
+	command -v "$t" >/dev/null 2>&1 || continue
+	if "$t" --foreground 5 true >/dev/null 2>&1; then
+		limit="$t --foreground ${DODOTUX_GH_TIMEOUT:-60}"
+	else
+		limit="$t ${DODOTUX_GH_TIMEOUT:-60}"
+	fi
+	break
 done
 
 # A release takes a commit only when its other checks are green too: every push or manual run of
@@ -130,6 +137,7 @@ done
 # adding one. No run, a run still going, a red or cancelled one, or gh failing all refuse: what could
 # not be asked never reads as green. Each refusal says what to do.
 green() { # <workflow file> <commit> <the commit dev points at>
+	[ -n "$limit" ] || echo "no timeout or gtimeout here: asking GitHub without a time limit" >&2
 	# shellcheck disable=SC2086 # $limit is empty or a command and its seconds
 	g=$($limit gh run list -R "$repo" --workflow "$1" --branch "$from" --commit "$2" --limit 100 \
 		--json databaseId,event,status,conclusion -q '[.[] | select(.event == "push" or .event == "workflow_dispatch")]

@@ -43,6 +43,8 @@ say() { printf '%s\n' "$*"; }
 step() { say "== $*"; }
 ok() { say "PASS $*"; }
 bad() { say "FAIL $*"; failures=$((failures + 1)); }
+skipped=
+skip() { skipped="$skipped${skipped:+; }$*"; }
 in_image() { docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$work:/w" "$image" sh -euc "$1"; }
 
 # Run a command and judge it: <label> <want: pass|fail> <pattern in output> <stdin> <cmd...>
@@ -297,7 +299,14 @@ case_gates() {
 	STUB_LINT='[{"databaseId":7,"event":"workflow_dispatch","status":"completed","conclusion":"success"}]' \
 		expect "a manual lint run: taken" pass "CI run 12" "" rel f held fetch 12
 	STUB_LINT='gh fails' expect "gh cannot be asked: refused" fail "cannot read the lint.yml runs of $dev" "" rel f held fetch 12
-	DODOTUX_GH_TIMEOUT=2 STUB_LINT='gh hangs' expect "gh hangs: refused at the timeout" fail "GitHub did not answer about the lint.yml runs of $dev in 2 s" "" rel f held fetch 12
+	if command -v timeout >/dev/null || command -v gtimeout >/dev/null; then
+		started=$(date +%s)
+		DODOTUX_GH_TIMEOUT=2 STUB_LINT='gh hangs' expect "gh hangs: refused at the timeout" fail "GitHub did not answer about the lint.yml runs of $dev in 2 s" "" rel f held fetch 12
+		took=$(($(date +%s) - started))
+		[ "$took" -lt 20 ] && ok "gh hangs: cut off in seconds" || bad "gh hangs: cut off in seconds: took $took s"
+	else
+		skip "gh hangs: no timeout or gtimeout here"
+	fi
 	STUB_LINT='[{"databaseId":6,"event":"push","status":"completed","conclusion":""}]' \
 		expect "lint completed without a conclusion: refused, saying so" fail "lint.yml run 6 of $dev is without a conclusion" "" rel f held fetch 12
 	STUB_APT='gh fails' expect "gh cannot be asked about apt: refused" fail "cannot read the apt.yml runs of $dev" "" rel f held fetch 12
@@ -488,5 +497,9 @@ for c in "$@"; do
 	*) say "no such case: $c"; exit 2 ;;
 	esac
 done
+if [ -n "$skipped" ]; then
+	say "SKIPPED (a tool is missing): $skipped"
+	[ "${CI:-}" != true ] || bad "cases skipped in CI: $skipped"
+fi
 say "== $failures failed"
 [ "$failures" = 0 ]
