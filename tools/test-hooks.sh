@@ -35,10 +35,12 @@ printf '# test list\nzebrafinch\n' >"$(git rev-parse --git-path info/forbidden-w
 export DODOTUX_HOOK_TEST=1
 cyr=$(printf '\320\224\320\276\320\264\320\276')
 
-# <label> <want: pass|fail> <message>: commit what is staged; a refused commit is unstaged again.
+# <label> <want: pass|fail> <message> [text the hook's output must hold]: commit what is staged; a
+# refused commit is unstaged again.
 commit() {
 	out=$(git commit -q -m "$3" 2>&1) && rc=0 || rc=$?
-	if { [ "$2" = pass ] && [ "$rc" = 0 ]; } || { [ "$2" = fail ] && [ "$rc" != 0 ]; }; then ok "$1"
+	if { { [ "$2" = pass ] && [ "$rc" = 0 ]; } || { [ "$2" = fail ] && [ "$rc" != 0 ]; }; } &&
+		{ [ -z "${4:-}" ] || printf '%s\n' "$out" | grep -qF -- "$4"; }; then ok "$1"
 	else bad "$1 (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
 	git reset -q --hard HEAD
 	git clean -qfd
@@ -145,7 +147,8 @@ put packages/file-kinds "packages/dodo-x/a.ini config fuzzel"
 commit "a file of our packages no line names: refused" fail "chore: add an unnamed file"
 put packages/dodo-x/foo.json "{}"
 printf '#!/bin/sh\nexit 0\n' >tools/check-file-kinds.sh
-commit "the check being committed judges, not an unstaged edit of it" fail "chore: an unnamed file past an edited check"
+commit "the check being committed judges, not an unstaged edit of it" fail "chore: an unnamed file past an edited check" \
+	"packages/dodo-x/foo.json: no line of packages/file-kinds names it"
 put packages/dodo-x/a.ini "changed"
 git rm -q packages/file-kinds
 commit "a file of our packages without packages/file-kinds: refused" fail "chore: add a file, no list"

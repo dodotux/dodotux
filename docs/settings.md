@@ -49,7 +49,8 @@ packaging, and files read only while a package is built.
 `tools/check-file-kinds.sh` runs in the pre-commit hook and in CI. It reads `packages/file-kinds`
 and the file names from the tree the index would commit, so it judges what is being committed.
 Each line is `<path> <kind> [<program>]`: the path from the repository's root, written out and never
-a pattern, so that every new file shows in the list's diff.
+a pattern, so that every new file shows in the list's diff. A file that a standard defines and many
+programs read names the standard instead of one program: `os-release`.
 
 | Kind | What | Example |
 |---|---|---|

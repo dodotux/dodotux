@@ -12,7 +12,8 @@
 #
 # Both the list and the file names come from the tree the index would commit (git write-tree, so
 # GIT_INDEX_FILE is honoured and a file added with `git add -N` is not in it); in CI the index is the
-# checkout.
+# checkout. write-tree stores the tree's objects in the repository, as git commit does; nothing else
+# is written.
 #
 # Usage: tools/check-file-kinds.sh
 # Exit: 0 every file named once, 1 the list or a file breaks the rules (printed), 2 could not check
@@ -29,7 +30,7 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/check-file-kinds.XXXXXX") || die "cannot make 
 trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM HUP
 
-tree=$(git write-tree) || die "could not make a tree of the index (unmerged files?)"
+tree=$(git write-tree) || die "could not make a tree of the index (git's reason above)"
 git ls-tree -r -z --name-only "$tree" >"$work/all0" || die "could not list the files of the index"
 # A name with a newline cannot be one line of a list (docs/shell.md rule 22).
 nl=$(tr -cd '\n' <"$work/all0" | wc -c | tr -d ' ')
@@ -39,7 +40,7 @@ tr '\0' '\n' <"$work/all0" >"$work/all"
 while IFS= read -r f; do
 	case $f in
 	packages/dodo-*/* | packages/chamarel-*/* | packages/dodotux*/* | packages/libdodo*/*)
-		case $f in *[[:space:]]*) die "$f: a name with a space cannot be named in $list" ;; esac
+		case $f in *[[:space:]]* | *'*'* | *'?'* | *'['*) die "$f: a name with a space, *, ? or [ cannot be named in $list" ;; esac
 		printf '%s\n' "$f" >>"$work/files"
 		;;
 	esac

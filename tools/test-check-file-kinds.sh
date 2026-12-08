@@ -72,7 +72,11 @@ check "every file named once" 0 "4 files, 4 lines"
 
 fresh; base; put "packages/dodo-a/libexec/a file"
 base_kinds | kinds
-check "a file of ours with a space in its name: could not check" 2 "a name with a space cannot be named"
+check "a file of ours with a space in its name: could not check" 2 "a name with a space, *, ? or [ cannot be named"
+
+fresh; base; put "packages/dodo-a/libexec/x[1]"
+base_kinds | kinds
+check "a file of ours with a [ in its name: could not check" 2 "packages/dodo-a/libexec/x[1]: a name with a space, *, ? or [ cannot be named"
 
 fresh; base
 { base_kinds; echo "packages/dodo-a/libexec/*    code"; } | kinds

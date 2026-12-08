@@ -7,7 +7,8 @@
 #   <path> <kind> [<program>]
 # The path from the repository's root, written out: no patterns, so every new file shows here. Each
 # file is named by exactly one line, and each line names a file. Kinds: settings, config <program
-# that reads it>, data, code, test, build, packaging. Whether a file has the right kind is for review.
+# that reads it>, data, code, test, build, packaging; a file a standard defines and many programs
+# read names the standard (os-release). Whether a file has the right kind is for review.
 # The one configuration format of our own still read is dodo-session's session.conf, until the
 # settings window moves it into a schema (docs/settings.md, "Today").
 
@@ -182,7 +183,7 @@ packages/dodotux-nest/greetd/dodotux.toml                                       
 packages/dodotux-nest/greetd/greeter                                                    code
 packages/dodotux-nest/greetd/greeter.in                                                 build
 packages/dodotux-nest/grub/dodotux.cfg                                                  config grub
-packages/dodotux-nest/os-release                                                        data
+packages/dodotux-nest/os-release                                                        config os-release
 packages/dodotux-nest/systemd/greetd.service.d/dodotux.conf                             config systemd
 packages/dodotux-nest/test-with                                                         build
 packages/dodotux-nest/test.sh                                                           test
