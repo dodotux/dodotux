@@ -104,6 +104,8 @@ private tools. The hooks refuse any staged line or commit message that contains 
 - **Shell scripts** follow [docs/shell.md](docs/shell.md); a new test is proven check by check: each
   check is made to fail once by a needle of its own (rule 33).
 - **Configs ship as Debian packages**, so `apt upgrade` updates them. No `git clone` installers.
+- **Our own components** build with meson on any distribution; `debian/` only packages them, and
+  the defaults of Dodotux Nest live in `dodotux-nest` ([docs/components.md](docs/components.md)).
 - **systemd stays in the session.** Our programs (the compositor, the portal, the desktop, the panel,
   the apps) run without systemd: nothing they cannot do without calls logind or sd-bus; D-Bus goes
   through GLib and the seat through libseat. systemd belongs to the session's glue (`dodo-session`:
