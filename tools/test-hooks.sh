@@ -77,7 +77,6 @@ put docs/g.md "fine"
 export DODOTUX_SHELLCHECK=no-such-shellcheck
 commit "shellcheck missing: refused" fail "docs: add g"
 unset DODOTUX_SHELLCHECK
-
 echo "== pre-commit: tests on a snapshot of the index"
 # A stand-in theme check that fails when brand/stale exists in the tree it is run from, and a
 # stand-in for these hook tests that fails when tools/fail exists there.
@@ -136,6 +135,17 @@ put tools/note.txt "x"
 DODOTUX_HOOK_TEST='' commit "tools/ staged, the hook tests pass: goes through" pass "chore: a note in tools"
 put tools/fail "x"
 commit "inside the hook tests: they do not run themselves again" pass "chore: a note, from inside"
+# The file-kind check, with the stand-in theme check passing (packages/ triggers it).
+put packages/dodo-x/a.ini "x"
+put packages/file-kinds "packages/dodo-x/a.ini config fuzzel"
+commit "a file of our packages named with its kind goes through" pass "chore: add a named file"
+put packages/dodo-x/a.ini "x"
+put packages/dodo-x/foo.json "{}"
+put packages/file-kinds "packages/dodo-x/a.ini config fuzzel"
+commit "a file of our packages no line names: refused" fail "chore: add an unnamed file"
+put packages/dodo-x/a.ini "changed"
+git rm -q packages/file-kinds
+commit "a file of our packages without packages/file-kinds: refused" fail "chore: add a file, no list"
 # A stand-in for the needle runner tests that fails when tools/needles-fail is in the snapshot.
 # shellcheck disable=SC2016 # the stand-in is text; $0 must stay literal
 put tools/test-needles.sh '#!/bin/sh
@@ -151,6 +161,21 @@ commit "tools/needles.py staged, its tests pass: goes through" pass "chore: chan
 put tools/needles-fail "x"
 put tools/other.txt "x"
 commit "tools/ staged outside the needle runner: its tests do not run" pass "chore: a note beside it"
+# A stand-in for the file-kind check's tests that fails when tools/kinds-fail is in the snapshot.
+# shellcheck disable=SC2016 # the stand-in is text; $0 must stay literal
+put tools/test-check-file-kinds.sh '#!/bin/sh
+# Test stand-in for the file-kind check tests: fails when tools/kinds-fail is next to it.
+[ ! -e "$(dirname "$0")/kinds-fail" ]'
+chmod +x tools/test-check-file-kinds.sh && git add tools/test-check-file-kinds.sh
+git commit -q --no-verify -m "chore: a stand-in for the file-kind check tests"
+put tools/kinds-fail "x"
+printf '# changed\n' >>tools/test-check-file-kinds.sh && git add tools/test-check-file-kinds.sh
+commit "the file-kind check's test staged, its tests fail: refused" fail "chore: break the file-kind tests"
+printf '# changed\n' >>tools/test-check-file-kinds.sh && git add tools/test-check-file-kinds.sh
+commit "the file-kind check's test staged, its tests pass: goes through" pass "chore: change the file-kind tests"
+put tools/kinds-fail "x"
+put tools/beside.txt "x"
+commit "tools/ staged outside the file-kind check: its tests do not run" pass "chore: a note beside the check"
 # A stand-in for the archive tests that fails when apt/fail exists in the working tree.
 # shellcheck disable=SC2016 # the stand-in is text; $0 must stay literal
 put apt/test.sh '#!/bin/sh

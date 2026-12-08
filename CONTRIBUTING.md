@@ -30,11 +30,12 @@ tools/test-hooks.sh            # must end with "0 failed": proves the hooks run 
 ```
 
 The pre-commit hook checks what is staged: no Cyrillic outside `site/ru/`, no secrets (it needs
-[gitleaks](https://github.com/gitleaks/gitleaks) and refuses without it), and shellcheck over every
-script (it needs shellcheck). It also runs the tests that take seconds on a snapshot of what is being
-committed: the theme check when `brand/` or `packages/` change (with the contrast of the role pairs
+[gitleaks](https://github.com/gitleaks/gitleaks) and refuses without it), shellcheck over every
+script (it needs shellcheck), and that every file of our own packages is named in
+`packages/file-kinds` with its kind (`tools/check-file-kinds.sh`, [docs/settings.md](docs/settings.md)).
+It also runs the tests that take seconds on a snapshot of what is being committed: the theme check when `brand/` or `packages/` change (with the contrast of the role pairs
 in `brand/palette.json`), the tests of the theme tool when `brand/tools/` changes, the hook tests
-when `.githooks/` or `tools/` change, the tests of the needle runner when it changes; and the archive tests (`apt/test.sh`, docker, a few minutes) when the paths
+when `.githooks/` or `tools/` change, the tests of the needle runner when it changes, the tests of the file-kind check when it changes; and the archive tests (`apt/test.sh`, docker, a few minutes) when the paths
 `apt.yml` watches on pull requests change (`apt/`, `packages/build.sh`, the keyring package, `apt.yml`); those
 tests run on the working tree, so the hook refuses them while any file is unstaged or untracked, or
 ignored in the keyring package, which is built by copying its directory. The
@@ -100,6 +101,8 @@ private tools. The hooks refuse any staged line or commit message that contains 
   `dodobian-archive-keyring` and `dodo-desktop` are no longer built.
   Chamarel is the visual style of the desktop (GTK and labwc themes, icons): made to be installed on
   any distribution on its own, it ships as `chamarel-*` packages that the `dodo-*` ones depend on.
+- **Settings** of our own components live in GSettings; what our packages ship is listed by kind
+  ([docs/settings.md](docs/settings.md)).
 - **Generated files** are regenerated from their tools in `brand/tools/`, never edited by hand.
 - **Shell scripts** follow [docs/shell.md](docs/shell.md); a new test is proven check by check: each
   check is made to fail once by a needle of its own (rule 33).

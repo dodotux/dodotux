@@ -8,11 +8,14 @@
 #   2. no secrets in what is staged (gitleaks) - a missing gitleaks blocks the commit, because a
 #      silent skip would read as "no secrets";
 #   3. every shell script passes shellcheck (tools/shellcheck-all.sh, the same list CI lints);
-#   4. tests, by what the commit changes: the theme check (brand/tools/theme.py --check, a fraction of
+#   4. every file of our own packages is named in packages/file-kinds with its kind, and none is a
+#      configuration format of our own (tools/check-file-kinds.sh, docs/settings.md);
+#   5. tests, by what the commit changes: the theme check (brand/tools/theme.py --check, a fraction of
 #      a second) for brand/ and packages/, and the tests of that tool (brand/tools/test-theme.sh,
 #      a second) for brand/tools/, the hook tests (tools/test-hooks.sh, seconds) for
 #      .githooks/ and tools/, the needle runner's tests (tools/test-needles.sh, seconds) for
-#      tools/needles.py and its test, all on a snapshot of what is being committed (the index), never
+#      tools/needles.py and its test, the file-kind check's tests (tools/test-check-file-kinds.sh,
+#      a second) for that check and its test, all on a snapshot of what is being committed (the index), never
 #      on the working tree; and the archive tests (apt/test.sh, docker, a few minutes) for the paths CI's
 #      apt.yml watches on pull requests, which need git and so run on the working tree, refused while any file is
 #      unstaged or untracked, or ignored in the keyring package (built by copying its directory).
@@ -46,6 +49,14 @@ else
 	refuse "gitleaks is missing: staged changes were NOT scanned for secrets. Install gitleaks."
 fi
 
+# Reads the index itself, GIT_INDEX_FILE included, so it sees what this commit holds.
+out=$(tools/check-file-kinds.sh 2>&1) && rc=0 || rc=$?
+case $rc in
+0) case $out in *SKIPPED*) echo "pre-commit: $out" >&2 ;; esac ;;
+1) printf '%s\n' "$out" >&2; refuse "files of our packages break packages/file-kinds (above): name each with its kind (docs/settings.md)" ;;
+*) printf '%s\n' "$out" >&2; refuse "could not check the kinds of files (exit $rc): nothing was certified" ;;
+esac
+
 tools/shellcheck-all.sh >/dev/null && rc=0 || rc=$?
 case $rc in
 0) ;;
@@ -53,7 +64,7 @@ case $rc in
 *) refuse "could not run shellcheck (exit $rc): shell scripts were NOT checked" ;;
 esac
 
-# 4. Each trigger asks git about its own paths: a rename counts at both ends, any name as it is.
+# 5. Each trigger asks git about its own paths: a rename counts at both ends, any name as it is.
 changes() { ! git diff --cached --quiet --no-renames -- "$@"; }
 # The commands below run git in repositories of their own: none of the hook's git variables may
 # point them at this one.
@@ -64,20 +75,21 @@ clean_env() {
 		-u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT \
 		-u APT_TEST_RELEASE -u APT_TEST_KEYGEN -u APT_TEST_KEYRING "$@"
 }
-theme=; hooks=; archive=; needles=
+theme=; hooks=; archive=; needles=; kinds=
 if changes brand/ packages/; then theme=1; fi
 if changes .githooks/ tools/; then hooks=1; fi
 if changes tools/needles.py tools/test-needles.sh; then needles=1; fi
+if changes tools/check-file-kinds.sh tools/test-check-file-kinds.sh; then kinds=1; fi
 apt_paths="apt/ packages/build.sh packages/dodotux-archive-keyring/ .github/workflows/apt.yml" # as apt.yml's pull_request
 # shellcheck disable=SC2086 # paths without spaces
 if changes $apt_paths; then archive=1; fi
-if [ -n "$theme$hooks$archive$needles" ]; then
+if [ -n "$theme$hooks$archive$needles$kinds" ]; then
 	# Logs outside the snapshot: nothing written from the index decides where they go.
 	logs=$(mktemp -d "${TMPDIR:-/tmp}/pre-commit-logs.XXXXXX") || stop "cannot make a directory for logs: the tests did NOT run"
 	trap 'rm -rf "$logs" "${snap:-}"' EXIT
 	trap 'exit 130' INT TERM HUP
 fi
-if [ -n "$theme$hooks$needles" ]; then
+if [ -n "$theme$hooks$needles$kinds" ]; then
 	# The snapshot honours GIT_INDEX_FILE, so `git commit -a` and `git commit <path>` are seen as committed.
 	snap=$(mktemp -d "${TMPDIR:-/tmp}/pre-commit.XXXXXX") || stop "cannot make a snapshot: the tests did NOT run"
 	git checkout-index -a --prefix="$snap/" || stop "cannot snapshot the index: the tests did NOT run"
@@ -112,6 +124,14 @@ if [ -n "$needles" ]; then
 	elif ! clean_env "$snap/tools/test-needles.sh" >"$logs/needles" 2>&1; then
 		grep -e '^FAIL' -e 'failed$' "$logs/needles" >&2 || tail -n 15 "$logs/needles" >&2
 		refuse "the needle runner tests failed (above): tools/test-needles.sh"
+	fi
+fi
+if [ -n "$kinds" ]; then
+	if [ ! -f "$snap/tools/test-check-file-kinds.sh" ]; then
+		echo "pre-commit: tools/test-check-file-kinds.sh is not in this commit: the file-kind check's tests did NOT run" >&2
+	elif ! clean_env "$snap/tools/test-check-file-kinds.sh" >"$logs/kinds" 2>&1; then
+		grep -e '^FAIL' -e 'failed$' "$logs/kinds" >&2 || tail -n 15 "$logs/kinds" >&2
+		refuse "the file-kind check's tests failed (above): tools/test-check-file-kinds.sh"
 	fi
 fi
 if [ -n "$archive" ]; then

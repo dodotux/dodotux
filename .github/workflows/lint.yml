@@ -4,7 +4,8 @@
 # The checks of the pre-commit hook, for the whole tree: CI is the copy of the hook that cannot be
 # left unwired on a fresh clone. shellcheck over every script (tools/shellcheck-all.sh owns the
 # list), the text rules (tools/check-text.sh: Cyrillic only in site/ru/; the forbidden-word list is
-# local to each clone, so CI says it skipped it), a secret scan of the history, and the tests of the
+# local to each clone, so CI says it skipped it), the kinds of the files of our packages
+# (tools/check-file-kinds.sh, docs/settings.md), a secret scan of the history, and the tests of the
 # hooks themselves. Tools are pinned to the versions developers run: shellcheck's codes change
 # between versions.
 name: lint
@@ -48,6 +49,8 @@ jobs:
         run: tools/shellcheck-all.sh
       - name: Text rules
         run: tools/check-text.sh
+      - name: Kinds of the files of our packages
+        run: tools/check-file-kinds.sh
       - name: Secrets in the history
         run: gitleaks git --redact --no-banner .
       - name: Tests of the git hooks
@@ -60,3 +63,5 @@ jobs:
         run: packages/test-ci-take-artifacts.sh
       - name: Tests of the needle runner
         run: tools/test-needles.sh
+      - name: Tests of the file-kind check
+        run: tools/test-check-file-kinds.sh
