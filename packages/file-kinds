@@ -1,85 +1,189 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 The Dodotux authors
 #
-# What every file of our own packages (packages/dodo-*, packages/chamarel-*, packages/dodotux*) is,
-# checked by tools/check-file-kinds.sh (docs/settings.md, "The check"). One line:
-#   <pattern> <kind> [<program>]
-# A pattern is a shell pattern over the path from the repository's root; * crosses /. Each file is
-# named by exactly one line, and each line names at least one file. Kinds: settings, config
-# <program that reads it>, data, code, test, build, packaging. Whether a file has the right kind is
-# for review.
+# What every file of our own packages (packages/dodo-*, packages/chamarel-*, packages/dodotux*,
+# packages/libdodo*) is, checked by tools/check-file-kinds.sh (docs/settings.md, "The check").
+# One line:
+#   <path> <kind> [<program>]
+# The path from the repository's root, written out: no patterns, so every new file shows here. Each
+# file is named by exactly one line, and each line names a file. Kinds: settings, config <program
+# that reads it>, data, code, test, build, packaging. Whether a file has the right kind is for review.
+# The one configuration format of our own still read is dodo-session's session.conf, until the
+# settings window moves it into a schema (docs/settings.md, "Today").
 
-# Packaging: the files of debian/, by name.
-packages/*/debian/changelog                         packaging
-packages/*/debian/control                           packaging
-packages/*/debian/copyright                         packaging
-packages/*/debian/rules                             packaging
-packages/*/debian/source/format                     packaging
-packages/*/debian/clean                             packaging
-packages/*/debian/install                           packaging
-packages/*/debian/*.install                         packaging
-packages/*/debian/*.links                           packaging
-packages/*/debian/*.preinst                         packaging
-packages/*/debian/*.postinst                        packaging
-packages/*/debian/*.postrm                          packaging
-packages/*/debian/*.lintian-overrides               packaging
+# chamarel-icon-theme
+packages/chamarel-icon-theme/assemble.sh                                                build
+packages/chamarel-icon-theme/colours                                                    build
+packages/chamarel-icon-theme/colours.in                                                 build
+packages/chamarel-icon-theme/components                                                 build
+packages/chamarel-icon-theme/debian/changelog                                           packaging
+packages/chamarel-icon-theme/debian/control                                             packaging
+packages/chamarel-icon-theme/debian/copyright                                           packaging
+packages/chamarel-icon-theme/debian/rules                                               packaging
+packages/chamarel-icon-theme/debian/source/format                                       packaging
+packages/chamarel-icon-theme/icons-src/actions/16/go-home.svg.in                        build
+packages/chamarel-icon-theme/icons-src/actions/16/system-lock-screen.svg.in             build
+packages/chamarel-icon-theme/icons-src/actions/16/system-log-out.svg.in                 build
+packages/chamarel-icon-theme/icons-src/actions/16/system-restart.svg.in                 build
+packages/chamarel-icon-theme/icons-src/actions/16/system-shutdown.svg.in                build
+packages/chamarel-icon-theme/icons-src/actions/16/system-suspend.svg.in                 build
+packages/chamarel-icon-theme/icons-src/actions/symbolic/go-home-symbolic.svg.in         build
+packages/chamarel-icon-theme/icons-src/apps/scalable/file-manager-sage.svg.in           build
+packages/chamarel-icon-theme/icons-src/apps/scalable/org.xfce.panel.showdesktop.svg.in  build
+packages/chamarel-icon-theme/icons-src/devices/16/drive-harddisk.svg.in                 build
+packages/chamarel-icon-theme/icons-src/devices/16/drive-removable-media.svg.in          build
+packages/chamarel-icon-theme/icons-src/devices/16/media-optical.svg.in                  build
+packages/chamarel-icon-theme/icons-src/devices/scalable/computer.svg.in                 build
+packages/chamarel-icon-theme/icons-src/places/scalable/default-user-desktop.svg.in      build
+packages/chamarel-icon-theme/icons-src/places/scalable/default-user-home.svg.in         build
+packages/chamarel-icon-theme/icons-src/places/scalable/user-trash-full.svg.in           build
+packages/chamarel-icon-theme/icons-src/places/scalable/user-trash.svg.in                build
+packages/chamarel-icon-theme/icons/actions/16/go-home.svg                               data
+packages/chamarel-icon-theme/icons/actions/16/system-lock-screen.svg                    data
+packages/chamarel-icon-theme/icons/actions/16/system-log-out.svg                        data
+packages/chamarel-icon-theme/icons/actions/16/system-restart.svg                        data
+packages/chamarel-icon-theme/icons/actions/16/system-shutdown.svg                       data
+packages/chamarel-icon-theme/icons/actions/16/system-suspend.svg                        data
+packages/chamarel-icon-theme/icons/actions/symbolic/go-home-symbolic.svg                data
+packages/chamarel-icon-theme/icons/apps/scalable/file-manager-sage.svg                  data
+packages/chamarel-icon-theme/icons/apps/scalable/org.xfce.panel.showdesktop.svg         data
+packages/chamarel-icon-theme/icons/devices/16/drive-harddisk.svg                        data
+packages/chamarel-icon-theme/icons/devices/16/drive-removable-media.svg                 data
+packages/chamarel-icon-theme/icons/devices/16/media-optical.svg                         data
+packages/chamarel-icon-theme/icons/devices/scalable/computer.svg                        data
+packages/chamarel-icon-theme/icons/places/scalable/default-user-desktop.svg             data
+packages/chamarel-icon-theme/icons/places/scalable/default-user-home.svg                data
+packages/chamarel-icon-theme/icons/places/scalable/user-trash-full.svg                  data
+packages/chamarel-icon-theme/icons/places/scalable/user-trash.svg                       data
+packages/chamarel-icon-theme/index.theme                                                data
+packages/chamarel-icon-theme/links                                                      build
+packages/chamarel-icon-theme/test.sh                                                    test
 
-# Read only while a package is built or tested, never installed.
-packages/*/test-with                                build
-packages/*/*.in                                     build
-packages/chamarel-icon-theme/assemble.sh            build
-packages/chamarel-icon-theme/colours                build
-packages/chamarel-icon-theme/components             build
-packages/chamarel-icon-theme/links                  build
-packages/chamarel-theme/themes.list                 build
-packages/chamarel-theme/themes.sh                   build
-packages/dodo-theme/blur-wallpaper.py               build
-packages/dodo-theme/brand.list                      build
+# chamarel-theme
+packages/chamarel-theme/debian/changelog                                                packaging
+packages/chamarel-theme/debian/control                                                  packaging
+packages/chamarel-theme/debian/copyright                                                packaging
+packages/chamarel-theme/debian/rules                                                    packaging
+packages/chamarel-theme/debian/source/format                                            packaging
+packages/chamarel-theme/gtk/apps-light.css                                              data
+packages/chamarel-theme/gtk/apps-night.css                                              data
+packages/chamarel-theme/gtk/apps.css.in                                                 build
+packages/chamarel-theme/gtk/gtk4.css                                                    data
+packages/chamarel-theme/gtk/shell-light.css                                             data
+packages/chamarel-theme/gtk/shell-night.css                                             data
+packages/chamarel-theme/gtk/shell.css.in                                                build
+packages/chamarel-theme/gtk/titlebars.css                                               data
+packages/chamarel-theme/gtk/titlebars4.css                                              data
+packages/chamarel-theme/labwc/buttons-light                                             data
+packages/chamarel-theme/labwc/buttons-night                                             data
+packages/chamarel-theme/labwc/buttons.in                                                build
+packages/chamarel-theme/labwc/frames-light                                              data
+packages/chamarel-theme/labwc/frames-night                                              data
+packages/chamarel-theme/labwc/frames.in                                                 build
+packages/chamarel-theme/labwc/shell-light                                               data
+packages/chamarel-theme/labwc/shell-night                                               data
+packages/chamarel-theme/labwc/shell.in                                                  build
+packages/chamarel-theme/test-with                                                       build
+packages/chamarel-theme/test.sh                                                         test
+packages/chamarel-theme/themes.list                                                     build
+packages/chamarel-theme/themes.sh                                                       build
 
-# Tests.
-packages/*/test.sh                                  test
-packages/dodotux-nest/firefox-density.py            test
+# dodo-session
+packages/dodo-session/bin/dodo-session                                                  code
+packages/dodo-session/debian/changelog                                                  packaging
+packages/dodo-session/debian/control                                                    packaging
+packages/dodo-session/debian/copyright                                                  packaging
+packages/dodo-session/debian/install                                                    packaging
+packages/dodo-session/debian/rules                                                      packaging
+packages/dodo-session/debian/source/format                                              packaging
+packages/dodo-session/etc/20_dodo-session.gschema.override                              settings
+packages/dodo-session/etc/dodo.desktop                                                  data
+packages/dodo-session/etc/session.conf                                                  config dodo-session
+packages/dodo-session/libexec/lock                                                      code
+packages/dodo-session/libexec/panel-defaults                                            code
+packages/dodo-session/libexec/power                                                     code
+packages/dodo-session/libexec/screenshot                                                code
+packages/dodo-session/libexec/startup                                                   code
+packages/dodo-session/panel/dodo-screenshot.desktop                                     data
+packages/dodo-session/share/common.sh                                                   code
+packages/dodo-session/systemd/dodo-idle.service                                         config systemd
+packages/dodo-session/systemd/dodo-kanshi.service                                       config systemd
+packages/dodo-session/systemd/dodo-panel.service                                        config systemd
+packages/dodo-session/systemd/dodo-session.target                                       config systemd
+packages/dodo-session/systemd/dodo-xfdesktop.service                                    config systemd
+packages/dodo-session/systemd/waybar.service.d/dodo.conf                                config systemd
+packages/dodo-session/test-with                                                         build
+packages/dodo-session/test.sh                                                           test
+packages/dodo-session/xdg/fuzzel/fuzzel.ini                                             config fuzzel
+packages/dodo-session/xdg/gtklock/config.ini                                            config gtklock
+packages/dodo-session/xdg/gtklock/layout.ui                                             data
+packages/dodo-session/xdg/gtklock/style.css                                             data
+packages/dodo-session/xdg/labwc/environment                                             config labwc
+packages/dodo-session/xdg/labwc/menu.xml                                                config labwc
+packages/dodo-session/xdg/labwc/rc.xml                                                  config labwc
+packages/dodo-session/xdg/xdg-terminals.list                                            config xdg-terminal-exec
+packages/dodo-session/xdg/xfce4/whiskermenu/defaults.rc                                 config xfce4-whiskermenu-plugin
 
-# Settings.
-packages/dodo-session/etc/20_dodo-session.gschema.override  settings
+# dodo-theme
+packages/dodo-theme/blur-wallpaper.py                                                   build
+packages/dodo-theme/brand.list                                                          build
+packages/dodo-theme/debian/changelog                                                    packaging
+packages/dodo-theme/debian/clean                                                        packaging
+packages/dodo-theme/debian/control                                                      packaging
+packages/dodo-theme/debian/copyright                                                    packaging
+packages/dodo-theme/debian/install                                                      packaging
+packages/dodo-theme/debian/rules                                                        packaging
+packages/dodo-theme/debian/source/format                                                packaging
+packages/dodo-theme/mc/chamarel.ini                                                     data
+packages/dodo-theme/test-with                                                           build
+packages/dodo-theme/test.sh                                                             test
+packages/dodo-theme/waybar/style.css                                                    data
+packages/dodo-theme/waybar/style.css.in                                                 build
+packages/dodo-theme/xfce4-terminal/xfce4-terminal.xml                                   config xfconf
+packages/dodo-theme/xfce4-terminal/xfce4-terminal.xml.in                                build
 
-# The look and other content.
-packages/chamarel-icon-theme/index.theme            data
-packages/chamarel-icon-theme/icons/*.svg            data
-packages/chamarel-theme/gtk/*.css                   data
-packages/chamarel-theme/labwc/buttons-*             data
-packages/chamarel-theme/labwc/frames-*              data
-packages/chamarel-theme/labwc/shell-*               data
-packages/dodo-session/etc/dodo.desktop              data
-packages/dodo-session/panel/*.desktop               data
-packages/dodo-session/xdg/gtklock/style.css         data
-packages/dodo-session/xdg/gtklock/layout.ui         data
-packages/dodo-theme/mc/chamarel.ini                 data
-packages/dodo-theme/waybar/style.css                data
-packages/dodotux-archive-keyring/keyrings/*.asc     data
+# dodotux
+packages/dodotux/debian/changelog                                                       packaging
+packages/dodotux/debian/control                                                         packaging
+packages/dodotux/debian/copyright                                                       packaging
+packages/dodotux/debian/rules                                                           packaging
+packages/dodotux/debian/source/format                                                   packaging
+packages/dodotux/test-with                                                              build
 
-# Programs and scripts that are installed.
-packages/dodo-session/bin/dodo-session              code
-packages/dodo-session/libexec/*                     code
-packages/dodo-session/share/common.sh               code
-packages/dodotux-nest/greetd/greeter                code
+# dodotux-archive-keyring
+packages/dodotux-archive-keyring/apt/dodotux.pref                                       config apt
+packages/dodotux-archive-keyring/apt/dodotux.sources                                    config apt
+packages/dodotux-archive-keyring/debian/changelog                                       packaging
+packages/dodotux-archive-keyring/debian/control                                         packaging
+packages/dodotux-archive-keyring/debian/copyright                                       packaging
+packages/dodotux-archive-keyring/debian/dodotux-archive-keyring.install                 packaging
+packages/dodotux-archive-keyring/debian/dodotux-archive-keyring.links                   packaging
+packages/dodotux-archive-keyring/debian/dodotux-archive-keyring.lintian-overrides       packaging
+packages/dodotux-archive-keyring/debian/rules                                           packaging
+packages/dodotux-archive-keyring/debian/source/format                                   packaging
+packages/dodotux-archive-keyring/keyrings/dodotux-archive-keyring.asc                   data
 
-# Configuration, with the program that reads it. The one format of our own is session.conf, read
-# until the settings window moves it into a schema (docs/settings.md, "Today").
-packages/dodo-session/etc/session.conf              config dodo-session
-packages/dodo-session/systemd/*                     config systemd
-packages/dodo-session/xdg/labwc/*                   config labwc
-packages/dodo-session/xdg/fuzzel/fuzzel.ini         config fuzzel
-packages/dodo-session/xdg/gtklock/config.ini        config gtklock
-packages/dodo-session/xdg/xfce4/whiskermenu/defaults.rc  config xfce4-whiskermenu-plugin
-packages/dodo-session/xdg/xdg-terminals.list        config xdg-terminal-exec
-packages/dodo-theme/xfce4-terminal/xfce4-terminal.xml  config xfce4-terminal
-packages/dodotux-archive-keyring/apt/*              config apt
-packages/dodotux-nest/os-release                    config os-release
-packages/dodotux-nest/dpkg/dodotux                  config dpkg
-packages/dodotux-nest/greetd/dodotux.toml           config greetd
-packages/dodotux-nest/greetd/dodotux-tuigreet.toml  config tuigreet
-packages/dodotux-nest/systemd/*                     config systemd
-packages/dodotux-nest/zram/dodotux.conf             config zram-generator
-packages/dodotux-nest/firefox/dodotux.js            config firefox
-packages/dodotux-nest/grub/dodotux.cfg              config grub
+# dodotux-nest
+packages/dodotux-nest/debian/changelog                                                  packaging
+packages/dodotux-nest/debian/control                                                    packaging
+packages/dodotux-nest/debian/copyright                                                  packaging
+packages/dodotux-nest/debian/dodotux-nest.install                                       packaging
+packages/dodotux-nest/debian/dodotux-nest.links                                         packaging
+packages/dodotux-nest/debian/dodotux-nest.postinst                                      packaging
+packages/dodotux-nest/debian/dodotux-nest.postrm                                        packaging
+packages/dodotux-nest/debian/dodotux-nest.preinst                                       packaging
+packages/dodotux-nest/debian/rules                                                      packaging
+packages/dodotux-nest/debian/source/format                                              packaging
+packages/dodotux-nest/dpkg/dodotux                                                      config dpkg
+packages/dodotux-nest/firefox-density.py                                                test
+packages/dodotux-nest/firefox/dodotux.js                                                config firefox
+packages/dodotux-nest/greetd/dodotux-tuigreet.toml                                      config tuigreet
+packages/dodotux-nest/greetd/dodotux.toml                                               config greetd
+packages/dodotux-nest/greetd/greeter                                                    code
+packages/dodotux-nest/greetd/greeter.in                                                 build
+packages/dodotux-nest/grub/dodotux.cfg                                                  config grub
+packages/dodotux-nest/os-release                                                        config os-release
+packages/dodotux-nest/systemd/greetd.service.d/dodotux.conf                             config systemd
+packages/dodotux-nest/test-with                                                         build
+packages/dodotux-nest/test.sh                                                           test
+packages/dodotux-nest/zram/dodotux.conf                                                 config zram-generator

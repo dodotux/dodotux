@@ -56,9 +56,9 @@ base_kinds() {
 	# a comment
 	   # an indented comment
 
-	packages/dodo-a/libexec/*            code
-	packages/*/debian/control            packaging
-	packages/chamarel-b/gtk/*.css        data
+	packages/dodo-a/libexec/run          code
+	packages/dodo-a/debian/control       packaging
+	packages/chamarel-b/gtk/apps.css     data
 	packages/dodotux-n/greetd/x.toml     config greetd
 	EOF
 }
@@ -66,16 +66,65 @@ base_kinds() {
 fresh; base; base_kinds | kinds
 check "every file named once" 0 "4 files, 4 lines"
 
-fresh; base; put "packages/dodo-a/libexec/sub dir/a file"
+fresh; base; put "packages/dodo-a/libexec/a file"
 base_kinds | kinds
-check "a pattern crosses / and spaces" 0 "5 files, 4 lines"
+check "a file of ours with a space in its name: could not check" 2 "a name with a space cannot be named"
+
+fresh; base
+{ base_kinds; echo "packages/dodo-a/libexec/*    code"; } | kinds
+check "a pattern instead of a path: could not check" 2 "line 8: a pattern, not a path"
+
+fresh; base
+{ base_kinds; echo "packages/dodo-a/libexec/ru?    code"; } | kinds
+check "a ? in a path: could not check" 2 "line 8: a pattern, not a path"
+
+fresh; base
+{ base_kinds; echo "packages/dodo-a/libexec/[r]un    code"; } | kinds
+check "a [ in a path: could not check" 2 "line 8: a pattern, not a path"
+
+fresh; base; put packages/libdodo-x/ui.conf
+base_kinds | kinds
+check "a file of a libdodo package is covered" 1 "packages/libdodo-x/ui.conf: no line"
+
+fresh; base
+{ base_kinds; printf 'packages/dodo-a/nothing    data'; } | kinds
+check "a last line without a newline is read" 1 "packages/file-kinds:8: names no file (packages/dodo-a/nothing)"
+
+fresh; base
+base_kinds | sed 's/$/\r/' | kinds
+check "CRLF line ends: could not check" 2 "a carriage return"
+
+fresh; base; base_kinds | kinds
+git commit -q --no-verify -m start
+put packages/dodo-a/later
+git rm -q --cached packages/dodo-a/later
+git add -N packages/dodo-a/later
+{ base_kinds; echo "packages/dodo-a/later    data"; } >packages/file-kinds
+git add packages/file-kinds
+check "a file added with git add -N is not committed" 1 "packages/file-kinds:8: names no file (packages/dodo-a/later)"
+
+fresh; base; base_kinds | kinds
+blob=$(echo m | git hash-object -w --stdin)
+printf '100644 %s 1\tpackages/dodo-a/m\n100644 %s 2\tpackages/dodo-a/m\n' "$blob" "$blob" | git update-index --index-info
+check "an unmerged index: could not check" 2 "could not make a tree of the index"
+
+fresh; base
+base_kinds >packages/file-kinds
+git add -N packages/file-kinds
+check "a list added with git add -N is not in the index" 2 "packages/file-kinds is not in the index"
+
+for p in /usr/bin/dodo-a Dodo-A; do
+	fresh; base; put packages/dodo-a/etc/own.conf
+	{ base_kinds; echo "packages/dodo-a/etc/own.conf    config $p"; } | kinds
+	check "a program written as $p: could not check" 2 "line 8: a program is a lower-case command name"
+done
 
 fresh; base; put packages/dodo-a/xdg/x.json
 base_kinds | kinds
 check "an unnamed file refused" 1 "packages/dodo-a/xdg/x.json: no line of packages/file-kinds names it"
 
 fresh; base
-{ base_kinds; echo "packages/dodo-a/*    data"; } | kinds
+{ base_kinds; echo "packages/dodo-a/libexec/run    data"; } | kinds
 check "a file named twice refused" 1 "packages/dodo-a/libexec/run: named by more than one line of packages/file-kinds (lines 4 8)"
 
 fresh; base
@@ -130,7 +179,7 @@ check "a kind with a program: could not check" 2 "line 8: 'data' takes no progra
 
 fresh; base
 { base_kinds; echo "packages/dodo-a/x"; } | kinds
-check "a pattern without a kind: could not check" 2 "line 8: a pattern without a kind"
+check "a path without a kind: could not check" 2 "line 8: a path without a kind"
 
 fresh; base
 check "no list with files of ours: could not check" 2 "packages/file-kinds is not in the index"
