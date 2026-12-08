@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+#
+# What every file of our own packages (packages/dodo-*, packages/chamarel-*, packages/dodotux*) is,
+# checked by tools/check-file-kinds.sh (docs/settings.md, "The check"). One line:
+#   <pattern> <kind> [<program>]
+# A pattern is a shell pattern over the path from the repository's root; * crosses /. Each file is
+# named by exactly one line, and each line names at least one file. Kinds: settings, config
+# <program that reads it>, data, code, test, build, packaging. Whether a file has the right kind is
+# for review.
+
+# Packaging: the files of debian/, by name.
+packages/*/debian/changelog                         packaging
+packages/*/debian/control                           packaging
+packages/*/debian/copyright                         packaging
+packages/*/debian/rules                             packaging
+packages/*/debian/source/format                     packaging
+packages/*/debian/clean                             packaging
+packages/*/debian/install                           packaging
+packages/*/debian/*.install                         packaging
+packages/*/debian/*.links                           packaging
+packages/*/debian/*.preinst                         packaging
+packages/*/debian/*.postinst                        packaging
+packages/*/debian/*.postrm                          packaging
+packages/*/debian/*.lintian-overrides               packaging
+
+# Read only while a package is built or tested, never installed.
+packages/*/test-with                                build
+packages/*/*.in                                     build
+packages/chamarel-icon-theme/assemble.sh            build
+packages/chamarel-icon-theme/colours                build
+packages/chamarel-icon-theme/components             build
+packages/chamarel-icon-theme/links                  build
+packages/chamarel-theme/themes.list                 build
+packages/chamarel-theme/themes.sh                   build
+packages/dodo-theme/blur-wallpaper.py               build
+packages/dodo-theme/brand.list                      build
+
+# Tests.
+packages/*/test.sh                                  test
+packages/dodotux-nest/firefox-density.py            test
+
+# Settings.
+packages/dodo-session/etc/20_dodo-session.gschema.override  settings
+
+# The look and other content.
+packages/chamarel-icon-theme/index.theme            data
+packages/chamarel-icon-theme/icons/*.svg            data
+packages/chamarel-theme/gtk/*.css                   data
+packages/chamarel-theme/labwc/buttons-*             data
+packages/chamarel-theme/labwc/frames-*              data
+packages/chamarel-theme/labwc/shell-*               data
+packages/dodo-session/etc/dodo.desktop              data
+packages/dodo-session/panel/*.desktop               data
+packages/dodo-session/xdg/gtklock/style.css         data
+packages/dodo-session/xdg/gtklock/layout.ui         data
+packages/dodo-theme/mc/chamarel.ini                 data
+packages/dodo-theme/waybar/style.css                data
+packages/dodotux-archive-keyring/keyrings/*.asc     data
+
+# Programs and scripts that are installed.
+packages/dodo-session/bin/dodo-session              code
+packages/dodo-session/libexec/*                     code
+packages/dodo-session/share/common.sh               code
+packages/dodotux-nest/greetd/greeter                code
+
+# Configuration, with the program that reads it. The one format of our own is session.conf, read
+# until the settings window moves it into a schema (docs/settings.md, "Today").
+packages/dodo-session/etc/session.conf              config dodo-session
+packages/dodo-session/systemd/*                     config systemd
+packages/dodo-session/xdg/labwc/*                   config labwc
+packages/dodo-session/xdg/fuzzel/fuzzel.ini         config fuzzel
+packages/dodo-session/xdg/gtklock/config.ini        config gtklock
+packages/dodo-session/xdg/xfce4/whiskermenu/defaults.rc  config xfce4-whiskermenu-plugin
+packages/dodo-session/xdg/xdg-terminals.list        config xdg-terminal-exec
+packages/dodo-theme/xfce4-terminal/xfce4-terminal.xml  config xfce4-terminal
+packages/dodotux-archive-keyring/apt/*              config apt
+packages/dodotux-nest/os-release                    config os-release
+packages/dodotux-nest/dpkg/dodotux                  config dpkg
+packages/dodotux-nest/greetd/dodotux.toml           config greetd
+packages/dodotux-nest/greetd/dodotux-tuigreet.toml  config tuigreet
+packages/dodotux-nest/systemd/*                     config systemd
+packages/dodotux-nest/zram/dodotux.conf             config zram-generator
+packages/dodotux-nest/firefox/dodotux.js            config firefox
+packages/dodotux-nest/grub/dodotux.cfg              config grub
