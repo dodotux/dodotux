@@ -6,6 +6,9 @@
 # forky has at that moment. Runs on each push to dev and pull request, and when watch.yml starts it on
 # dev: for a new Debian version of a package we rebuild, and once a week (a patch that no longer
 # applies turns that run red). Nothing is signed or published: release signing is done locally.
+# Two steps: every package but the three metapackages builds at once (build); then the metapackages
+# (meta) take the packages their install test needs from this run's artifacts, the very bytes tested
+# above, instead of building them again one by one.
 name: packages
 
 on:
@@ -36,9 +39,6 @@ jobs:
           - { package: chamarel-theme, arch: all, runner: ubuntu-24.04 }
           - { package: chamarel-icon-theme, arch: all, runner: ubuntu-24.04 }
           - { package: dodo-theme, arch: all, runner: ubuntu-24.04 }
-          - { package: dodo-session, arch: all, runner: ubuntu-24.04 }
-          - { package: dodotux, arch: all, runner: ubuntu-24.04 }
-          - { package: dodotux-nest, arch: all, runner: ubuntu-24.04 }
           - { package: dodotux-archive-keyring, arch: all, runner: ubuntu-24.04 }
           - { package: libxfce4windowing, arch: amd64, runner: ubuntu-24.04 }
           - { package: libxfce4windowing, arch: arm64, runner: ubuntu-24.04-arm }
@@ -65,5 +65,59 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.package }}-${{ matrix.arch }}
+          path: build/${{ matrix.package }}/
+          retention-days: 14
+
+  meta:
+    name: ${{ matrix.package }} (all)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [dodo-session, dodotux, dodotux-nest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "*-all"
+          path: ${{ runner.temp }}/built
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "*-amd64"
+          path: ${{ runner.temp }}/built
+      # Each artifact <package>-<arch> into build/<package>/, where packages/build.sh looks for a package
+      # it installs alongside; a metapackage another one needs is built in place, as before.
+      # Every other package in test-with must have come: a new one missing from build above would
+      # otherwise be built here again, quietly and slowly.
+      - name: Take this run's packages
+        env:
+          PKG: ${{ matrix.package }}
+          BUILT: ${{ runner.temp }}/built
+        run: |
+          set -eu
+          for d in "$BUILT"/*/; do
+            a=$(basename "$d")
+            p=${a%-*}
+            # Never a metapackage, which may or may not be uploaded yet: they are built in place.
+            case $p in dodo-session | dodotux | dodotux-nest) continue ;; esac
+            mkdir -p "build/$p"
+            cp "$d"/*.deb "build/$p/"
+          done
+          for s in $(grep -v -e '^#' -e '^$' "packages/$PKG/test-with"); do
+            case $s in dodo-session | dodotux | dodotux-nest) continue ;; esac
+            ls "build/$s/"*.deb >/dev/null 2>&1 || { echo "::error::no package of $s in this run's artifacts"; exit 1; }
+          done
+      - name: Build, check and test
+        env:
+          PKG: ${{ matrix.package }}
+        run: packages/build.sh "$PKG"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.package }}-all
           path: build/${{ matrix.package }}/
           retention-days: 14
