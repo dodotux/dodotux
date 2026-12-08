@@ -15,7 +15,7 @@ our archive and its defaults. Everything lives in this one repository.
 | `apt/` | the APT archive: creating its key and releasing packages to it |
 | `site/` | the website |
 | `docs/` | public documentation |
-| `tools/` | checks of the repository itself: shellcheck over every script, the text rules, tests of the hooks, and the needle runner (`needles.py`, [docs/shell.md](docs/shell.md) rule 33) |
+| `tools/` | checks of the repository itself: shellcheck over every script, the text rules, the kinds of the files of our packages ([docs/settings.md](docs/settings.md)), tests of the hooks, and the needle runner (`needles.py`, [docs/shell.md](docs/shell.md) rule 33) |
 | `.githooks/` | the pre-commit and commit-msg hooks |
 | `.github/workflows/` | CI |
 

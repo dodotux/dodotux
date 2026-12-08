@@ -49,8 +49,15 @@ else
 	refuse "gitleaks is missing: staged changes were NOT scanned for secrets. Install gitleaks."
 fi
 
-# Reads the index itself, GIT_INDEX_FILE included, so it sees what this commit holds.
-out=$(tools/check-file-kinds.sh 2>&1) && rc=0 || rc=$?
+# The copy of the check this commit holds judges it, not an unstaged edit of it; the check reads
+# the index itself, GIT_INDEX_FILE included.
+kinds_tool=$(mktemp "${TMPDIR:-/tmp}/pre-commit-kinds.XXXXXX") || stop "cannot make a temporary file: the kinds of files were NOT checked"
+if git show ":tools/check-file-kinds.sh" >"$kinds_tool" 2>/dev/null; then
+	out=$(sh "$kinds_tool" 2>&1) && rc=0 || rc=$?
+else
+	out="tools/check-file-kinds.sh is not in the index"; rc=2
+fi
+rm -f "$kinds_tool"
 case $rc in
 0) case $out in *SKIPPED*) echo "pre-commit: $out" >&2 ;; esac ;;
 1) printf '%s\n' "$out" >&2; refuse "files of our packages break packages/file-kinds (above): name each with its kind (docs/settings.md)" ;;

@@ -16,7 +16,8 @@
 #
 # Usage: tools/check-file-kinds.sh
 # Exit: 0 every file named once, 1 the list or a file breaks the rules (printed), 2 could not check
-#       (no git, no list, a malformed line, a file of ours whose name holds a space or a newline).
+#       (no git, no list, a malformed line, a file of ours whose name holds a space, or any file
+#       name in the index with a newline, which docs/shell.md rule 22 refuses wherever it is).
 set -eu
 export LC_ALL=C
 list=packages/file-kinds

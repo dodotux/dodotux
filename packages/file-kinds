@@ -182,7 +182,7 @@ packages/dodotux-nest/greetd/dodotux.toml                                       
 packages/dodotux-nest/greetd/greeter                                                    code
 packages/dodotux-nest/greetd/greeter.in                                                 build
 packages/dodotux-nest/grub/dodotux.cfg                                                  config grub
-packages/dodotux-nest/os-release                                                        config os-release
+packages/dodotux-nest/os-release                                                        data
 packages/dodotux-nest/systemd/greetd.service.d/dodotux.conf                             config systemd
 packages/dodotux-nest/test-with                                                         build
 packages/dodotux-nest/test.sh                                                           test

@@ -143,6 +143,9 @@ put packages/dodo-x/a.ini "x"
 put packages/dodo-x/foo.json "{}"
 put packages/file-kinds "packages/dodo-x/a.ini config fuzzel"
 commit "a file of our packages no line names: refused" fail "chore: add an unnamed file"
+put packages/dodo-x/foo.json "{}"
+printf '#!/bin/sh\nexit 0\n' >tools/check-file-kinds.sh
+commit "the check being committed judges, not an unstaged edit of it" fail "chore: an unnamed file past an edited check"
 put packages/dodo-x/a.ini "changed"
 git rm -q packages/file-kinds
 commit "a file of our packages without packages/file-kinds: refused" fail "chore: add a file, no list"

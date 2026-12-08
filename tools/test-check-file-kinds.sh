@@ -28,6 +28,10 @@ fresh() {
 	r=$work/r$k
 	git init -q "$r"
 	cd "$r"
+	# The machine's git identity and signing are not the test's: CI runners have neither.
+	git config user.name test
+	git config user.email test@example.org
+	git config commit.gpgsign false
 }
 # <path> [content]: a file, staged.
 put() { mkdir -p "$(dirname "$1")"; printf '%s\n' "${2:-x}" >"$1"; git add -- "$1"; }
