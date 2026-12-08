@@ -27,8 +27,9 @@ Description: Clients read and switch the keyboard layout, and a switch can go ba
  switch through a physical keyboard, grp:* keys and Caps Lock are checked on a machine.
  .
  An index means a layout only within its keymap. Every new keymap starts a generation: done carries
- it as a serial, set names it, and a set for a replaced keymap is ignored; the previous layout kept
- by a window or by the lock is taken back only within the generation it was stored in.
+ it as a serial, set names it, and a set for a replaced keymap is ignored. The layouts a window or
+ the lock keeps are taken back only within the generation they were stored in, else layout 0, as
+ labwc resets windows on a new keymap; under the lock a new keymap gets <layoutOnLock> again.
  .
  Known limits: one seat; codes are empty when XKB_DEFAULT_LAYOUT does not name the layouts of the
  keymap one by one; a new keymap forgets the previous layouts, the seat's, the windows' and the
@@ -60,10 +61,10 @@ index 1d42a87..3d22c57 100644
  	/* mouse */
 diff --git a/include/keyboard-layout.h b/include/keyboard-layout.h
 new file mode 100644
-index 0000000..fcbc446
+index 0000000..e69173b
 --- /dev/null
 +++ b/include/keyboard-layout.h
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,36 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +#ifndef LABWC_KEYBOARD_LAYOUT_H
 +#define LABWC_KEYBOARD_LAYOUT_H
@@ -91,6 +92,7 @@ index 0000000..fcbc446
 +void keyboard_layout_set_relative(enum keyboard_layout_how how);
 +
 +/* A window keeps the previous layout next to its own (rc.kb_layout_per_window) */
++xkb_layout_index_t keyboard_layout_of_view(struct view *view);
 +void keyboard_layout_view_deactivated(struct view *view);
 +void keyboard_layout_view_activated(struct view *view);
 +
@@ -386,10 +388,10 @@ index 6ca8813..653a597 100644
  	if (kb->modifiers.group == layout) {
 diff --git a/src/keyboard-layout.c b/src/keyboard-layout.c
 new file mode 100644
-index 0000000..873a6d7
+index 0000000..b5f35a0
 --- /dev/null
 +++ b/src/keyboard-layout.c
-@@ -0,0 +1,378 @@
+@@ -0,0 +1,398 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * The keyboard layout of the seat for clients (dodo_keyboard_layout_v1), the
@@ -555,6 +557,10 @@ index 0000000..873a6d7
 +	wl_resource_for_each(resource, &state.resources) {
 +		send_state(resource);
 +	}
++	/* Under the lock the lock screen keeps <layoutOnLock> in the new keymap too */
++	if (state.lock_saved && rc.kb_layout_on_lock >= 0) {
++		keyboard_layout_set(rc.kb_layout_on_lock);
++	}
 +}
 +
 +bool
@@ -602,6 +608,20 @@ index 0000000..873a6d7
 +		break;
 +	}
 +	keyboard_layout_set(to);
++}
++
++/*
++ * The layout a window gets back: one stored under an older keymap means
++ * nothing, so 0, as labwc resets the windows on a new keymap.
++ */
++xkb_layout_index_t
++keyboard_layout_of_view(struct view *view)
++{
++	if (view->keyboard_layout_own
++			&& view->keyboard_layout_generation != state.generation) {
++		return 0;
++	}
++	return view->keyboard_layout;
 +}
 +
 +void
@@ -654,6 +674,8 @@ index 0000000..873a6d7
 +	state.lock_saved = false;
 +	/* A new keymap under the lock: the saved indices mean nothing now */
 +	if (state.lock_generation != state.generation) {
++		keyboard_layout_set(0);
++		state.previous = state.current;
 +		return;
 +	}
 +	keyboard_layout_set(state.lock_current);
@@ -873,7 +895,7 @@ index 59e17cf..a4c0533 100644
  	struct output *output;
  	wl_list_for_each(output, &server.outputs, link) {
 diff --git a/src/view.c b/src/view.c
-index 1dff128..b7bb982 100644
+index 1dff128..2fadf23 100644
 --- a/src/view.c
 +++ b/src/view.c
 @@ -19,6 +19,7 @@
@@ -884,14 +906,16 @@ index 1dff128..b7bb982 100644
  #include "labwc.h"
  #include "menu/menu.h"
  #include "output.h"
-@@ -479,9 +480,11 @@ view_set_activated(struct view *view, bool activated)
+@@ -479,9 +480,12 @@ view_set_activated(struct view *view, bool activated)
  			/* Store configured keyboard layout per view */
  			view->keyboard_layout =
  				server.seat.keyboard_group->keyboard.modifiers.group;
 +			keyboard_layout_view_deactivated(view);
  		} else {
  			/* Switch to previously stored keyboard layout */
- 			keyboard_update_layout(&server.seat, view->keyboard_layout);
+-			keyboard_update_layout(&server.seat, view->keyboard_layout);
++			keyboard_update_layout(&server.seat,
++				keyboard_layout_of_view(view));
 +			keyboard_layout_view_activated(view);
  		}
  	}
