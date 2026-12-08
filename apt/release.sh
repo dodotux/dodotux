@@ -17,7 +17,8 @@
 #                   install our packages, prove the pin beats a higher Debian version, remove the keyring
 #   upload          rsync the checked tree to the server (asks first): files, then indexes, then Release;
 #                   then move main to the commit that tree was built from (a plain push: fast-forward or
-#                   nothing), after checking again that it is still on dev and main has not moved aside
+#                   nothing), after checking again that it is still on dev, main has not moved aside, and
+#                   its lint and apt runs are still green
 #
 # Branches (CONTRIBUTING.md, "How a change reaches users"): work is pushed to dev, CI builds and tests
 # it there, a release takes a green dev commit, and main names the commit of the last finished
@@ -116,18 +117,30 @@ take() { # <dir> <arch of the build>
 	done
 }
 
-# A release takes a commit only when its other checks are green too: the newest push or manual run
-# of <workflow> on dev for <commit> must have completed with success. No answer, a run still going, a
-# red or cancelled one, or gh failing all refuse: what could not be asked never reads as green.
-green() { # <workflow file> <commit>
-	g=$(gh run list -R "$repo" --workflow "$1" --branch "$from" --commit "$2" --json event,status,conclusion \
-		-q '[.[] | select(.event == "push" or .event == "workflow_dispatch") | "\(.status) \(.conclusion)"][0] // empty') ||
+# A release takes a commit only when its other checks are green too: every push or manual run of
+# <workflow> on dev for <commit> must have completed with success, and there must be one. Not the newest
+# one: GitHub does not document the order of the list, and a rerun changes a run in place rather than
+# adding one. No run, a run still going, a red or cancelled one, or gh failing all refuse: what could
+# not be asked never reads as green. Each refusal says what to do.
+green() { # <workflow file> <commit> <the commit dev points at>
+	g=$(gh run list -R "$repo" --workflow "$1" --branch "$from" --commit "$2" --limit 100 \
+		--json databaseId,event,status,conclusion -q '[.[] | select(.event == "push" or .event == "workflow_dispatch")]
+		| if length == 0 then "none" else ((map(select(.status != "completed" or .conclusion != "success")) | .[0])
+		// {status: "completed", conclusion: "success", databaseId: 0}) | "\(.status)|\(.conclusion)|\(.databaseId)" end') ||
 		die "cannot read the $1 runs of $2 from GitHub"
+	id=${g##*|}
 	case $g in
-	"completed success") ;;
-	"") die "no $1 run of $2 on $from yet: GitHub's search can lag a few minutes behind a finished run; try again" ;;
-	completed*) die "the $1 run of $2 is ${g#completed }: a release takes only a commit whose checks are all green" ;;
-	*) die "the $1 run of $2 is still ${g%% *}" ;;
+	"completed|success|"*) ;;
+	none)
+		if [ "$2" = "$3" ]; then
+			die "no $1 run of $2 on $from: GitHub's search can lag a few minutes behind a finished run; if none ran (a push with [skip ci]), start one: gh workflow run $1 -R $repo --ref $from"
+		fi
+		die "no $1 run of $2 on $from: it was not the last commit of its push, or its runs are gone; this commit cannot be released, release a newer one" ;;
+	completed\|*)
+		end=${g#completed|}
+		die "the $1 run $id of $2 is ${end%%|*}: a release takes only a commit whose checks are all green; rerun it (within 30 days, once the runs of $from's own tip are done, as a rerun cancels them): gh run rerun $id -R $repo" ;;
+	*\|*\|*) die "the $1 run $id of $2 is still ${g%%|*}: wait for it" ;;
+	*) die "cannot read the $1 runs of $2 from GitHub: it answered '$g'" ;;
 	esac
 }
 
@@ -157,8 +170,8 @@ fetch() {
 	now=$(tip "$to") || exit 1
 	git -C "$root" merge-base --is-ancestor "$now" "$4" 2>/dev/null ||
 		die "run $run built $4, and $to ($now) is not in its history: a release moves $to forward only"
-	green lint.yml "$4"
-	green apt.yml "$4"
+	green lint.yml "$4" "$sha"
+	green apt.yml "$4" "$sha"
 	# New packages void the last check, and the commit of the last fetch: build, sign and check run
 	# again before an upload. A fetch refused before this point (a wrong or red run) leaves both as
 	# they were; one whose download fails leaves neither.
@@ -388,6 +401,9 @@ upload() {
 	tip_from=$(tip "$from") || exit 1
 	git -C "$root" merge-base --is-ancestor "$c" "$tip_from" 2>/dev/null ||
 		die "$c is no longer on $from ($tip_from): it was rewritten since fetch; nothing uploaded"
+	# Again, as fetch did: a check run may have been rerun, and turned red, since.
+	green lint.yml "$c" "$tip_from"
+	green apt.yml "$c" "$tip_from"
 	echo "upload $public/ to $upload_to ($site), then move $to on $remote to $c?"
 	printf 'type yes: '
 	read -r answer

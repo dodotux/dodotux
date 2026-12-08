@@ -9,10 +9,11 @@
 name: apt
 
 on:
-  # Every push, not only one that touches the paths below: a release takes a commit only when this
-  # workflow is green on it (apt/release.sh fetch).
+  # Every push to dev, not only one that touches the paths below: a release takes a commit only when
+  # this workflow is green on it (apt/release.sh fetch). Not main: a release's own push guards nothing,
+  # and the weekly run below checks main against a moving forky.
   push:
-    branches: [main, dev]
+    branches: [dev]
   pull_request:
     paths:
       - apt/**

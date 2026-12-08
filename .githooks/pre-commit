@@ -14,7 +14,7 @@
 #      .githooks/ and tools/, the needle runner's tests (tools/test-needles.sh, seconds) for
 #      tools/needles.py and its test, all on a snapshot of what is being committed (the index), never
 #      on the working tree; and the archive tests (apt/test.sh, docker, a few minutes) for the paths CI's
-#      apt.yml watches, which need git and so run on the working tree, refused while any file is
+#      apt.yml watches on pull requests, which need git and so run on the working tree, refused while any file is
 #      unstaged or untracked, or ignored in the keyring package (built by copying its directory).
 # Package tests need a build and run in CI on every push to dev (CONTRIBUTING.md). Each refusal
 # says what was not checked and why. `git commit --no-verify` skips all of it, the secret scan
@@ -65,7 +65,7 @@ theme=; hooks=; archive=; needles=
 if changes brand/ packages/; then theme=1; fi
 if changes .githooks/ tools/; then hooks=1; fi
 if changes tools/needles.py tools/test-needles.sh; then needles=1; fi
-apt_paths="apt/ packages/build.sh packages/dodotux-archive-keyring/ .github/workflows/apt.yml" # as apt.yml
+apt_paths="apt/ packages/build.sh packages/dodotux-archive-keyring/ .github/workflows/apt.yml" # as apt.yml's pull_request
 # shellcheck disable=SC2086 # paths without spaces
 if changes $apt_paths; then archive=1; fi
 if [ -n "$theme$hooks$archive$needles" ]; then

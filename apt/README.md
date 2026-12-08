@@ -64,8 +64,10 @@ apt/release.sh upload     # rsync to the server: files, indexes, Release, deleti
   the commit `dev` points at; a run named by hand may build an older commit of `dev`, never one outside
   its history. No scheduled run: `packages.yml` has none (the watch starts rebuilds on `dev` as manual
   runs, see [packages/README.md](../packages/README.md)). The commit's own `lint.yml` and `apt.yml` runs
-  must be green too, the newest push or manual run of each; none yet, one still running, a red or
-  cancelled one, or GitHub not answering all refuse. `main` must be in the commit's history: a release
+  must be green too: every push or manual run of each on that commit, and at least one (not the newest:
+  GitHub does not document the order, and a rerun changes a run in place). None, one still running, a
+  red or cancelled one, or GitHub not answering all refuse, and the refusal says what to do (a rerun,
+  with its command; a newer commit). `upload` asks again before it sends anything. `main` must be in the commit's history: a release
   moves `main` forward only. A pull request from a fork never qualifies, whatever its branch is called. A new fetch
   voids the last check.
 - `build` adds only what the archive does not have yet: a version already published is never
