@@ -56,5 +56,7 @@ jobs:
         run: brand/tools/test-theme.sh
       - name: Tests of the watch
         run: packages/test-watch.sh
+      - name: Tests of taking a run's packages for the metapackages
+        run: packages/test-ci-take-artifacts.sh
       - name: Tests of the needle runner
         run: tools/test-needles.sh

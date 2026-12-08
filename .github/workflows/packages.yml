@@ -8,8 +8,8 @@
 # applies turns that run red). Nothing is signed or published: release signing is done locally.
 # Two steps: every package but the three metapackages builds at once (build); then the metapackages
 # (meta) take the packages their install test needs from this run's artifacts, the very bytes tested
-# above, instead of building them again one by one. A metapackage another one needs is still built in
-# place, as the metapackages run side by side.
+# in their own jobs, instead of building them again one by one. A metapackage another one needs is
+# built in place, as the metapackages run side by side: those are not the bytes its own job uploads.
 name: packages
 
 on:
@@ -93,34 +93,13 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: ${{ runner.temp }}/built
-      # Each artifact <package>-<arch> into build/<package>/, where packages/build.sh looks for a package
-      # it installs alongside; a metapackage another one needs is built in place, as before.
-      # Every other package in test-with must have come: a new one missing from build above would
-      # otherwise be built here again, quietly and slowly.
+      # Into build/<package>/, where packages/build.sh looks for a package it installs alongside;
+      # every one the install test needs must have come (packages/ci-take-artifacts.sh says how).
       - name: Take this run's packages
         env:
           PKG: ${{ matrix.package }}
           BUILT: ${{ runner.temp }}/built
-        run: |
-          set -eu
-          case " $META " in *" $PKG "*) ;; *) echo "::error::$PKG is not in META"; exit 1 ;; esac
-          [ -d "$BUILT" ] || { echo "::error::no artifacts of this run were downloaded"; exit 1; }
-          for d in "$BUILT"/*/; do
-            [ -d "$d" ] || continue
-            a=$(basename "$d")
-            # amd64 and all only: the metapackages test on amd64.
-            case $a in *-all | *-amd64) ;; *) continue ;; esac
-            p=${a%-*}
-            # Never a metapackage, which may or may not be uploaded yet: they are built in place.
-            case " $META " in *" $p "*) continue ;; esac
-            mkdir -p "build/$p"
-            # A job that failed before it built leaves no package: the check below names it.
-            cp "$d"/*.deb "build/$p/" 2>/dev/null || true
-          done
-          for s in $(grep -v -e '^#' -e '^$' "packages/$PKG/test-with"); do
-            case " $META " in *" $s "*) continue ;; esac
-            ls "build/$s/"*.deb >/dev/null 2>&1 || { echo "::error::no package of $s in this run's artifacts"; exit 1; }
-          done
+        run: packages/ci-take-artifacts.sh "$PKG" "$BUILT"
       - name: Build, check and test
         env:
           PKG: ${{ matrix.package }}
