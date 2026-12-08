@@ -13,11 +13,12 @@ Input:  a JSON file (stdlib only):
           "test": "packages/test-watch.sh",          the test to run, from the repository's root
           "copy": ["packages/watch.sh", ...],       what each copy holds (files or directories)
           "fail": "FAIL",                           optional: how the test starts a failed check
+          "pass": "PASS",                           optional: how it starts a passed one
           "needles": [
             {"file": "packages/watch.sh",           the code to break, one of the copied paths
              "old": "--latest 1 ", "new": "",       the break: old must occur exactly once
-             "check": "everything matches",         the check this needle must fail: a failed line
-                                                    is "<fail> <check>...", on the test's stdout
+             "check": "everything matches",         the check this needle must fail, as the unbroken
+                                                    test names it: "<pass> <check>" on its stdout
              "what": "every version checked",       optional: the break in words, for the table
              "trim": {"from": "...", "to": "..."},  optional: cut [from, to) out of the test's copy
              "twice": "has_packages refuses too"}   optional: green is expected, and this is why
@@ -30,10 +31,15 @@ Exit:   0 every needle turned its check red (or is marked "twice"); 1 a needle s
 
 First the test runs in an unbroken copy, once for each trim the needles use (and once untrimmed if a
 needle has none): it must pass (exit 0, no failed line), or no needle can mean anything (a file
-missing from "copy" fails every check in every copy). Then each needle:
-  red        the test printed a failed line for "check" (its label is the check, or the check and then
-             ":" or " (", so "refuses" is not "refuses an unknown operation"): the check is proven
-  GREEN      the test answered (exit 0 or 1) without failing "check": the check is not proven
+missing from "copy" fails every check in every copy). Its passed lines, "<pass> <label>" or
+"<pass>: <label>", are the checks it knows; a needle's check must be one of them, named once, or the
+file is refused. A failed line, "<fail> <label>" or "<fail>: <label>" on stdout, is about the longest
+known check its label is, or begins with before anything but a letter or a digit: "adds: got 1" and
+"adds got 1" are "adds", and "refuses an unknown operation" is not "refuses" when the test knows
+both. So a test names a check the same when it passes and when it fails. Then each needle:
+  red        the test printed a failed line about "check": the check is proven
+  GREEN      the test answered (exit 0 or 1) without failing "check": the check is not proven (a failed
+             line about no check the test knows is named in the note)
   twice      green as above, and the needle says why (the code is guarded twice)
   MISS       "old" (or a trim marker) does not occur exactly once: the needle did not go in
   NO TEST    no answer: the test exited 2 or other than 0 and 1 (a crash, a signal), ran past
@@ -50,6 +56,7 @@ import argparse
 import concurrent.futures
 import json
 import os
+import re
 import shutil
 import signal
 import sys
@@ -112,6 +119,11 @@ def load(path):
     fail = data.get("fail", "FAIL")
     if not isinstance(fail, str) or not fail:
         raise Refused("fail: a prefix is needed")
+    passed = data.get("pass", "PASS")
+    if not isinstance(passed, str) or not passed:
+        raise Refused("pass: a prefix is needed")
+    if passed == fail:
+        raise Refused("pass and fail: two different prefixes are needed")
 
     def covered(p):
         return any(PurePosixPath(p).is_relative_to(c) for c in copy)
@@ -140,7 +152,7 @@ def load(path):
             if not (isinstance(t, dict) and isinstance(t.get("from"), str) and isinstance(t.get("to"), str)
                     and t["from"] and t["to"]):
                 raise Refused(f"needle {k}: 'trim' needs 'from' and 'to'")
-    return test, copy, fail, needles
+    return test, copy, (passed, fail), needles
 
 
 def inside(path, root):
@@ -156,10 +168,26 @@ def tail(path, lines=2):
     return " / ".join(text[-lines:])
 
 
-def names(label, check):
-    """Is this failed line's label that check? The whole label, or the check and then ':' or ' (':
-    'refuses' is not 'refuses an unknown operation', but 'adds' is 'adds: got 1'."""
-    return label == check or label.startswith(check + ":") or label.startswith(check + " (")
+def labels(lines, prefix):
+    """The labels of the lines '<prefix> <label>' and '<prefix>: <label>', in order."""
+    pattern = re.compile(re.escape(prefix) + r":? (.*)")
+    found = []
+    for line in lines:
+        m = pattern.fullmatch(line)
+        if m and m.group(1).strip():
+            found.append(m.group(1).strip())
+    return found
+
+
+def about(label, known):
+    """The check a failed line's label is about: the longest known check that is the whole label or
+    begins it before anything but a letter or a digit; None when no check the test knows is."""
+    best = None
+    for check in known:
+        if label == check or (label.startswith(check) and not label[len(check)].isalnum()):
+            if best is None or len(check) > len(best):
+                best = check
+    return best
 
 
 def kill(proc):
@@ -169,11 +197,12 @@ def kill(proc):
         pass
 
 
-def attempt(n, test, copy, fail, timeout):
-    """One copy, one break, one run: (outcome, note). A needle with "old" None is the unbroken run
-    (its trim, if any, still applies: it is the same test the needles run)."""
+def attempt(n, test, copy, marks, known, timeout):
+    """One copy, one break, one run: (outcome, note, labels passed). A needle with "old" None is the
+    unbroken run (its trim, if any, still applies: it is the same test the needles run); known is
+    what the unbroken run passed, the checks a failed line can be about."""
     if STOP.is_set():
-        return "NO TEST", "interrupted before it started"
+        return "NO TEST", "interrupted before it started", []
     base = Path(tempfile.mkdtemp(prefix="needle."))
     tree, tmp = base / "tree", base / "tmp"
     try:
@@ -188,20 +217,20 @@ def attempt(n, test, copy, fail, timeout):
                 shutil.copy2(src, dst, follow_symlinks=False)
         script = tree / test
         if not inside(script, tree):
-            return "NO TEST", "the test leads out of its copy through a link"
+            return "NO TEST", "the test leads out of its copy through a link", []
         if n["old"] is not None:
             target = tree / n["file"]
             if not inside(target, tree):
-                return "NO TEST", "the needle's file leads out of its copy through a link"
+                return "NO TEST", "the needle's file leads out of its copy through a link", []
             text = target.read_text(encoding="utf-8")
             if text.count(n["old"]) != 1:
-                return "MISS", f"old occurs {text.count(n['old'])} times"
+                return "MISS", f"old occurs {text.count(n['old'])} times", []
             target.write_text(text.replace(n["old"], n["new"]), encoding="utf-8")
         if "trim" in n:
             body = script.read_text(encoding="utf-8")
             a, b = n["trim"]["from"], n["trim"]["to"]
             if body.count(a) != 1 or body.count(b) != 1 or body.index(a) > body.index(b):
-                return "MISS", "trim markers do not occur once each, in order"
+                return "MISS", "trim markers do not occur once each, in order", []
             script.write_text(body[:body.index(a)] + body[body.index(b):], encoding="utf-8")
         env = {k: v for k, v in os.environ.items() if k not in GIT_VARIABLES}
         env["TMPDIR"] = str(tmp)
@@ -211,7 +240,7 @@ def attempt(n, test, copy, fail, timeout):
             # main thread's sweep (under the same lock) either sees it or prevents it.
             with LOCK:
                 if STOP.is_set():
-                    return "NO TEST", "interrupted before it started"
+                    return "NO TEST", "interrupted before it started", []
                 # A process group of its own: a timeout, a stop or the test's end kills all of it.
                 proc = subprocess.Popen([str(script)], cwd=tree, env=env, stdin=subprocess.DEVNULL,
                                         stdout=fo, stderr=fe, start_new_session=True)
@@ -222,29 +251,31 @@ def attempt(n, test, copy, fail, timeout):
             except subprocess.TimeoutExpired:
                 kill(proc)
                 proc.wait()
-                return "NO TEST", f"ran past {timeout} s"
+                return "NO TEST", f"ran past {timeout} s", []
         finally:
             kill(proc)
             with LOCK:
                 LIVE.discard(proc)
         if STOP.is_set():
-            return "NO TEST", "interrupted"
-        failed = [line[len(fail):].lstrip(" :")
-                  for line in out.read_text(encoding="utf-8", errors="replace").splitlines()
-                  if line.startswith(fail) and line[len(fail):len(fail) + 1] in ("", " ", ":")]
+            return "NO TEST", "interrupted", []
+        lines = out.read_text(encoding="utf-8", errors="replace").splitlines()
+        failed = labels(lines, marks[1])
         if rc not in (0, 1):
             why = f"exit {rc}" if rc >= 0 else f"killed by signal {-rc}"
-            return "NO TEST", f"{why}: no answer; stderr: {tail(err)}"
+            return "NO TEST", f"{why}: no answer; stderr: {tail(err)}", []
         if n["old"] is None:
             if rc != 0 or failed:
                 return "NO TEST", (f"the unbroken test fails ({len(failed)} failed, exit {rc}): "
-                                   f"{' / '.join(failed[:2])}; stderr: {tail(err)}")
-            return "red", "passes unbroken"
-        if any(names(f, n["check"]) for f in failed):
-            return "red", f"{len(failed)} failed"
+                                   f"{' / '.join(failed[:2])}; stderr: {tail(err)}"), []
+            return "red", "passes unbroken", labels(lines, marks[0])
+        checks = [about(f, known) for f in failed]
+        if n["check"] in checks:
+            return "red", f"{len(failed)} failed", []
+        stray = [f for f, c in zip(failed, checks) if c is None]
+        unknown = f"; {len(stray)} about no check the test knows: {stray[0]}" if stray else ""
         if "twice" in n:
-            return "twice", n["twice"]
-        return "GREEN", f"{len(failed)} failed, none of them this check; stderr: {tail(err)}"
+            return "twice", n["twice"] + unknown, []
+        return "GREEN", f"{len(failed)} failed, none of them this check{unknown}; stderr: {tail(err)}", []
     finally:
         problems = []
         shutil.rmtree(base, onerror=lambda f, p, e: problems.append(p))
@@ -253,12 +284,12 @@ def attempt(n, test, copy, fail, timeout):
                   f"as root?); remove it by hand", file=sys.stderr)
 
 
-def run(k, n, test, copy, fail, timeout):
+def run(k, n, test, copy, marks, known, timeout):
     """attempt(), where any error of its own is no answer (docs/shell.md rule 25)."""
     try:
-        return attempt(n, test, copy, fail, timeout)
+        return attempt(n, test, copy, marks, known, timeout)
     except Exception as e:
-        return "NO TEST", f"needle {k}: {type(e).__name__}: {e}"
+        return "NO TEST", f"needle {k}: {type(e).__name__}: {e}", []
 
 
 def cell(text):
@@ -300,7 +331,7 @@ def main():
     args = ap.parse_args()
     if args.j < 1 or args.timeout < 1:
         raise Refused("-j and --timeout must be 1 or more")
-    test, copy, fail, needles = load(args.file)
+    test, copy, marks, needles = load(args.file)
     numbers = list(range(1, len(needles) + 1))
     if args.only:
         try:
@@ -310,8 +341,11 @@ def main():
         if not wanted <= set(numbers):
             raise Refused(f"--only: the file has needles 1 to {len(needles)}")
         numbers = sorted(wanted)
+    # A signal the caller ignores stays ignored: under nohup, or as a background job (INT), the run
+    # goes on.
     for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-        signal.signal(s, asked_to_stop)
+        if signal.getsignal(s) != signal.SIG_IGN:
+            signal.signal(s, asked_to_stop)
     trims = []
     for k in numbers:
         t = needles[k - 1].get("trim")
@@ -323,21 +357,39 @@ def main():
         u = {"file": test, "old": None, "check": ""}
         if t is not None:
             u["trim"] = t
-        unbroken[i] = (0, u, test, copy, fail, args.timeout)
-    for i, (outcome, note) in run_all(pool, unbroken).items():
+        unbroken[i] = (0, u, test, copy, marks, [], args.timeout)
+    known, missed = {}, set()
+    for i, (outcome, note, passed) in run_all(pool, unbroken).items():
+        known[i] = passed
         if outcome == "MISS" and trims[i] is not None:
-            continue  # the needles with this trim will say MISS themselves
+            missed.add(i)  # the needles with this trim will say MISS themselves
+            continue
         if outcome != "red":
             pool.shutdown(wait=True)
             raise Refused(f"no needle can mean anything: {note}")
-    results = run_all(pool, {k: (k, needles[k - 1], test, copy, fail, args.timeout) for k in numbers})
+    jobs = {}
+    for k in numbers:
+        n = needles[k - 1]
+        i = trims.index(n.get("trim"))
+        seen = known[i].count(n["check"])
+        if seen != 1 and i not in missed:
+            pool.shutdown(wait=True)
+            if seen == 0:
+                raise Refused(f"needle {k}: '{n['check']}' is not a check the unbroken test passes "
+                              f"(no '{marks[0]} {n['check']}' line)")
+            raise Refused(f"needle {k}: the unbroken test passes '{n['check']}' {seen} times: "
+                          f"give its checks names of their own")
+        jobs[k] = (k, n, test, copy, marks, known[i], args.timeout)
+    results = run_all(pool, jobs)
     pool.shutdown(wait=True)
+    if STOP.is_set():
+        raise Interrupted()
     print("| # | file | needle | check | outcome |")
     print("|---|---|---|---|---|")
     count = {}
     for k in numbers:
         n = needles[k - 1]
-        outcome, note = results[k]
+        outcome, note, _ = results[k]
         count[outcome] = count.get(outcome, 0) + 1
         what = n.get("what") or f"{n['old']!r} -> {n['new']!r}"
         print(f"| {k} | {n['file']} | {cell(what)} | {cell(n['check'])} | {outcome} ({cell(note)}) |")
@@ -355,9 +407,12 @@ if __name__ == "__main__":
     except Refused as e:
         print(f"needles: {e}", file=sys.stderr)
         code = 2
-    except (KeyboardInterrupt, Interrupted):
+    except Interrupted:
         print("needles: interrupted: the running tests were stopped and their copies removed",
               file=sys.stderr)
+        code = 130
+    except KeyboardInterrupt:  # before the handlers are set: nothing has started yet
+        print("needles: interrupted", file=sys.stderr)
         code = 130
     except BrokenPipeError:
         code = 2

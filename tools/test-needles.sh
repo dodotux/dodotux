@@ -5,11 +5,13 @@
 # Tests tools/needles.py on a tree of its own: a copy of the tool in a throwaway root (it finds the
 # root from where it lies), a small script calc.sh and its test test-calc.sh, a few tests that hang,
 # crash or fail on stderr, and needle files for each outcome the tool knows (red, GREEN, twice,
-# MISS, NO TEST), each refusal of a needle file, the unbroken run that comes first, and what the
-# tool must stop and remove: groups of processes, copies, an interrupted run.
+# MISS, NO TEST), each refusal of a needle file, the unbroken run that comes first and the checks it
+# names, how a failed line is matched to a check, and what the tool must stop and remove: groups of
+# processes, copies, an interrupted run.
 #
 # Usage: tools/test-needles.sh   exit 0 when every case behaves, 1 otherwise, 2 could not test
-# Needs python3. Linux: one case writes to /dev/full.
+# Needs python3. Two cases need setsid and /dev/full (Linux): elsewhere they are skipped and named
+# at the end; in CI (CI=true) a skipped case fails the run (docs/shell.md 35).
 set -eu
 export LC_ALL=C
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -18,6 +20,8 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/test-needles.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM HUP
 failures=0
+skipped=
+skip() { skipped="$skipped${skipped:+; }$*"; }
 ok() { echo "PASS $*"; }
 bad() { echo "FAIL $*"; failures=$((failures + 1)); }
 # <pid file>: is the process it names gone?
@@ -52,6 +56,20 @@ sleep "${SLOW:-0}"
 EOF
 # The same checks, a failed line marked "NOT OK" instead of "FAIL".
 sed 's/FAIL/NOT OK/' "$r/t/test-calc.sh" >"$r/t/test-notok.sh"
+# The same checks, a passed line marked "OK" instead of "PASS".
+sed 's/echo "PASS /echo "OK /' "$r/t/test-calc.sh" >"$r/t/test-ok.sh"
+# The detail of a failed line after a space, not a colon: "FAIL adds got 0".
+sed "s/printf 'FAIL %s: got/printf 'FAIL %s got/" "$r/t/test-calc.sh" >"$r/t/test-space.sh"
+# Both lines with a colon after the mark: "PASS: adds", "FAIL: adds: got 0".
+sed -e 's/echo "PASS /echo "PASS: /' -e "s/printf 'FAIL %s/printf 'FAIL: %s/" "$r/t/test-calc.sh" >"$r/t/test-colon.sh"
+# A failed line about no check the test passes: "FAIL broken adds" for "PASS adds".
+sed "s/printf 'FAIL %s: got/printf 'FAIL broken %s: got/" "$r/t/test-calc.sh" >"$r/t/test-other.sh"
+# A check passed twice under one name.
+sed 's/^c "negates" "neg 4" -4$/c "adds" "neg 4" -4/' "$r/t/test-calc.sh" >"$r/t/test-dup.sh"
+# Two checks, one the start of the other's name before a colon: a failed line about the longer one
+# is not about the shorter one.
+sed -e 's/^c "negates" "neg 4" -4$/c "refuses: an unknown operation" "div 2 3" refused/' \
+	-e 's/^c "refuses an unknown operation"/c "refuses"/' "$r/t/test-calc.sh" >"$r/t/test-two.sh"
 # The same checks, but the failures go to stderr, where a failed line does not count.
 # shellcheck disable=SC2016 # a sed program, $1 is the test's own
 sed 's/printf .FAIL %s: got %s \\377\\n. "\$1" "\$got"/echo "FAIL $1" >\&2/' "$r/t/test-calc.sh" >"$r/t/test-stderr.sh"
@@ -102,11 +120,8 @@ zero='{"file": "t/calc.sh", "old": "$(($2 + $3))", "new": "0", "check": "adds"}'
 echo "== outcomes"
 run "a break its check sees: red, exit 0" 0 "| 1 | t/calc.sh | add subtracts | adds | red=1;needles: 1 red, 0 twice, 0 GREEN, 0 MISS, 0 NO TEST=1" "{$head, \"needles\": [$red]}"
 run "a break no check sees: GREEN, exit 1" 1 "| GREEN (=1" "{$head, \"needles\": [$quiet]}"
-# shellcheck disable=SC2016 # JSON with shell code in it, kept literal
-run "a check is a whole label: 'refuses' is not 'refuses an unknown operation': GREEN" 1 "| GREEN (=1" "{$head, \"needles\": [{\"file\": \"t/calc.sh\", \"old\": \"*) echo \\\"calc: unknown operation\\\" >&2; exit 2 ;;\", \"new\": \"*) echo 6 ;;\", \"check\": \"refuses\"}]}"
 run "red, but not on its own check: GREEN" 1 "| GREEN (=1" "{$head, \"needles\": [{\"file\": \"t/calc.sh\", \"old\": \"\$((\$2 + \$3))\", \"new\": \"0\", \"check\": \"negates\"}]}"
-run "a check is the start of the failed line's label, not any part of it: GREEN" 1 "| GREEN (=1" "{$head, \"needles\": [{\"file\": \"t/calc.sh\", \"old\": \"\$((\$2 + \$3))\", \"new\": \"0\", \"check\": \"dds\"}]}"
-run "green and marked twice: twice, exit 0, with its reason" 0 "| twice (stderr is not looked at)=1" "{$head, \"needles\": [{\"file\": \"t/calc.sh\", \"old\": \"calc: unknown operation\", \"new\": \"calc: ?\", \"check\": \"refuses\", \"twice\": \"stderr is not looked at\"}]}"
+run "green and marked twice: twice, exit 0, with its reason" 0 "| twice (stderr is not looked at)=1" "{$head, \"needles\": [{\"file\": \"t/calc.sh\", \"old\": \"calc: unknown operation\", \"new\": \"calc: ?\", \"check\": \"refuses an unknown operation\", \"twice\": \"stderr is not looked at\"}]}"
 run "old not in the file: MISS, exit 1" 1 "| MISS (old occurs 0 times)=1" "{$head, \"needles\": [{\"file\": \"t/calc.sh\", \"old\": \"nowhere\", \"new\": \"x\", \"check\": \"adds\"}]}"
 run "old twice in the file: MISS" 1 "| MISS (old occurs 2 times)=1" "{$head, \"needles\": [{\"file\": \"t/calc.sh\", \"old\": \"\$2\", \"new\": \"1\", \"check\": \"adds\"}]}"
 run "a failed line on stderr does not count: GREEN" 1 "| GREEN (=1" "{\"test\": \"t/test-stderr.sh\", \"copy\": [\"t/calc.sh\", \"t/test-stderr.sh\"], \"needles\": [$zero]}"
@@ -115,6 +130,21 @@ run "a test that crashes (exit 127): NO TEST, even marked twice" 2 "| NO TEST (e
 run "NO TEST outweighs GREEN in the exit code" 2 "| GREEN (=1;| NO TEST (=1" "{$head, \"needles\": [$quiet, {\"file\": \"t/test-calc.sh\", \"old\": \"f=0\\n\", \"new\": \"kill -9 \$\$\\n\", \"check\": \"adds\"}]}"
 GIT_DIR=$work/no-such-git GIT_INDEX_FILE=$work/no-such-index run "the caller's git variables do not reach the test" 0 "| red (=1" "{$head, \"needles\": [$red]}"
 run "a whole directory copied, its scripts still executable: red" 0 "| red (=1" "{\"test\": \"t/test-calc.sh\", \"copy\": [\"t\"], \"needles\": [$red]}"
+
+echo "== which check a failed line is about"
+calc() { printf '{"test": "t/%s", "copy": ["t/calc.sh", "t/%s"], %s"needles": [%s]}' "$1" "$1" "${3:-}" "$2"; }
+run "its detail after a space: still its check, red" 0 "| red (=1" "$(calc test-space.sh "$zero")"
+run "'FAIL: adds: got 0' after 'PASS: adds': red" 0 "| red (=1" "$(calc test-colon.sh "$zero")"
+# shellcheck disable=SC2016 # JSON with shell code in it, kept literal
+div='{"file": "t/calc.sh", "old": "*) echo \"calc: unknown operation\"", "new": "div) echo 6 ;;\n*) echo \"calc: unknown operation\"", "check": "refuses"}'
+run "a failed line about the longer of two checks is not about the shorter: GREEN" 1 "| GREEN (=1" "$(calc test-two.sh "$div")"
+run "... and the longer one is red" 0 "| red (=1" "$(calc test-two.sh "$(printf '%s' "$div" | sed 's/"check": "refuses"/"check": "refuses: an unknown operation"/')")"
+run "a failed line about no check the test passes: GREEN, and the note names it" 1 "| GREEN (=1;about no check the test knows: broken adds=1" "$(calc test-other.sh "$zero")"
+run "passed lines marked as the file says (pass): red" 0 "| red (=1" "$(calc test-ok.sh "$zero" '"pass": "OK", ')"
+errwant="is not a check the unbroken test passes (no 'PASS adds' line)" run "... and without it no check is known: refused" 2 "| =0" "$(calc test-ok.sh "$zero")"
+errwant="is not a check the unbroken test passes" run "a check the unbroken test does not pass ('refuses'): refused" 2 "| =0" "{$head, \"needles\": [{\"file\": \"t/calc.sh\", \"old\": \"calc: unknown operation\", \"new\": \"calc: ?\", \"check\": \"refuses\"}]}"
+errwant="passes 'adds' 2 times" run "a check the unbroken test passes twice: refused" 2 "| =0" "$(calc test-dup.sh "$zero")"
+errwant="two different prefixes" run "pass and fail the same: refused" 2 "| =0" "$(calc test-calc.sh "$zero" '"pass": "FAIL", ')"
 
 echo "== the unbroken run"
 cp "$r/t/calc.sh" "$r/u/calc.sh"
@@ -136,7 +166,7 @@ if command -v setsid >/dev/null; then
 	pid=$(cat "$work/setsid.pid" 2>/dev/null) || pid=
 	[ -z "$pid" ] || kill "$pid" 2>/dev/null || true
 else
-	echo "SKIP a child out of the group: no setsid here"
+	skip "a child out of the group: no setsid here"
 fi
 run "a test that passes and leaves a child: the child is killed" 0 "| red (=1" "{\"test\": \"t/leave.sh\", \"copy\": [\"t/calc.sh\", \"t/test-calc.sh\", \"t/leave.sh\"], \"needles\": [$red]}"
 if gone "$work/slow.pid"; then ok "... and it is gone"; else bad "... and it is gone: pid $(cat "$work/slow.pid") lives on"; fi
@@ -147,12 +177,15 @@ run "trim markers not in the test: MISS" 1 "| MISS (trim markers=1" "{$head, \"n
 run "a needle's file through a link out of its copy: NO TEST, the outside untouched" 2 "| NO TEST (the needle's file leads out=1" "{\"test\": \"t/test-calc.sh\", \"copy\": [\"t/calc.sh\", \"t/test-calc.sh\", \"u\"], \"needles\": [{\"file\": \"u/out/f.txt\", \"old\": \"keep\", \"new\": \"clobbered\", \"check\": \"adds\"}]}"
 if [ "$(cat "$work/outside/f.txt")" = keep ]; then ok "... the file beyond the link is as it was"; else bad "... the file beyond the link is as it was: $(cat "$work/outside/f.txt")"; fi
 # Interrupted by TERM, INT or HUP. A background job of a non-interactive shell starts with INT
-# ignored (docs/shell.md 16); the runner sets its own handler, so INT reaches it all the same.
+# ignored (docs/shell.md 16), and the runner keeps a signal its caller ignores; so the runner is
+# started with INT back to its default, as from a terminal.
 # The unbroken run passes (test-calc), then the needle's run hangs (its break replaces the sleep).
+dfl='import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp(sys.argv[1], sys.argv[1:])'
+hang() { printf '%s\n' "{$head, \"needles\": [{\"file\": \"t/test-calc.sh\", \"old\": \"sleep \\\"\${SLOW:-0}\\\"\", \"new\": \"sleep $1 & echo \$! >\\\"\$SLOWPID\\\"; wait\", \"check\": \"adds\"}]}" >"$work/n.json"; }
 for sig in TERM INT HUP; do
-	printf '%s\n' "{$head, \"needles\": [{\"file\": \"t/test-calc.sh\", \"old\": \"sleep \\\"\${SLOW:-0}\\\"\", \"new\": \"sleep 60 & echo \$! >\\\"\$SLOWPID\\\"; wait\", \"check\": \"adds\"}]}" >"$work/n.json"
+	hang 60
 	rm -f "$work/slow.pid"
-	TMPDIR=$work/tmp SLOWPID=$work/slow.pid python3 "$r/tools/needles.py" "$work/n.json" --timeout 60 >"$work/out" 2>"$work/err" &
+	TMPDIR=$work/tmp SLOWPID=$work/slow.pid python3 -c "$dfl" python3 "$r/tools/needles.py" "$work/n.json" --timeout 60 >"$work/out" 2>"$work/err" &
 	runner=$!
 	n=0
 	until [ -s "$work/slow.pid" ]; do n=$((n + 1)); [ "$n" -le 100 ] || break; sleep 0.1; done
@@ -165,6 +198,17 @@ for sig in TERM INT HUP; do
 	if [ "$rc" = 130 ] && [ "$took" -lt 10 ] && [ "$left" = 0 ] && gone "$work/slow.pid"; then ok "$label"
 	else bad "$label: exit $rc in ${took} s, $left copies left, test gone: $(gone "$work/slow.pid" && echo yes || echo no); err: $(tail -n 1 "$work/err")"; fi
 done
+# HUP ignored by the caller, as under nohup: the runner keeps it ignored and finishes its table.
+hang 3
+rm -f "$work/slow.pid"
+(trap '' HUP; TMPDIR=$work/tmp SLOWPID=$work/slow.pid exec python3 "$r/tools/needles.py" "$work/n.json" --timeout 60 >"$work/out" 2>"$work/err") &
+runner=$!
+n=0
+until [ -s "$work/slow.pid" ]; do n=$((n + 1)); [ "$n" -le 100 ] || break; sleep 0.1; done
+kill -HUP "$runner" 2>/dev/null || true
+wait "$runner" && rc=0 || rc=$?
+if [ "$rc" = 1 ] && grep -qF '| GREEN (' "$work/out"; then ok "HUP ignored by the caller: the run goes on to its table"
+else bad "HUP ignored by the caller: the run goes on to its table: exit $rc; err: $(tail -n 1 "$work/err")"; fi
 
 echo "== order, --only, output"
 run "five at once: rows in file order" 0 "| 1 | =1;| 2 | =1;| 3 | =1;| 4 | =1;| 5 | =1;needles: 5 red=1" "{$head, \"needles\": [$red, $red, $red, $red, $red]}" -j 4
@@ -178,7 +222,7 @@ if [ -e /dev/full ]; then
 	TMPDIR=$work/tmp python3 "$r/tools/needles.py" "$work/n.json" >/dev/full 2>"$work/err" && rc=0 || rc=$?
 	if [ "$rc" = 2 ]; then ok "a table that cannot be written: exit 2"; else bad "a table that cannot be written: exit 2: exit $rc"; fi
 else
-	echo "SKIP a table that cannot be written: no /dev/full here"
+	skip "a table that cannot be written: no /dev/full here"
 fi
 
 echo "== refusals"
@@ -199,5 +243,9 @@ errwant="needle 1: 't/calc.sh' is not among the copied paths" run "a needle's fi
 errwant="test: 't/test-calc.sh' is not among the copied paths" run "a test not copied: refused" 2 "| =0" '{"test": "t/test-calc.sh", "copy": ["t/calc.sh"], "needles": [{"file": "t/calc.sh", "old": "add)", "new": "b", "check": "adds"}]}'
 errwant="the file has needles 1 to 1" run "--only naming a needle the file lacks: refused" 2 "| =0" "{$head, \"needles\": [$red]}" --only 4
 
+if [ -n "$skipped" ]; then
+	echo "SKIPPED (a tool is missing): $skipped"
+	[ "${CI:-}" != true ] || bad "cases skipped in CI: $skipped"
+fi
 echo "== $failures failed"
 [ "$failures" = 0 ]
