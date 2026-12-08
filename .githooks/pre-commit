@@ -54,11 +54,11 @@ fi
 kinds_tool=$(mktemp "${TMPDIR:-/tmp}/pre-commit-kinds.XXXXXX") || stop "cannot make a temporary file: the kinds of files were NOT checked"
 trap 'rm -f "$kinds_tool"' EXIT
 trap 'exit 130' INT TERM HUP
-# cat-file gives the staged bytes; git show could pass them through a textconv filter.
-if git cat-file blob ":tools/check-file-kinds.sh" >"$kinds_tool" 2>/dev/null; then
+# cat-file gives the staged bytes as they are.
+if git cat-file blob ":tools/check-file-kinds.sh" >"$kinds_tool"; then
 	out=$(sh "$kinds_tool" 2>&1) && rc=0 || rc=$?
 else
-	out="tools/check-file-kinds.sh is not in the index"; rc=2
+	out="could not read tools/check-file-kinds.sh from the index (git's reason above)"; rc=2
 fi
 rm -f "$kinds_tool"
 case $rc in

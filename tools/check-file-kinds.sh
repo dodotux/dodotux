@@ -6,7 +6,8 @@
 # packages/libdodo*) is named in packages/file-kinds with its kind, and none of them is a
 # configuration format of our own (docs/settings.md). One line of the list: <path> <kind> [<program>],
 # the path from the repository's root, written out: no patterns, so every new file shows in the
-# list's diff. Kinds: settings, config <program that reads it>, data, code, test, build, packaging.
+# list's diff. Kinds: settings, config <program that reads it>, data, code, test, build, packaging;
+# a file a standard defines and many programs read names the standard (os-release).
 # Refused: a file no line names, a file two lines name, a line that names no file, and a config line
 # whose program is ours - except the one format of our own still read, dodo-session's session.conf.
 #
@@ -17,8 +18,8 @@
 #
 # Usage: tools/check-file-kinds.sh
 # Exit: 0 every file named once, 1 the list or a file breaks the rules (printed), 2 could not check
-#       (no git, no list, a malformed line, a file of ours whose name holds a space, or any file
-#       name in the index with a newline, which docs/shell.md rule 22 refuses wherever it is).
+#       (no git, no list, a malformed line, a file of ours whose name holds a space, *, ? or [, or
+#       any file name in the index with a newline, which docs/shell.md rule 22 refuses wherever it is).
 set -eu
 export LC_ALL=C
 list=packages/file-kinds

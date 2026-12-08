@@ -78,6 +78,14 @@ fresh; base; put "packages/dodo-a/libexec/x[1]"
 base_kinds | kinds
 check "a file of ours with a [ in its name: could not check" 2 "packages/dodo-a/libexec/x[1]: a name with a space, *, ? or [ cannot be named"
 
+fresh; base; put "packages/dodo-a/libexec/x*"
+base_kinds | kinds
+check "a file of ours with a * in its name: could not check" 2 "packages/dodo-a/libexec/x*: a name with a space, *, ? or [ cannot be named"
+
+fresh; base; put "packages/dodo-a/libexec/x?"
+base_kinds | kinds
+check "a file of ours with a ? in its name: could not check" 2 "packages/dodo-a/libexec/x?: a name with a space, *, ? or [ cannot be named"
+
 fresh; base
 { base_kinds; echo "packages/dodo-a/libexec/*    code"; } | kinds
 check "a pattern instead of a path: could not check" 2 "line 8: a pattern, not a path"

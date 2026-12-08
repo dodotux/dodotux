@@ -30,8 +30,9 @@ format of their own.
 6. **What comes in several uses a relocatable schema** whose path holds the instance's id:
    panels, monitors (`/org/dodotux/panel/panels/<id>/`).
 7. **CI keeps the list.** Every file of our own packages is named in `packages/file-kinds` with its
-   kind; a configuration file names the program that reads it, and that program is never one of
-   ours. A file the list does not name, or a configuration format of our own, fails the check.
+   kind; a configuration file names the program that reads it (or the standard that defines it),
+   and that is never one of ours. A file the list does not name, or a configuration format of our
+   own, fails the check.
 8. **The command line is `gsettings`** from the first day; a `dodoctl` comes later as a thin wrapper,
    if one is needed.
 
