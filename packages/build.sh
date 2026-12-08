@@ -239,6 +239,7 @@ echo "--- lintian"; cat "$out/lintian.txt"
 # A package may bring its own test, packages/<package>/test.sh, run after install and before purge.
 # /dev/udmabuf, when the docker host has it, lets a test render with software GLES2 (llvmpipe).
 # A test may leave files for a human to look at (screenshots) in /test-out = build/<package>/test/.
+# CI is passed in (GitHub sets CI=true): a test that cannot check what it should says so in CI.
 echo "--- install test"
 mkdir -p "$out/test"
 sibs=
@@ -252,7 +253,7 @@ dev=
 if docker run --rm --device /dev/udmabuf "$image" true >/dev/null 2>&1; then dev="--device /dev/udmabuf"; fi
 # shellcheck disable=SC2086 # $dev is empty or one option and its argument
 docker run --rm $dev -v "$out:/out:ro" -v "$dir:/pkg:ro" -v "$out/test:/test-out" \
-  -v "$root/build:/sibs:ro" -e SIBS="$sibs" \
+  -v "$root/build:/sibs:ro" -e SIBS="$sibs" -e CI="${CI:-}" \
   -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" "$image" sh -euc '
   export DEBIAN_FRONTEND=noninteractive
   debs=$(ls /out/*.deb | grep -v -- "-dbgsym_")

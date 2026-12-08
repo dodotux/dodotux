@@ -18,7 +18,7 @@
 #        slide (0005) and the desktop overview (0006);
 #      - outputs.sh checks that a window taken to a smaller output fits it and gets its size
 #        back (0007).
-#      Without the device this part is skipped, and says so.
+#      Without the device this part is skipped, and says so; in CI that fails the run (exit 2).
 #   Screenshots go to /test-out when packages/build.sh provides it (build/labwc/test/, also in the
 #   CI artifacts).
 #
@@ -45,7 +45,14 @@ libscenefx-0.5*) echo "links $first ahead of wlroots" ;;
 *) echo "labwc does not link libscenefx-0.5 ahead of wlroots:"; echo "$libs"; exit 1 ;;
 esac
 
+# On a developer's machine a missing device skips the rendering part; in CI (CI=true, which GitHub
+# sets and packages/build.sh passes in) it is a run that could not check, exit 2: a green job must
+# mean the patches were drawn and looked at (docs/shell.md 35).
 if [ ! -e /dev/udmabuf ]; then
+	if [ "${CI:-}" = true ]; then
+		echo "headless run not possible: no /dev/udmabuf on this CI runner, and CI must render" >&2
+		exit 2
+	fi
 	echo "headless run skipped: no /dev/udmabuf in this container"
 	exit 0
 fi
