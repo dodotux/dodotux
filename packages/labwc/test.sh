@@ -50,7 +50,7 @@ esac
 # mean the patches were drawn and looked at (docs/shell.md 35).
 if [ ! -e /dev/udmabuf ]; then
 	if [ "${CI:-}" = true ]; then
-		echo "headless run not possible: no /dev/udmabuf on this CI runner, and CI must render" >&2
+		echo "headless run not possible: no /dev/udmabuf in this container (the runner lacks it, or packages/build.sh could not start a container with it), and CI must render" >&2
 		exit 2
 	fi
 	echo "headless run skipped: no /dev/udmabuf in this container"
