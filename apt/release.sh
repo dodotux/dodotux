@@ -32,7 +32,7 @@
 # rsync and ssh the upload uses, never the web server in front of it: build goes on with an empty
 # state only when the target has no Release, and upload refuses a tree that lacks anything the
 # target publishes now, or when the target cannot be asked.
-# Needs docker and git; gh for fetch, gpg for sign, rsync and ssh for upload. Installs nothing
+# Needs docker and git; gh for fetch and upload, gpg for sign, rsync and ssh for upload. Installs nothing
 # on the host. build (on an empty state) and upload read the target from
 # ~/.config/dodotux/release.conf (see below).
 set -eu
@@ -117,28 +117,39 @@ take() { # <dir> <arch of the build>
 	done
 }
 
+# A gh call that hangs is cut off (docs/shell.md 27): by timeout, or gtimeout from coreutils on a Mac;
+# without either the call runs unbounded, and the operator of an interactive release sees it hang.
+limit=
+for t in timeout gtimeout; do
+	if command -v "$t" >/dev/null 2>&1; then limit="$t ${DODOTUX_GH_TIMEOUT:-60}"; break; fi
+done
+
 # A release takes a commit only when its other checks are green too: every push or manual run of
 # <workflow> on dev for <commit> must have completed with success, and there must be one. Not the newest
 # one: GitHub does not document the order of the list, and a rerun changes a run in place rather than
 # adding one. No run, a run still going, a red or cancelled one, or gh failing all refuse: what could
 # not be asked never reads as green. Each refusal says what to do.
 green() { # <workflow file> <commit> <the commit dev points at>
-	g=$(gh run list -R "$repo" --workflow "$1" --branch "$from" --commit "$2" --limit 100 \
+	# shellcheck disable=SC2086 # $limit is empty or a command and its seconds
+	g=$($limit gh run list -R "$repo" --workflow "$1" --branch "$from" --commit "$2" --limit 100 \
 		--json databaseId,event,status,conclusion -q '[.[] | select(.event == "push" or .event == "workflow_dispatch")]
 		| if length == 0 then "none" else ((map(select(.status != "completed" or .conclusion != "success")) | .[0])
-		// {status: "completed", conclusion: "success", databaseId: 0}) | "\(.status)|\(.conclusion)|\(.databaseId)" end') ||
+		// {status: "completed", conclusion: "success", databaseId: 0})
+		| "\(.status)|\(if (.conclusion // "") == "" then "without a conclusion" else .conclusion end)|\(.databaseId)" end') || {
+		[ $? != 124 ] || die "GitHub did not answer about the $1 runs of $2 in ${DODOTUX_GH_TIMEOUT:-60} s: try again"
 		die "cannot read the $1 runs of $2 from GitHub"
+	}
 	id=${g##*|}
 	case $g in
 	"completed|success|"*) ;;
 	none)
 		if [ "$2" = "$3" ]; then
-			die "no $1 run of $2 on $from: GitHub's search can lag a few minutes behind a finished run; if none ran (a push with [skip ci]), start one: gh workflow run $1 -R $repo --ref $from"
+			die "no $1 run of $2 on $from: GitHub's search can lag a few minutes behind a run; try again, and if none ran (a push with [skip ci]), start one: gh workflow run $1 -R $repo --ref $from"
 		fi
 		die "no $1 run of $2 on $from: it was not the last commit of its push, or its runs are gone; this commit cannot be released, release a newer one" ;;
 	completed\|*)
 		end=${g#completed|}
-		die "the $1 run $id of $2 is ${end%%|*}: a release takes only a commit whose checks are all green; rerun it (within 30 days, once the runs of $from's own tip are done, as a rerun cancels them): gh run rerun $id -R $repo" ;;
+		die "the $1 run $id of $2 is ${end%%|*}: a release takes only a commit whose checks are all green; rerun it (within 30 days of the run): gh run rerun $id -R $repo" ;;
 	*\|*\|*) die "the $1 run $id of $2 is still ${g%%|*}: wait for it" ;;
 	*) die "cannot read the $1 runs of $2 from GitHub: it answered '$g'" ;;
 	esac
@@ -435,5 +446,5 @@ step=${1:-}
 case $step in
 fetch) fetch "$@" ;;
 build | sign | check | upload) "$step" ;;
-*) sed -n '9,20p' "$0" >&2; exit 2 ;;
+*) sed -n '9,21p' "$0" >&2; exit 2 ;;
 esac

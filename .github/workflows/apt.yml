@@ -27,9 +27,9 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: apt-${{ github.ref }}
-  cancel-in-progress: true
+# No concurrency group: a run is never cancelled by a later push or a manual start. A release takes a
+# commit only when every run of this workflow on it is green (apt/release.sh fetch), so a cancelled
+# run would hold the commit back for good, and the advice to rerun or start one must be safe to follow.
 
 jobs:
   test:

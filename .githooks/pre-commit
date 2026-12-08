@@ -58,8 +58,11 @@ changes() { ! git diff --cached --quiet --no-renames -- "$@"; }
 # The commands below run git in repositories of their own: none of the hook's git variables may
 # point them at this one.
 clean_env() {
+	# Also the knobs of the archive tests (APT_TEST_*): a test a developer pointed at another script
+	# or a keyring package built earlier must not judge a commit.
 	env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE -u GIT_PREFIX -u GIT_OBJECT_DIRECTORY \
-		-u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT "$@"
+		-u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT \
+		-u APT_TEST_RELEASE -u APT_TEST_KEYGEN -u APT_TEST_KEYRING "$@"
 }
 theme=; hooks=; archive=; needles=
 if changes brand/ packages/; then theme=1; fi

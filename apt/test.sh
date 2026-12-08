@@ -177,6 +177,7 @@ fixtures() {
 		esac
 		[ "$R" = dodotux/dodotux ] || { echo "gh stub: no runs of $w in '$R'" >&2; exit 1; }
 		[ "$list" != "gh fails" ] || { echo "gh stub: HTTP 502" >&2; exit 1; }
+		[ "$list" != "gh hangs" ] || exec sleep 30
 		[ "$b $c" = "dev $STUB_SHA" ] || list='[]'
 		printf '%s\n' "$list" | jq -c --arg f "$f" 'map(with_entries(select(.key as $k | $f | split(",") | index($k))))' |
 			jq -r "$q" ;;
@@ -263,7 +264,8 @@ case_fetch() {
 	case_gates
 }
 
-# The commit's own lint and apt runs, as gh lists them for it on dev, newest first.
+# The commit's own lint and apt runs, as gh lists them for it on dev: every one must be green, in
+# whatever order they come.
 case_gates() {
 	step "fetch: every lint and apt run of the commit must be green, and there must be one"
 	local s=$gs r=$gr
@@ -295,6 +297,9 @@ case_gates() {
 	STUB_LINT='[{"databaseId":7,"event":"workflow_dispatch","status":"completed","conclusion":"success"}]' \
 		expect "a manual lint run: taken" pass "CI run 12" "" rel f held fetch 12
 	STUB_LINT='gh fails' expect "gh cannot be asked: refused" fail "cannot read the lint.yml runs of $dev" "" rel f held fetch 12
+	DODOTUX_GH_TIMEOUT=2 STUB_LINT='gh hangs' expect "gh hangs: refused at the timeout" fail "GitHub did not answer about the lint.yml runs of $dev in 2 s" "" rel f held fetch 12
+	STUB_LINT='[{"databaseId":6,"event":"push","status":"completed","conclusion":""}]' \
+		expect "lint completed without a conclusion: refused, saying so" fail "lint.yml run 6 of $dev is without a conclusion" "" rel f held fetch 12
 	STUB_APT='gh fails' expect "gh cannot be asked about apt: refused" fail "cannot read the apt.yml runs of $dev" "" rel f held fetch 12
 	reset_remote "$oldest"
 	run_as good 13 "$repo push dev $older success packages"
