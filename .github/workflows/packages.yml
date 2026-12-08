@@ -7,8 +7,8 @@
 # dev: for a new Debian version of a package we rebuild, and once a week (a patch that no longer
 # applies turns that run red). Nothing is signed or published: release signing is done locally.
 # Two steps: every package but the three metapackages builds at once (build); then the metapackages
-# (meta) take the packages their install test needs from this run's artifacts, the very bytes tested
-# in their own jobs, instead of building them again one by one. A metapackage another one needs is
+# (meta) take the packages their install test needs from this run's artifacts, the bytes built in
+# their own jobs (also when a job failed its checks: that run is red), instead of building them again. A metapackage another one needs is
 # built in place, as the metapackages run side by side: those are not the bytes its own job uploads.
 name: packages
 
