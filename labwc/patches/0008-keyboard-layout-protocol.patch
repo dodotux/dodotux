@@ -1,0 +1,857 @@
+Description: Clients read and switch the keyboard layout, and a switch can go back to the one before
+ A panel indicator has to show the layout in use and Caps Lock, and switch the layout on a click; a
+ key that goes back to the previous layout, as Alt+Space does between two languages, needs the
+ compositor to remember that layout. Labwc has neither: layouts are switched only by XKB options
+ (grp:*), and with <layoutScope>window</layoutScope> each window keeps its own.
+ .
+ A private protocol, dodo_keyboard_layout_v1 (protocols/dodo-keyboard-layout-v1.xml). A client
+ gets the layouts of the keymap, each with its name and the XKB code it was made from
+ (XKB_DEFAULT_LAYOUT), the layout in use and the lock keys, then every change; it switches to a
+ layout by its index, or to the last, the next or the previous one. The layout in use is read from
+ the keyboard group, so every switch is seen whatever made it: a key binding, a grp:* option, a
+ client, a window getting its own layout back. The global is added to the privileged interfaces:
+ hidden from sandboxed clients, and <privilegedInterfaces> can restrict it.
+ .
+ An action, SetKeyboardLayout to="N|next|prev|last", and <keyboard><layoutOnLock>N</layoutOnLock>:
+ the lock screen gets layout N, and the unlock gives back the layout and the previous one. A new
+ lock that replaces an abandoned one keeps what the first saved.
+ .
+ The previous layout is kept with the seat and, with <layoutScope>window</layoutScope>, with each
+ window next to its own layout. A window that has not lost the focus yet uses the seat's, so
+ "last" in a new window goes back to the layout of the window before.
+ .
+ Without a physical keyboard (headless, a remote desktop) the layout is kept on the keyboard group
+ itself, which also takes a new keymap on Reconfigure; before, such a switch was dropped with a log
+ line. That is the path packages/labwc/test.sh sees: a switch through a physical keyboard, grp:*
+ keys and Caps Lock are checked on a machine.
+ .
+ Known limits: one seat; codes are empty when XKB_DEFAULT_LAYOUT does not name the layouts of the
+ keymap one by one; a new keymap forgets the previous layout.
+Author: The Dodotux authors
+Origin: vendor, https://github.com/dodotux/dodotux/tree/main/labwc
+Forwarded: no
+---
+diff --git a/include/config/rcxml.h b/include/config/rcxml.h
+index 1d42a87..3d22c57 100644
+--- a/include/config/rcxml.h
++++ b/include/config/rcxml.h
+@@ -3,6 +3,7 @@
+ #define LABWC_RCXML_H
+ 
+ #include <stdbool.h>
++#include <stdint.h>
+ #include <wayland-server-core.h>
+ #include <wlr/util/box.h>
+ #include <libxml/tree.h>
+@@ -133,6 +134,7 @@ struct rcxml {
+ 	int repeat_delay;
+ 	enum lab_tristate kb_numlock_enable;
+ 	bool kb_layout_per_window;
++	int64_t kb_layout_on_lock; /* -1: the lock leaves the layout alone */
+ 	struct wl_list keybinds;   /* struct keybind.link */
+ 
+ 	/* mouse */
+diff --git a/include/keyboard-layout.h b/include/keyboard-layout.h
+new file mode 100644
+index 0000000..fcbc446
+--- /dev/null
++++ b/include/keyboard-layout.h
+@@ -0,0 +1,35 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef LABWC_KEYBOARD_LAYOUT_H
++#define LABWC_KEYBOARD_LAYOUT_H
++
++#include <stdbool.h>
++#include <xkbcommon/xkbcommon.h>
++
++struct view;
++
++enum keyboard_layout_how {
++	KEYBOARD_LAYOUT_LAST = 0,
++	KEYBOARD_LAYOUT_NEXT,
++	KEYBOARD_LAYOUT_PREV,
++};
++
++/* The dodo_keyboard_layout_v1 global and the memory of the previous layout */
++void keyboard_layout_init(void);
++void keyboard_layout_finish(void);
++
++/* A layout index as written in rc.xml: digits only, at most UINT32_MAX */
++bool keyboard_layout_parse_index(const char *text, xkb_layout_index_t *index);
++
++/* Switch the seat's layout; false when there is no such layout */
++bool keyboard_layout_set(xkb_layout_index_t index);
++void keyboard_layout_set_relative(enum keyboard_layout_how how);
++
++/* A window keeps the previous layout next to its own (rc.kb_layout_per_window) */
++void keyboard_layout_view_deactivated(struct view *view);
++void keyboard_layout_view_activated(struct view *view);
++
++/* <layoutOnLock>: first is false when a new lock replaces an abandoned one */
++void keyboard_layout_lock(bool first);
++void keyboard_layout_unlock(void);
++
++#endif /* LABWC_KEYBOARD_LAYOUT_H */
+diff --git a/include/view.h b/include/view.h
+index f5c8829..a4994f2 100644
+--- a/include/view.h
++++ b/include/view.h
+@@ -204,6 +204,9 @@ struct view {
+ 	enum lab_edge edges_visible;
+ 	bool inhibits_keybinds; /* also inhibits mousebinds */
+ 	xkb_layout_index_t keyboard_layout;
++	/* The layout used before keyboard_layout; own once the view lost the focus */
++	xkb_layout_index_t keyboard_layout_previous;
++	bool keyboard_layout_own;
+ 
+ 	/* Pointer to an output owned struct region, may be NULL */
+ 	struct region *tiled_region;
+diff --git a/protocols/dodo-keyboard-layout-v1.xml b/protocols/dodo-keyboard-layout-v1.xml
+new file mode 100644
+index 0000000..ee23a76
+--- /dev/null
++++ b/protocols/dodo-keyboard-layout-v1.xml
+@@ -0,0 +1,106 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<protocol name="dodo_keyboard_layout_v1">
++  <copyright>
++    SPDX-License-Identifier: GPL-2.0-or-later
++    Copyright (C) 2026 The Dodotux authors
++  </copyright>
++
++  <description summary="read and switch the keyboard layout of a seat">
++    Lets a client such as a panel indicator show the keyboard layouts of a
++    seat, the one in use and the lock keys, and switch the layout.
++
++    The layout in use is the layout group of the seat's keyboard. When the
++    compositor keeps a layout per window, the layout in use is the one of
++    the focused window, and a switch made through this protocol is kept by
++    that window, exactly as a switch made by a key binding.
++
++    The compositor also keeps the layout used before the current one, so
++    that a client can switch back to it ("last"), as a key binding can.
++  </description>
++
++  <interface name="dodo_keyboard_layout_manager_v1" version="1">
++    <description summary="gives keyboard layout objects for seats"/>
++
++    <request name="get_keyboard">
++      <description summary="get the keyboard layout object of a seat">
++        The new object sends the full state at once: one layout event per
++        layout, then current and locks, then done.
++      </description>
++      <arg name="id" type="new_id" interface="dodo_keyboard_layout_v1"/>
++      <arg name="seat" type="object" interface="wl_seat"/>
++    </request>
++
++    <request name="destroy" type="destructor">
++      <description summary="destroy the manager">
++        Objects made by the manager stay valid.
++      </description>
++    </request>
++  </interface>
++
++  <interface name="dodo_keyboard_layout_v1" version="1">
++    <description summary="the keyboard layouts of one seat"/>
++
++    <enum name="error">
++      <entry name="invalid_index" value="0" summary="no layout with that index"/>
++      <entry name="invalid_how" value="1" summary="not a value of the how enum"/>
++    </enum>
++
++    <enum name="how">
++      <entry name="last" value="0" summary="the layout used before the current one"/>
++      <entry name="next" value="1" summary="the next layout, after the last one the first"/>
++      <entry name="prev" value="2" summary="the previous layout, before the first one the last"/>
++    </enum>
++
++    <event name="layout">
++      <description summary="one layout of the keymap">
++        Sent once per layout, in index order, before done. Sent again, with
++        all the other events of the state, when the keymap changes.
++      </description>
++      <arg name="index" type="uint" summary="index of the layout, from 0"/>
++      <arg name="name" type="string" summary="name of the layout in the keymap, such as English (US); may be empty"/>
++      <arg name="code" type="string" summary="XKB layout code the keymap was built from, such as us; empty when unknown"/>
++    </event>
++
++    <event name="current">
++      <description summary="the layout in use">
++        Sent with the state, and whenever the layout in use changes.
++      </description>
++      <arg name="index" type="uint"/>
++    </event>
++
++    <event name="locks">
++      <description summary="the lock keys">
++        Sent with the state, and whenever Caps Lock or Num Lock changes.
++      </description>
++      <arg name="caps" type="uint" summary="1 when Caps Lock is on, else 0"/>
++      <arg name="num" type="uint" summary="1 when Num Lock is on, else 0"/>
++    </event>
++
++    <event name="done">
++      <description summary="end of a group of events">
++        Ends every group of events: the full state, and each change of the
++        layout in use or of the lock keys. A client applies what it has
++        received on done.
++      </description>
++    </event>
++
++    <request name="set">
++      <description summary="switch to a layout">
++        Switching to the layout in use changes nothing. An index that is
++        not a layout of the keymap is the invalid_index error.
++      </description>
++      <arg name="index" type="uint"/>
++    </request>
++
++    <request name="set_relative">
++      <description summary="switch relative to the layout in use">
++        With one layout, nothing changes.
++      </description>
++      <arg name="how" type="uint" enum="how"/>
++    </request>
++
++    <request name="destroy" type="destructor">
++      <description summary="destroy the object"/>
++    </request>
++  </interface>
++</protocol>
+diff --git a/protocols/meson.build b/protocols/meson.build
+index 928bd60..37ab746 100644
+--- a/protocols/meson.build
++++ b/protocols/meson.build
+@@ -16,6 +16,7 @@ wayland_scanner_server = generator(
+ server_protocols = [
+ 	'wlr-layer-shell-unstable-v1.xml',
+ 	'wlr-output-power-management-unstable-v1.xml',
++	'dodo-keyboard-layout-v1.xml',
+ ]
+ 
+ server_protos_src = []
+diff --git a/src/action.c b/src/action.c
+index 83e3dad..03cf5a0 100644
+--- a/src/action.c
++++ b/src/action.c
+@@ -24,6 +24,7 @@
+ #include "desktop-overview.h"
+ #include "input/keyboard.h"
+ #include "input/key-state.h"
++#include "keyboard-layout.h"
+ #include "labwc.h"
+ #include "magnifier.h"
+ #include "menu/menu.h"
+@@ -120,6 +121,7 @@ struct action_arg_list {
+ 	X(SNAP_TO_REGION, "SnapToRegion") \
+ 	X(UNSNAP, "UnSnap") \
+ 	X(TOGGLE_KEYBINDS, "ToggleKeybinds") \
++	X(SET_KEYBOARD_LAYOUT, "SetKeyboardLayout") \
+ 	X(FOCUS_OUTPUT, "FocusOutput") \
+ 	X(MOVE_TO_OUTPUT, "MoveToOutput") \
+ 	X(FIT_TO_OUTPUT, "FitToOutput") \
+@@ -489,6 +491,12 @@ action_arg_from_xml_node(struct action *action, const char *nodename, const char
+ 			goto cleanup;
+ 		}
+ 		break;
++	case ACTION_TYPE_SET_KEYBOARD_LAYOUT:
++		if (!strcmp(argument, "to")) {
++			action_arg_add_str(action, argument, content);
++			goto cleanup;
++		}
++		break;
+ 	case ACTION_TYPE_ADD_DESKTOP:
+ 		if (!strcmp(argument, "follow")) {
+ 			action_arg_add_bool(action, argument, parse_bool(content, true));
+@@ -673,6 +681,7 @@ action_is_valid(struct action *action)
+ 		break;
+ 	case ACTION_TYPE_GO_TO_DESKTOP:
+ 	case ACTION_TYPE_SEND_TO_DESKTOP:
++	case ACTION_TYPE_SET_KEYBOARD_LAYOUT:
+ 		arg_name = "to";
+ 		break;
+ 	case ACTION_TYPE_TOGGLE_SNAP_TO_REGION:
+@@ -1445,6 +1454,24 @@ run_action(struct view *view, struct action *action,
+ 	case ACTION_TYPE_REMOVE_DESKTOP:
+ 		workspaces_remove(workspaces_current());
+ 		break;
++	case ACTION_TYPE_SET_KEYBOARD_LAYOUT: {
++		const char *to = action_get_str(action, "to", NULL);
++		if (!strcasecmp(to, "last")) {
++			keyboard_layout_set_relative(KEYBOARD_LAYOUT_LAST);
++		} else if (!strcasecmp(to, "next")) {
++			keyboard_layout_set_relative(KEYBOARD_LAYOUT_NEXT);
++		} else if (!strcasecmp(to, "prev")) {
++			keyboard_layout_set_relative(KEYBOARD_LAYOUT_PREV);
++		} else {
++			xkb_layout_index_t index;
++			if (!keyboard_layout_parse_index(to, &index)
++					|| !keyboard_layout_set(index)) {
++				wlr_log(WLR_ERROR, "SetKeyboardLayout: no layout %s",
++					to);
++			}
++		}
++		break;
++	}
+ 	case ACTION_TYPE_TOGGLE_DESKTOP_OVERVIEW:
+ 		desktop_overview_toggle();
+ 		break;
+diff --git a/src/config/rcxml.c b/src/config/rcxml.c
+index 89a8798..4a272a9 100644
+--- a/src/config/rcxml.c
++++ b/src/config/rcxml.c
+@@ -31,6 +31,7 @@
+ #include "config/tablet-tool.h"
+ #include "config/touch.h"
+ #include "cycle.h"
++#include "keyboard-layout.h"
+ #include "labwc.h"
+ #include "regions.h"
+ #include "ssd.h"
+@@ -119,6 +120,7 @@ parse_privileged_interface(const char *name)
+ 		"ext_workspace_manager_v1",
+ 		"ext_image_copy_capture_manager_v1",
+ 		"ext_output_image_capture_source_manager_v1",
++		"dodo_keyboard_layout_manager_v1",
+ 	};
+ 
+ 	static_assert(ARRAY_SIZE(ifaces) <= 32,
+@@ -1281,6 +1283,14 @@ entry(xmlNode *node, char *nodename, char *content)
+ 		 * if we decide to also support "application".
+ 		 */
+ 		rc.kb_layout_per_window = !strcasecmp(content, "window");
++	} else if (!strcasecmp(nodename, "layoutOnLock.keyboard")) {
++		xkb_layout_index_t index;
++		if (keyboard_layout_parse_index(content, &index)) {
++			rc.kb_layout_on_lock = (int64_t)index;
++		} else {
++			wlr_log(WLR_ERROR, "invalid value for <layoutOnLock>");
++			rc.kb_layout_on_lock = -1;
++		}
+ 	} else if (!strcasecmp(nodename, "screenEdgeStrength.resistance")) {
+ 		rc.screen_edge_strength = atoi(content);
+ 	} else if (!strcasecmp(nodename, "windowEdgeStrength.resistance")) {
+@@ -1624,6 +1634,7 @@ rcxml_init(void)
+ 	rc.repeat_delay = 600;
+ 	rc.kb_numlock_enable = LAB_STATE_UNSPECIFIED;
+ 	rc.kb_layout_per_window = false;
++	rc.kb_layout_on_lock = -1;
+ 	rc.screen_edge_strength = 20;
+ 	rc.window_edge_strength = 20;
+ 	rc.unsnap_threshold = 20;
+diff --git a/src/input/keyboard.c b/src/input/keyboard.c
+index 6ca8813..5593387 100644
+--- a/src/input/keyboard.c
++++ b/src/input/keyboard.c
+@@ -744,7 +744,16 @@ keyboard_update_layout(struct seat *seat, xkb_layout_index_t layout)
+ 		break;
+ 	}
+ 	if (!kb) {
+-		wlr_log(WLR_INFO, "Restoring kb layout failed: no physical keyboard found");
++		/*
++		 * Without a physical keyboard (headless, a remote desktop) the
++		 * layout is kept on the keyboard group itself: it has no member
++		 * that could override it.
++		 */
++		kb = &seat->keyboard_group->keyboard;
++		if (kb->modifiers.group != layout) {
++			wlr_keyboard_notify_modifiers(kb, kb->modifiers.depressed,
++				kb->modifiers.latched, kb->modifiers.locked, layout);
++		}
+ 		return;
+ 	}
+ 	if (kb->modifiers.group == layout) {
+diff --git a/src/keyboard-layout.c b/src/keyboard-layout.c
+new file mode 100644
+index 0000000..ce3c3c1
+--- /dev/null
++++ b/src/keyboard-layout.c
+@@ -0,0 +1,360 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * The keyboard layout of the seat for clients (dodo_keyboard_layout_v1), the
++ * previous layout behind SetKeyboardLayout to="last", and <layoutOnLock>.
++ *
++ * The layout in use is the layout group of the seat's keyboard group. It is
++ * watched on that keyboard alone, so every switch is seen whatever made it: a
++ * key binding, an XKB grp:* option, a client, or a window getting its own
++ * layout back with <layoutScope>window</layoutScope>.
++ */
++#include "keyboard-layout.h"
++#include <inttypes.h>
++#include <stdint.h>
++#include <stdlib.h>
++#include <string.h>
++#include <wayland-server-core.h>
++#include <wlr/types/wlr_keyboard_group.h>
++#include <wlr/types/wlr_seat.h>
++#include <wlr/util/log.h>
++#include "common/mem.h"
++#include "config/rcxml.h"
++#include "dodo-keyboard-layout-v1-protocol.h"
++#include "input/keyboard.h"
++#include "labwc.h"
++#include "view.h"
++
++#define MANAGER_VERSION 1
++
++static struct {
++	struct wl_global *global;
++	struct wl_list resources; /* wl_resource_get_link() of each layout object */
++	xkb_layout_index_t current;
++	xkb_layout_index_t previous;
++	uint32_t caps, num;
++	/* XKB_DEFAULT_LAYOUT split at commas when the keymap was made */
++	char **codes;
++	size_t nr_codes;
++	/* <layoutOnLock>: the layouts to give back on unlock */
++	bool lock_saved;
++	xkb_layout_index_t lock_current;
++	xkb_layout_index_t lock_previous;
++	struct wl_listener modifiers;
++	struct wl_listener keymap;
++} state;
++
++static struct wlr_keyboard *
++group_keyboard(void)
++{
++	return &server.seat.keyboard_group->keyboard;
++}
++
++static xkb_layout_index_t
++nr_layouts(void)
++{
++	struct xkb_keymap *keymap = group_keyboard()->keymap;
++	return keymap ? xkb_keymap_num_layouts(keymap) : 0;
++}
++
++static void
++read_locks(uint32_t *caps, uint32_t *num)
++{
++	struct xkb_state *xkb = group_keyboard()->xkb_state;
++	*caps = xkb && xkb_state_mod_name_is_active(xkb, XKB_MOD_NAME_CAPS,
++		XKB_STATE_MODS_LOCKED) > 0;
++	*num = xkb && xkb_state_mod_name_is_active(xkb, XKB_MOD_NAME_NUM,
++		XKB_STATE_MODS_LOCKED) > 0;
++}
++
++static void
++free_codes(void)
++{
++	for (size_t i = 0; i < state.nr_codes; i++) {
++		free(state.codes[i]);
++	}
++	free(state.codes);
++	state.codes = NULL;
++	state.nr_codes = 0;
++}
++
++/* Codes are only given when they name the layouts of the keymap one by one */
++static void
++read_codes(void)
++{
++	free_codes();
++	const char *env = getenv("XKB_DEFAULT_LAYOUT");
++	if (!env || !*env) {
++		return;
++	}
++	char *copy = xstrdup(env);
++	char *save = NULL;
++	for (char *tok = strtok_r(copy, ",", &save); tok;
++			tok = strtok_r(NULL, ",", &save)) {
++		state.codes = xrealloc(state.codes,
++			(state.nr_codes + 1) * sizeof(*state.codes));
++		state.codes[state.nr_codes++] = xstrdup(tok);
++	}
++	free(copy);
++	if (state.nr_codes != nr_layouts()) {
++		free_codes();
++	}
++}
++
++static void
++send_state(struct wl_resource *resource)
++{
++	struct xkb_keymap *keymap = group_keyboard()->keymap;
++	xkb_layout_index_t n = nr_layouts();
++	for (xkb_layout_index_t i = 0; i < n; i++) {
++		const char *name = xkb_keymap_layout_get_name(keymap, i);
++		dodo_keyboard_layout_v1_send_layout(resource, i, name ? name : "",
++			state.codes ? state.codes[i] : "");
++	}
++	dodo_keyboard_layout_v1_send_current(resource, state.current);
++	dodo_keyboard_layout_v1_send_locks(resource, state.caps, state.num);
++	dodo_keyboard_layout_v1_send_done(resource);
++}
++
++static void
++handle_modifiers(struct wl_listener *listener, void *data)
++{
++	xkb_layout_index_t group = group_keyboard()->modifiers.group;
++	uint32_t caps, num;
++	read_locks(&caps, &num);
++	bool layout_changed = group != state.current;
++	bool locks_changed = caps != state.caps || num != state.num;
++	if (layout_changed) {
++		state.previous = state.current;
++		state.current = group;
++	}
++	state.caps = caps;
++	state.num = num;
++	if (!layout_changed && !locks_changed) {
++		return;
++	}
++	struct wl_resource *resource;
++	wl_resource_for_each(resource, &state.resources) {
++		if (layout_changed) {
++			dodo_keyboard_layout_v1_send_current(resource, group);
++		}
++		if (locks_changed) {
++			dodo_keyboard_layout_v1_send_locks(resource, caps, num);
++		}
++		dodo_keyboard_layout_v1_send_done(resource);
++	}
++}
++
++static void
++handle_keymap(struct wl_listener *listener, void *data)
++{
++	state.current = group_keyboard()->modifiers.group;
++	/* The indices of the old keymap mean nothing in the new one */
++	state.previous = state.current;
++	read_locks(&state.caps, &state.num);
++	read_codes();
++	struct wl_resource *resource;
++	wl_resource_for_each(resource, &state.resources) {
++		send_state(resource);
++	}
++}
++
++bool
++keyboard_layout_parse_index(const char *text, xkb_layout_index_t *index)
++{
++	if (!*text || text[strspn(text, "0123456789")]) {
++		return false;
++	}
++	unsigned long long value = strtoull(text, NULL, 10);
++	if (value > UINT32_MAX) {
++		return false;
++	}
++	*index = (xkb_layout_index_t)value;
++	return true;
++}
++
++/* Refuses an index that is not a layout of the keymap */
++bool
++keyboard_layout_set(xkb_layout_index_t index)
++{
++	if (index >= nr_layouts()) {
++		return false;
++	}
++	keyboard_update_layout(&server.seat, index);
++	return true;
++}
++
++void
++keyboard_layout_set_relative(enum keyboard_layout_how how)
++{
++	xkb_layout_index_t n = nr_layouts();
++	if (n < 2) {
++		return;
++	}
++	xkb_layout_index_t to = state.current;
++	switch (how) {
++	case KEYBOARD_LAYOUT_LAST:
++		to = state.previous;
++		break;
++	case KEYBOARD_LAYOUT_NEXT:
++		to = (state.current + 1) % n;
++		break;
++	case KEYBOARD_LAYOUT_PREV:
++		to = (state.current + n - 1) % n;
++		break;
++	}
++	keyboard_layout_set(to);
++}
++
++void
++keyboard_layout_view_deactivated(struct view *view)
++{
++	view->keyboard_layout_previous = state.previous;
++	view->keyboard_layout_own = true;
++}
++
++void
++keyboard_layout_view_activated(struct view *view)
++{
++	/*
++	 * Called after the window got its layout back. A window that never had
++	 * the focus keeps the seat's previous layout, so that "last" in a new
++	 * window goes back to the layout of the window before. An index from
++	 * an older keymap is refused by keyboard_layout_set().
++	 */
++	if (view->keyboard_layout_own) {
++		state.previous = view->keyboard_layout_previous;
++	}
++}
++
++void
++keyboard_layout_lock(bool first)
++{
++	if (rc.kb_layout_on_lock < 0) {
++		return;
++	}
++	if (first) {
++		state.lock_current = state.current;
++		state.lock_previous = state.previous;
++		state.lock_saved = true;
++	}
++	if (!keyboard_layout_set(rc.kb_layout_on_lock)) {
++		wlr_log(WLR_ERROR, "layoutOnLock: no layout %" PRId64 " in the keymap",
++			rc.kb_layout_on_lock);
++	}
++}
++
++void
++keyboard_layout_unlock(void)
++{
++	if (!state.lock_saved) {
++		return;
++	}
++	state.lock_saved = false;
++	keyboard_layout_set(state.lock_current);
++	state.previous = state.lock_previous;
++}
++
++static void
++handle_set(struct wl_client *client, struct wl_resource *resource,
++		uint32_t index)
++{
++	if (!keyboard_layout_set(index)) {
++		wl_resource_post_error(resource,
++			DODO_KEYBOARD_LAYOUT_V1_ERROR_INVALID_INDEX,
++			"no layout %u", index);
++	}
++}
++
++static void
++handle_set_relative(struct wl_client *client, struct wl_resource *resource,
++		uint32_t how)
++{
++	if (how > DODO_KEYBOARD_LAYOUT_V1_HOW_PREV) {
++		wl_resource_post_error(resource,
++			DODO_KEYBOARD_LAYOUT_V1_ERROR_INVALID_HOW,
++			"no how %u", how);
++		return;
++	}
++	keyboard_layout_set_relative((enum keyboard_layout_how)how);
++}
++
++static void
++handle_destroy(struct wl_client *client, struct wl_resource *resource)
++{
++	wl_resource_destroy(resource);
++}
++
++static const struct dodo_keyboard_layout_v1_interface layout_impl = {
++	.set = handle_set,
++	.set_relative = handle_set_relative,
++	.destroy = handle_destroy,
++};
++
++static void
++layout_resource_destroy(struct wl_resource *resource)
++{
++	wl_list_remove(wl_resource_get_link(resource));
++}
++
++static void
++handle_get_keyboard(struct wl_client *client, struct wl_resource *manager,
++		uint32_t id, struct wl_resource *seat)
++{
++	struct wl_resource *resource = wl_resource_create(client,
++		&dodo_keyboard_layout_v1_interface,
++		wl_resource_get_version(manager), id);
++	if (!resource) {
++		wl_client_post_no_memory(client);
++		return;
++	}
++	wl_resource_set_implementation(resource, &layout_impl, NULL,
++		layout_resource_destroy);
++	wl_list_insert(&state.resources, wl_resource_get_link(resource));
++	send_state(resource);
++}
++
++static const struct dodo_keyboard_layout_manager_v1_interface manager_impl = {
++	.get_keyboard = handle_get_keyboard,
++	.destroy = handle_destroy,
++};
++
++static void
++manager_bind(struct wl_client *client, void *data, uint32_t version,
++		uint32_t id)
++{
++	struct wl_resource *resource = wl_resource_create(client,
++		&dodo_keyboard_layout_manager_v1_interface, version, id);
++	if (!resource) {
++		wl_client_post_no_memory(client);
++		return;
++	}
++	wl_resource_set_implementation(resource, &manager_impl, NULL, NULL);
++}
++
++void
++keyboard_layout_init(void)
++{
++	wl_list_init(&state.resources);
++	state.global = wl_global_create(server.wl_display,
++		&dodo_keyboard_layout_manager_v1_interface, MANAGER_VERSION,
++		NULL, manager_bind);
++	if (!state.global) {
++		wlr_log(WLR_ERROR, "cannot create dodo_keyboard_layout_manager_v1");
++	}
++	state.current = group_keyboard()->modifiers.group;
++	state.previous = state.current;
++	read_locks(&state.caps, &state.num);
++	read_codes();
++	state.modifiers.notify = handle_modifiers;
++	wl_signal_add(&group_keyboard()->events.modifiers, &state.modifiers);
++	state.keymap.notify = handle_keymap;
++	wl_signal_add(&group_keyboard()->events.keymap, &state.keymap);
++}
++
++void
++keyboard_layout_finish(void)
++{
++	wl_list_remove(&state.modifiers.link);
++	wl_list_remove(&state.keymap.link);
++	free_codes();
++}
+diff --git a/src/meson.build b/src/meson.build
+index 66ec9de..0c1fbf5 100644
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -7,6 +7,7 @@ labwc_sources = files(
+   'edges.c',
+   'idle.c',
+   'interactive.c',
++  'keyboard-layout.c',
+   'layers.c',
+   'magnifier.c',
+   'main.c',
+diff --git a/src/seat.c b/src/seat.c
+index 9cbaae5..0c012c3 100644
+--- a/src/seat.c
++++ b/src/seat.c
+@@ -26,6 +26,7 @@
+ #include "input/input.h"
+ #include "input/keyboard.h"
+ #include "input/key-state.h"
++#include "keyboard-layout.h"
+ #include "labwc.h"
+ #include "output.h"
+ #include "session-lock.h"
+@@ -751,6 +752,7 @@ seat_finish(void)
+ 	}
+ 	overlay_finish(seat);
+ 
++	keyboard_layout_finish();
+ 	input_handlers_finish(seat);
+ 	input_method_relay_finish(seat->input_method_relay);
+ }
+@@ -796,6 +798,14 @@ seat_reconfigure(void)
+ 	cursor_reload(seat);
+ 	overlay_finish(seat);
+ 	keyboard_reset_current_keybind();
++	/*
++	 * The keyboard group takes its keymap from its members; without one it
++	 * is given the new keymap itself.
++	 */
++	if (wl_list_empty(&seat->keyboard_group->devices)) {
++		keyboard_configure(seat, &seat->keyboard_group->keyboard,
++			/* is_virtual */ false);
++	}
+ 	wl_list_for_each(input, &seat->inputs, link) {
+ 		switch (input->wlr_input_device->type) {
+ 		case WLR_INPUT_DEVICE_KEYBOARD:
+diff --git a/src/server.c b/src/server.c
+index 11780fb..a1ff119 100644
+--- a/src/server.c
++++ b/src/server.c
+@@ -63,6 +63,7 @@
+ #include "desktop-entry.h"
+ #include "idle.h"
+ #include "input/keyboard.h"
++#include "keyboard-layout.h"
+ #include "labwc.h"
+ #include "layers.h"
+ #include "magnifier.h"
+@@ -808,6 +809,7 @@ server_init(void)
+ 	wlr_alpha_modifier_v1_create(server.wl_display);
+ 
+ 	session_lock_init();
++	keyboard_layout_init();
+ 
+ #if WLR_HAS_DRM_BACKEND
+ 	server.drm_lease_manager = wlr_drm_lease_v1_manager_create(
+diff --git a/src/session-lock.c b/src/session-lock.c
+index 59e17cf..a4c0533 100644
+--- a/src/session-lock.c
++++ b/src/session-lock.c
+@@ -8,6 +8,7 @@
+ #include <wlr/types/wlr_session_lock_v1.h>
+ #include "common/mem.h"
+ #include "common/scene-helpers.h"
++#include "keyboard-layout.h"
+ #include "labwc.h"
+ #include "node.h"
+ #include "output.h"
+@@ -276,6 +277,7 @@ handle_lock_unlock(struct wl_listener *listener, void *data)
+ 		wl_container_of(listener, manager, lock_unlock);
+ 	session_lock_destroy(manager);
+ 	manager->locked = false;
++	keyboard_layout_unlock();
+ 
+ 	if (manager->last_active_view) {
+ 		desktop_focus_view(manager->last_active_view, /* raise */ false);
+@@ -316,6 +318,7 @@ handle_new_session_lock(struct wl_listener *listener, void *data)
+ 		wlr_session_lock_v1_destroy(lock);
+ 		return;
+ 	}
++	bool replacing = manager->locked;
+ 	if (manager->locked) {
+ 		wlr_log(WLR_INFO, "replacing abandoned lock");
+ 		/* clear manager->lock_outputs */
+@@ -326,6 +329,8 @@ handle_new_session_lock(struct wl_listener *listener, void *data)
+ 	/* Remember the focused view to restore it on unlock */
+ 	manager->last_active_view = server.active_view;
+ 	seat_focus_surface(&server.seat, NULL);
++	/* After the focus left the window, so that the window keeps its layout */
++	keyboard_layout_lock(/* first */ !replacing);
+ 
+ 	struct output *output;
+ 	wl_list_for_each(output, &server.outputs, link) {
+diff --git a/src/view.c b/src/view.c
+index 1dff128..b7bb982 100644
+--- a/src/view.c
++++ b/src/view.c
+@@ -19,6 +19,7 @@
+ #include "cycle.h"
+ #include "foreign-toplevel/foreign.h"
+ #include "input/keyboard.h"
++#include "keyboard-layout.h"
+ #include "labwc.h"
+ #include "menu/menu.h"
+ #include "output.h"
+@@ -479,9 +480,11 @@ view_set_activated(struct view *view, bool activated)
+ 			/* Store configured keyboard layout per view */
+ 			view->keyboard_layout =
+ 				server.seat.keyboard_group->keyboard.modifiers.group;
++			keyboard_layout_view_deactivated(view);
+ 		} else {
+ 			/* Switch to previously stored keyboard layout */
+ 			keyboard_update_layout(&server.seat, view->keyboard_layout);
++			keyboard_layout_view_activated(view);
+ 		}
+ 	}
+ 	output_set_has_fullscreen_view(view->output, view->fullscreen);

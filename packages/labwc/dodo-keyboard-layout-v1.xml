@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="dodo_keyboard_layout_v1">
+  <copyright>
+    SPDX-License-Identifier: GPL-2.0-or-later
+    Copyright (C) 2026 The Dodotux authors
+  </copyright>
+
+  <description summary="read and switch the keyboard layout of a seat">
+    Lets a client such as a panel indicator show the keyboard layouts of a
+    seat, the one in use and the lock keys, and switch the layout.
+
+    The layout in use is the layout group of the seat's keyboard. When the
+    compositor keeps a layout per window, the layout in use is the one of
+    the focused window, and a switch made through this protocol is kept by
+    that window, exactly as a switch made by a key binding.
+
+    The compositor also keeps the layout used before the current one, so
+    that a client can switch back to it ("last"), as a key binding can.
+  </description>
+
+  <interface name="dodo_keyboard_layout_manager_v1" version="1">
+    <description summary="gives keyboard layout objects for seats"/>
+
+    <request name="get_keyboard">
+      <description summary="get the keyboard layout object of a seat">
+        The new object sends the full state at once: one layout event per
+        layout, then current and locks, then done.
+      </description>
+      <arg name="id" type="new_id" interface="dodo_keyboard_layout_v1"/>
+      <arg name="seat" type="object" interface="wl_seat"/>
+    </request>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the manager">
+        Objects made by the manager stay valid.
+      </description>
+    </request>
+  </interface>
+
+  <interface name="dodo_keyboard_layout_v1" version="1">
+    <description summary="the keyboard layouts of one seat"/>
+
+    <enum name="error">
+      <entry name="invalid_index" value="0" summary="no layout with that index"/>
+      <entry name="invalid_how" value="1" summary="not a value of the how enum"/>
+    </enum>
+
+    <enum name="how">
+      <entry name="last" value="0" summary="the layout used before the current one"/>
+      <entry name="next" value="1" summary="the next layout, after the last one the first"/>
+      <entry name="prev" value="2" summary="the previous layout, before the first one the last"/>
+    </enum>
+
+    <event name="layout">
+      <description summary="one layout of the keymap">
+        Sent once per layout, in index order, before done. Sent again, with
+        all the other events of the state, when the keymap changes.
+      </description>
+      <arg name="index" type="uint" summary="index of the layout, from 0"/>
+      <arg name="name" type="string" summary="name of the layout in the keymap, such as English (US); may be empty"/>
+      <arg name="code" type="string" summary="XKB layout code the keymap was built from, such as us; empty when unknown"/>
+    </event>
+
+    <event name="current">
+      <description summary="the layout in use">
+        Sent with the state, and whenever the layout in use changes.
+      </description>
+      <arg name="index" type="uint"/>
+    </event>
+
+    <event name="locks">
+      <description summary="the lock keys">
+        Sent with the state, and whenever Caps Lock or Num Lock changes.
+      </description>
+      <arg name="caps" type="uint" summary="1 when Caps Lock is on, else 0"/>
+      <arg name="num" type="uint" summary="1 when Num Lock is on, else 0"/>
+    </event>
+
+    <event name="done">
+      <description summary="end of a group of events">
+        Ends every group of events: the full state, and each change of the
+        layout in use or of the lock keys. A client applies what it has
+        received on done.
+      </description>
+    </event>
+
+    <request name="set">
+      <description summary="switch to a layout">
+        Switching to the layout in use changes nothing. An index that is
+        not a layout of the keymap is the invalid_index error.
+      </description>
+      <arg name="index" type="uint"/>
+    </request>
+
+    <request name="set_relative">
+      <description summary="switch relative to the layout in use">
+        With one layout, nothing changes.
+      </description>
+      <arg name="how" type="uint" enum="how"/>
+    </request>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the object"/>
+    </request>
+  </interface>
+</protocol>

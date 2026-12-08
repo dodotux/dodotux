@@ -13,6 +13,7 @@ Our patches on top of Labwc releases, one file per patch, each with a DEP-3 head
 | `0005-workspace-slide-and-dots.patch` | `<desktops slideTime="500">`: workspaces slide in and out, as on macOS; `<desktops popupStyle="dots">`: the workspace OSD is a pill of dots |
 | `0006-desktop-overview.patch` | `ToggleDesktopOverview`: thumbnails of the output's workspaces to click, add and remove, as Mission Control on macOS |
 | `0007-windows-fit-the-output.patch` | a floating window taken to a smaller output (dragged, `MoveToOutput`, or its output switched off) is fitted to it, and gets the size it had on each output back |
+| `0008-keyboard-layout-protocol.patch` | a private protocol, `dodo_keyboard_layout_v1`, for a panel to show and switch the keyboard layout; `SetKeyboardLayout to="N|next|prev|last"`; `<layoutOnLock>` |
 
 Upstream Labwc declined SceneFX (labwc/labwc pull request 3751), so the stack is carried here.
 
@@ -60,6 +61,17 @@ that size was the user's or only fitted; a fitted size never makes a window larg
 made smaller by hand stays small and its own large size comes back on the large output. The size
 changes on the drop, not during the drag; snapped windows, `fixedPosition` windows and panels are
 left alone. Sizes are kept by output name, so a monitor on another connector starts afresh.
+
+**Keyboard layout (0008).** Nothing changes without a client, the action or the option. A client of
+`dodo_keyboard_layout_v1` (`protocols/dodo-keyboard-layout-v1.xml` in the patch) gets the layouts of
+the keymap, each with its name and its XKB code from `XKB_DEFAULT_LAYOUT`, the layout in use, Caps Lock
+and Num Lock, and every change, however it was made; it switches to a layout or to the last, next or
+previous one. `SetKeyboardLayout to="last"` goes back to the layout used before, kept per window with
+`<layoutScope>window</layoutScope>`; a new window goes back to the layout of the window before.
+`<keyboard><layoutOnLock>0</layoutOnLock>` gives the lock screen layout 0, and the unlock gives back
+the layout and the previous one. The global is a privileged interface: sandboxed clients do not see
+it. Without a physical keyboard the layout is kept on the keyboard group itself. Known limits: one
+seat; a new keymap forgets the previous layout.
 
 **GLES2 is required.** The SceneFX renderer is GLES2 only: a patched Labwc does not start with the
 pixman renderer. Software GLES2 (Mesa llvmpipe) works, which is how `packages/labwc/test.sh`

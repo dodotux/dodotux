@@ -1,0 +1,233 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+# shellcheck shell=sh
+#
+# Test of patch 0008: the dodo_keyboard_layout_v1 protocol, the SetKeyboardLayout action and
+# <layoutOnLock>. Run by test.sh after the SceneFX checks, with its environment (headless, software
+# GLES2). keyboard.py is the client; its bindings are made here from the copy of the protocol next
+# to this file. Labwc runs five times:
+#   window  layouts us,ru,ua, <layoutScope>window</layoutScope>, <layoutOnLock>0</layoutOnLock>:
+#           the state on bind, set and set_relative from one client seen by another, the errors,
+#           the layout and the previous layout of each window (two foot windows, focus by wlrctl),
+#           a new window, the key binding, the lock, a client behind a security context, 1000
+#           clients, a window closed under a bound client, then a Reconfigure to us,ru;
+#   global  us,ru,ua, global scope, <layoutOnLock>1</layoutOnLock>: the lock gives the layout and
+#           the previous one back with no window to do it, also after a locker that died without
+#           unlocking;
+#   plain   us,ru, no <layoutOnLock>: the lock leaves the layout alone;
+#   one     us alone, <layoutOnLock>3</layoutOnLock>: the state (the code of a single layout), and
+#           the lock says there is no layout 3;
+#   bad     <layoutOnLock>x</layoutOnLock> is refused with a message; us,,ru gives three layouts, the
+#           middle one without a name, and the codes (two) do not match them, so none is sent.
+# Headless labwc has no physical keyboard: the layout is that of the keyboard group itself. What
+# reaches it only through a physical keyboard (grp:* toggles, Caps Lock, a switch through a member
+# of the group) is checked on the VM stand, not here.
+# Exit status 0 when every check passes.
+here=$(cd "$(dirname "$0")" && pwd)
+run=$(mktemp -d)
+mkdir -p "$run/config" "$run/ctl"
+python3 -I -m pywayland.scanner -i /usr/share/wayland/wayland.xml "$here/dodo-keyboard-layout-v1.xml" \
+	-o "$run/proto" 2>/dev/null || { echo "could not make the bindings of the protocol"; exit 2; }
+export WLR_HEADLESS_OUTPUTS=1 RUN="$run" HERE="$here"
+
+cat > "$run/scenario.sh" <<'EOF'
+exec > "$RUN/out" 2>&1
+kb() { python3 -I "$HERE/keyboard.py" "$RUN/proto" "$@" 2>/dev/null; }
+cur() { kb state | sed 's/.* current=\([^ ]*\) .*/\1/'; }
+rel() { kb rel "$1" | sed 's/.* current=\([^ ]*\) .*/\1/'; }
+check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected '$2', got '$3'"; fi; }
+# what the watcher has seen since mark, on one line
+mark() { m=$(wc -l < "$RUN/watch"); }
+seen() { tail -n +$((m + 1)) "$RUN/watch" | tr '\n' '|' | sed 's/|$//'; }
+windows() {
+	i=0
+	while [ "$(python3 -I "$HERE/toplevels.py" 2>/dev/null | wc -l)" -ne "$1" ] && [ $i -lt 40 ]; do
+		sleep 0.25; i=$((i + 1))
+	done
+	sleep 0.5
+}
+term() { foot --app-id "$1" sh -c 'sleep 600' 2>/dev/null & last_term=$!; }
+focus() { wlrctl toplevel focus "app_id:$1"; sleep 0.4; }
+key() { wtype -M alt -k "$1" -m alt; sleep 0.4; }
+lock() { rm -f "$RUN/ctl/"*; kb lock "$RUN/ctl" > "$RUN/ctl/out" & sleep 0.8; }
+unlock() { touch "$RUN/ctl/unlock"; sleep 0.8; }
+
+: > "$RUN/watch"
+kb watch "$RUN/watch" & watcher=$!
+sleep 0.5
+if [ "$MODE" = one ]; then
+	check "one layout: the state" "us:English (US) current=0 locks=0,0" "$(kb state)"
+	lock
+	check "layoutOnLock 3 with one layout: said so" "1" "$(grep -c 'layoutOnLock: no layout 3' "$RUN/log")"
+	unlock
+	echo DONE; labwc --exit; exit
+fi
+if [ "$MODE" = bad ]; then
+	check "layoutOnLock x: said so" "1" "$(grep -c 'invalid value for <layoutOnLock>' "$RUN/log")"
+	check "us,,ru: a layout without a name, and no codes" ":English (US),:,:Russian current=0 locks=0,0" "$(kb state)"
+	echo DONE; labwc --exit; exit
+fi
+if [ "$MODE" = plain ]; then
+	kb set 1 >/dev/null
+	lock
+	check "no layoutOnLock: the lock leaves the layout" "1" "$(cur)"
+	unlock
+	check "no layoutOnLock: after the unlock" "1" "$(cur)"
+	echo DONE; labwc --exit; exit
+fi
+if [ "$MODE" = global ]; then
+	kb set 2 >/dev/null; kb set 0 >/dev/null
+	lock
+	check "global: layoutOnLock under the lock" "1" "$(cur)"
+	unlock
+	check "global: the layout back after the unlock" "0" "$(cur)"
+	check "global: last after the unlock is the one before the lock" "2" "$(rel last)"
+	kb set 2 >/dev/null
+	lock; touch "$RUN/ctl/die"; sleep 0.5
+	check "a locker gone without unlocking: still layoutOnLock" "1" "$(cur)"
+	lock; unlock
+	check "unlock after a locker died: the layout before the first lock" "2" "$(cur)"
+	echo DONE; labwc --exit; exit
+fi
+
+check "bind: layouts, current, locks" "us:English (US),ru:Russian,ua:Ukrainian current=0 locks=0,0" "$(kb state)"
+check "bind: the watcher got the whole state" "layout 0 us|layout 1 ru|layout 2 ua|current 0|locks 0,0|done" \
+	"$(tr '\n' '|' < "$RUN/watch" | sed 's/|$//')"
+
+term a; windows 1; focus a
+mark
+check "set 1" "1" "$(kb set 1 | sed 's/.* current=\([^ ]*\) .*/\1/')"
+check "set 1: another client is told" "current 1|done" "$(seen)"
+check "set 5: invalid_index" "error 0" "$(kb set 5)"
+check "set_relative 7: invalid_how" "error 1" "$(kb rel 7)"
+mark; kb set 0 >/dev/null
+check "after the errors the others still get events" "current 0|done" "$(seen)"
+kb set 1 >/dev/null
+
+# a = (1, 0). A new window b opened after it: last goes back to ru.
+term b; windows 2; term_b=$last_term
+check "new window: its own layout" "0" "$(cur)"
+check "new window: last is the layout of the window before" "1" "$(rel last)"
+kb set 2 >/dev/null
+# b = (2, 1)... set 2 from 1: b's previous is 1. a = (1, 0).
+focus a
+check "window a: its layout back" "1" "$(cur)"
+check "window a: last is a's own previous" "0" "$(rel last)"
+focus b
+check "window b: its layout back, last is b's own previous" "2 1" "$(cur) $(rel last)"
+
+focus a
+kb set 0 >/dev/null; kb set 1 >/dev/null; kb set 2 >/dev/null
+check "us, ru, ua, then last" "1" "$(rel last)"
+check "and last again" "2" "$(rel last)"
+check "next after the last layout" "0" "$(rel next)"
+check "prev before the first layout" "2" "$(rel prev)"
+kb set 0 >/dev/null
+key F5; check "SetKeyboardLayout to=2" "2" "$(cur)"
+key F6; check "SetKeyboardLayout to=last" "0" "$(cur)"
+key F8; check "SetKeyboardLayout to=next" "1" "$(cur)"
+key F9; check "SetKeyboardLayout to=prev" "0" "$(cur)"
+n=$(wc -l < "$RUN/log")
+key F7; check "SetKeyboardLayout to=7: nothing" "0" "$(cur)"
+check "SetKeyboardLayout to=7: said so" "1" "$(tail -n +$((n + 1)) "$RUN/log" | grep -c 'SetKeyboardLayout: no layout 7')"
+key F8
+key F10; check "SetKeyboardLayout to=foo: nothing" "1" "$(cur)"
+key F11; check "SetKeyboardLayout to=empty: nothing" "1" "$(cur)"
+kb set 0 >/dev/null
+key F12; check "SetKeyboardLayout to=4294967297 (1 past 32 bits): nothing" "0" "$(cur)"
+
+kb set 2 >/dev/null; kb set 1 >/dev/null
+lock
+check "lock: layoutOnLock" "0" "$(cur)"
+unlock
+check "unlock: the window's layout" "1" "$(cur)"
+
+check "security context: hidden from a sandbox" "plain=yes sandboxed=no" "$(kb sandboxed)"
+check "security context: nothing logged as unknown" "0" "$(grep -c 'Blocking unknown protocol dodo_keyboard' "$RUN/log")"
+
+kill "$term_b"; windows 1
+check "1000 clients, a window closed under a bound client" \
+	"us:English (US),ru:Russian,ua:Ukrainian current=1 locks=0,0" "$(kb churn 1000)"
+
+kb set 2 >/dev/null
+printf 'XKB_DEFAULT_LAYOUT=us,ru\n' > "$RUN/config/environment"
+mark
+labwc --reconfigure; sleep 1
+check "Reconfigure to us,ru: the state again" "layout 0 us|layout 1 ru|current 0|locks 0,0|done" "$(seen)"
+check "Reconfigure to us,ru: a new client" "us:English (US),ru:Russian current=0 locks=0,0" "$(kb state)"
+check "Reconfigure: last has nothing to go back to" "0" "$(rel last)"
+kill "$watcher"
+echo DONE
+labwc --exit
+EOF
+
+# The copy of the protocol next to this file is the one labwc was built with: the file patch 0008
+# adds, read from the source package packages/build.sh leaves in /out. A run on a dev tree has no
+# /out and skips this; in CI it is a failure.
+result=0
+set -- /out/labwc_*.debian.tar.xz
+if [ -f "$1" ]; then
+	if ! tar -xJf "$1" -C "$run" --wildcards 'debian/patches/0008-*'; then
+		echo "FAIL the protocol copy is the one labwc was built with: could not read patch 0008 from $1"
+		result=1
+	fi
+	awk '/^\+\+\+ b\/protocols\/dodo-keyboard-layout-v1\.xml$/ { take = 1; next }
+		take && /^@@/ { next }
+		take && /^\+/ { print substr($0, 2); next }
+		take { exit }' "$run"/debian/patches/0008-*.patch > "$run/built.xml"
+	if [ "$result" = 0 ]; then
+		if [ ! -s "$run/built.xml" ]; then
+			echo "FAIL the protocol copy is the one labwc was built with: patch 0008 adds no protocols/dodo-keyboard-layout-v1.xml"
+			result=1
+		elif cmp -s "$run/built.xml" "$here/dodo-keyboard-layout-v1.xml"; then
+			echo "ok   the protocol copy is the one labwc was built with"
+		else
+			echo "FAIL the protocol copy is the one labwc was built with: it differs from the file in patch 0008"
+			result=1
+		fi
+	fi
+elif [ "${CI:-}" = true ]; then
+	echo "FAIL the protocol copy is the one labwc was built with: no source package in /out"
+	result=1
+else
+	echo "skip the protocol copy: no source package in /out (a dev run)"
+fi
+
+for MODE in window global plain one bad; do
+	case $MODE in
+		window) layouts=us,ru,ua; keyboard='<layoutScope>window</layoutScope><layoutOnLock>0</layoutOnLock>' ;;
+		global) layouts=us,ru,ua; keyboard='<layoutOnLock>1</layoutOnLock>' ;;
+		plain) layouts=us,ru; keyboard='' ;;
+		one) layouts=us; keyboard='<layoutOnLock>3</layoutOnLock>' ;;
+		bad) layouts=us,,ru; keyboard='<layoutOnLock>x</layoutOnLock>' ;;
+	esac
+	printf 'XKB_DEFAULT_LAYOUT=%s\n' "$layouts" > "$run/config/environment"
+	cat > "$run/config/rc.xml" <<EOF
+<?xml version="1.0"?>
+<labwc_config>
+  <keyboard>
+    $keyboard
+    <keybind key="A-F5"><action name="SetKeyboardLayout" to="2"/></keybind>
+    <keybind key="A-F6"><action name="SetKeyboardLayout" to="last"/></keybind>
+    <keybind key="A-F7"><action name="SetKeyboardLayout" to="7"/></keybind>
+    <keybind key="A-F8"><action name="SetKeyboardLayout" to="next"/></keybind>
+    <keybind key="A-F9"><action name="SetKeyboardLayout" to="prev"/></keybind>
+    <keybind key="A-F10"><action name="SetKeyboardLayout" to="foo"/></keybind>
+    <keybind key="A-F11"><action name="SetKeyboardLayout" to=""/></keybind>
+    <keybind key="A-F12"><action name="SetKeyboardLayout" to="4294967297"/></keybind>
+  </keyboard>
+</labwc_config>
+EOF
+	rm -f "$run/out"
+	rc=0
+	MODE=$MODE timeout 120 stdbuf -o0 labwc -C "$run/config" -s "sh $run/scenario.sh" > "$run/log" 2>&1 || rc=$?
+	echo "--- keyboard, $MODE"
+	cat "$run/out"
+	if [ "$rc" = 124 ]; then echo "keyboard test ($MODE): labwc ran past 120 s and was stopped"; fi
+	if [ "$rc" != 0 ] || ! grep -q '^DONE' "$run/out" || grep -q '^FAIL' "$run/out"; then
+		echo "keyboard test failed ($MODE, labwc exit $rc); last lines of the labwc log:"
+		grep -v -e '^ ' -e '^$' "$run/log" | tail -n 20
+		result=1
+	fi
+done
+exit $result
