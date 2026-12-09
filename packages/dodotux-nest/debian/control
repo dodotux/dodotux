@@ -31,7 +31,9 @@ Description: Dodotux Nest: the Dodotux desktop on Debian with the system's defau
   - compressed swap in memory (zram): half of the RAM, zstd, used before any
     swap on disk;
   - Firefox ESR in compact density by default (/etc/firefox-esr/dodotux.js;
-    a user's own choice wins).
+    a user's own choice wins);
+  - mpv decoding video on the graphics card when it can (/etc/mpv/mpv.conf;
+    the user's own mpv.conf wins).
  .
  GRUB keeps Debian's name (/etc/default/grub.d/dodotux.cfg), so its EFI
  directory and boot entry stay where Debian put them. Disks, swap

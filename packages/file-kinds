@@ -206,6 +206,7 @@ packages/dodotux-nest/debian/source/format                                      
 packages/dodotux-nest/dpkg/dodotux                                                      config dpkg
 packages/dodotux-nest/firefox-density.py                                                test
 packages/dodotux-nest/firefox/dodotux.js                                                config firefox
+packages/dodotux-nest/mpv/mpv.conf                                                      config mpv
 packages/dodotux-nest/greetd/dodotux-tuigreet.toml                                      config tuigreet
 packages/dodotux-nest/greetd/dodotux.toml                                               config greetd
 packages/dodotux-nest/greetd/greeter                                                    code

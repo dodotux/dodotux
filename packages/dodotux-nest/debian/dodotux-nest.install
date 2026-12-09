@@ -5,5 +5,6 @@ zram/dodotux.conf         usr/lib/systemd/zram-generator.conf.d/
 systemd/greetd.service.d/dodotux.conf usr/lib/systemd/system/greetd.service.d/
 grub/dodotux.cfg          etc/default/grub.d/
 firefox/dodotux.js        etc/firefox-esr/
+mpv/mpv.conf              etc/mpv/
 greetd/dodotux-tuigreet.toml etc/greetd/
 greetd/greeter            usr/libexec/dodotux-nest/

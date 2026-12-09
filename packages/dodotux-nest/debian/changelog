@@ -1,3 +1,12 @@
+dodotux-nest (0.3.0) unstable; urgency=medium
+
+  * mpv decodes video on the graphics card when it can (hwdec=auto-safe),
+    keeps a finished video's last frame on screen and opens a large one at
+    most at 90 % of the screen: /etc/mpv/mpv.conf, which Debian's mpv does
+    not ship; the user's own mpv.conf wins.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Thu, 10 Dec 2026 00:10:00 +0400
+
 dodotux-nest (0.2.2) unstable; urgency=medium
 
   * The login screen names the session Dodotux instead of showing the

@@ -21,6 +21,8 @@
 #     the greeter runs tuigreet with them, and on a virtual terminal first puts each login colour
 #     on the console entry tuigreet's colour names use (how the console shows them: by hand, in a VM);
 #   - Firefox ESR opens in compact density by default, and a user's own density wins;
+#   - mpv reads our defaults (hardware decoding when it can, the window kept at the end, at most 90 %
+#     of the screen), and the user's own mpv.conf wins;
 #   - zram-generator reads our config (half of the RAM), and a file of the same name in /etc
 #     replaces it;
 #   - an upgrade leaves dpkg's vendor as the administrator set it, and a first configure without
@@ -229,6 +231,23 @@ got=$(density)
 got=$(density 'user_pref("browser.uidensity", 0);')
 [ "$got" = "uidensity=None browser.uidensity=0 browser.compactmode.show=true" ] ||
 	fail "the user's own density does not win: $got"
+
+echo "mpv"
+# mpv, playing a generated clip with no picture or sound out, prints the options in force.
+apt-get install -y -qq --no-install-recommends mpv >/dev/null
+# shellcheck disable=SC2016 # ${...} are mpv's property names, expanded by mpv
+mpv_opts() { # HOME
+	HOME=$1 timeout 60 mpv --vo=null --ao=null --length=0.2 \
+		--term-playing-msg='hwdec=${hwdec} keep-open=${keep-open} autofit-larger=${autofit-larger}' \
+		'av://lavfi:testsrc=duration=1' 2>/dev/null | grep '^hwdec='
+}
+echo "  $(mpv --version | head -1)"
+h=$(mktemp -d "$tmp/home.XXXXXX")
+got=$(mpv_opts "$h")
+[ "$got" = "hwdec=auto-safe keep-open=yes autofit-larger=90%x90%" ] || fail "mpv does not read our defaults: $got"
+mkdir -p "$h/.config/mpv" && echo 'hwdec=no' > "$h/.config/mpv/mpv.conf"
+got=$(mpv_opts "$h")
+[ "$got" = "hwdec=no keep-open=yes autofit-larger=90%x90%" ] || fail "the user's own mpv.conf does not win: $got"
 
 echo "zram"
 gen=/usr/lib/systemd/system-generators/zram-generator
