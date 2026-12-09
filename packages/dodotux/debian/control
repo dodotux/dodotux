@@ -12,7 +12,7 @@ Rules-Requires-Root: no
 Package: dodotux
 Architecture: all
 Depends: ${misc:Depends},
- dodo-session (>= 0.10.0),
+ dodo-session (>= 0.15.0),
  gvfs,
  lxpolkit | polkit-1-auth-agent,
  network-manager,

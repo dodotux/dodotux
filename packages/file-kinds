@@ -129,6 +129,7 @@ packages/dodo-session/libexec/lock                                              
 packages/dodo-session/libexec/panel-defaults                                            code
 packages/dodo-session/libexec/power                                                     code
 packages/dodo-session/libexec/screenshot                                                code
+packages/dodo-session/libexec/sound                                                     code
 packages/dodo-session/libexec/startup                                                   code
 packages/dodo-session/panel/dodo-screenshot.desktop                                     data
 packages/dodo-session/share/common.sh                                                   code

@@ -5,6 +5,7 @@ libexec/lock                            usr/libexec/dodo-session/
 libexec/screenshot                      usr/libexec/dodo-session/
 libexec/startup                         usr/libexec/dodo-session/
 libexec/panel-defaults                  usr/libexec/dodo-session/
+libexec/sound                           usr/libexec/dodo-session/
 xdg/labwc/rc.xml                        usr/share/dodo/xdg/labwc/
 xdg/labwc/menu.xml                      usr/share/dodo/xdg/labwc/
 xdg/labwc/environment                   usr/share/dodo/xdg/labwc/

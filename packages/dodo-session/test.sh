@@ -33,8 +33,9 @@
 #     between the tray and the sound and defined once (that labwc and the panel act on it is checked
 #     by labwc's and dodo-keyboard's own tests and by hand);
 #   - the sound and media keys (one line per check): each bound once after <default/>, so ours
-#     replace labwc's, to its wpctl or playerctl command, on the lock screen too but for the
-#     microphone; the session depends on wireplumber and playerctl;
+#     replace labwc's, on the lock screen too, to libexec/sound or playerctl; what libexec/sound
+#     asks of wpctl (volume keys turn the sound back on, up stops at 100 %, the microphone key on
+#     the lock screen only turns it off); the session depends on wireplumber and playerctl;
 #   - Super+Shift+number and Super+Shift+arrow send a window to another desktop and follow it;
 #   - programs the session starts see XFCE_SPAWN_SCOPE=1 (our libxfce4ui then gives each program
 #     started from the panel a systemd scope of its own), the session hands it to the systemd
@@ -248,26 +249,40 @@ kcheck "the layout indicator is on the primary's top panel, between the tray and
 # defined once; a panel listing it twice is caught by plugin ids against definitions below
 kcheck "the layout indicator is defined once" 1 "$(grep -c 'type="string" value="dodo-keyboard"' "$p")"
 # Sound and media keys: ours replace labwc's (which call pactl) only when they come after
-# <default/>, as labwc keeps the last binding of a key; the programs they call come with the session.
+# <default/>, as labwc keeps the last binding of a key; asked of the XML itself (attribute order and
+# comments do not matter), each key bound once inside <keyboard>, after its one <default/>.
 echo "sound and media keys"
-# the keyboard's <default/> (the mouse has one too); more than one: none of ours counts as after it
-d=$(awk '/<keyboard>/ { k = 1 } /<\/keyboard>/ { k = 0 } k && /<default\/>/ { print NR }' "$r")
-case $d in '' | *[!0-9]*) d=999999 ;; esac
-# key|on the lock screen|command
-for kc in 'XF86AudioRaiseVolume|yes|wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+' \
-	'XF86AudioLowerVolume|yes|wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-' \
-	'XF86AudioMute|yes|wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle' \
-	'XF86AudioMicMute||wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle' \
-	'XF86AudioPlay|yes|playerctl play-pause' 'XF86AudioPause|yes|playerctl pause' 'XF86AudioStop|yes|playerctl stop' \
-	'XF86AudioNext|yes|playerctl next' 'XF86AudioPrev|yes|playerctl previous'; do
+kx() { xmllint --xpath "$1" "$r"; }
+snd=/usr/libexec/dodo-session/sound
+# key|command
+for kc in "XF86AudioRaiseVolume|$snd up" "XF86AudioLowerVolume|$snd down" "XF86AudioMute|$snd mute" \
+	"XF86AudioMicMute|$snd mic" 'XF86AudioPlay|playerctl play-pause' 'XF86AudioPause|playerctl pause' \
+	'XF86AudioStop|playerctl stop' 'XF86AudioNext|playerctl next' 'XF86AudioPrev|playerctl previous'; do
 	k=${kc%%|*}
-	rest=${kc#*|}
-	l=$(grep -n "<keybind key=\"$k\"" "$r" | cut -d: -f1 | tr '\n' ' ')
-	after=no
-	case $l in *' '?*) ;; [0-9]*) [ "${l% }" -gt "$d" ] && after=yes ;; esac
-	kcheck "$k: one binding after <default/>, its lock screen setting, its command" "yes|$rest" \
-		"$after|$(xmllint --xpath "string(//keybind[@key=\"$k\"]/@allowWhenLocked)" "$r")|$(xmllint --xpath "string(//keybind[@key=\"$k\"]/action[@name=\"Execute\"]/@command)" "$r")"
+	kcheck "$k: bound once, after the one <default/>, on the lock screen too, to its command" "1|1|1|yes|${kc#*|}" \
+		"$(kx 'count(//keyboard/default)')|$(kx "count(//keyboard/keybind[@key=\"$k\"])")|$(kx "count(//keyboard/default/following-sibling::keybind[@key=\"$k\"])")|$(kx "string(//keyboard/keybind[@key=\"$k\"]/@allowWhenLocked)")|$(kx "string(//keyboard/keybind[@key=\"$k\"]/action[@name=\"Execute\"]/@command)")"
 done
+# What the sound script asks of WirePlumber: a stand-in wpctl writes its arguments down.
+sw=$(mktemp -d)
+mkdir "$sw/bin" "$sw/rt"
+printf '#!/bin/sh\necho "$*" >>"%s/log"\n' "$sw" >"$sw/bin/wpctl"
+chmod +x "$sw/bin/wpctl"
+said() {
+	rm -f "$sw/log"
+	rc=0
+	PATH="$sw/bin:$PATH" XDG_RUNTIME_DIR="$sw/rt" "$snd" "$@" || rc=$?
+	echo "exit $rc|$(tr '\n' ';' <"$sw/log" 2>/dev/null)"
+}
+kcheck "sound up: the sound back on, then 5 % up to 100 %" \
+	"exit 0|set-mute @DEFAULT_AUDIO_SINK@ 0;set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+;" "$(said up)"
+kcheck "sound down: the sound back on, then 5 % down" \
+	"exit 0|set-mute @DEFAULT_AUDIO_SINK@ 0;set-volume @DEFAULT_AUDIO_SINK@ 5%-;" "$(said down)"
+kcheck "sound mute: the sound off or back on" "exit 0|set-mute @DEFAULT_AUDIO_SINK@ toggle;" "$(said mute)"
+kcheck "sound mic: the microphone off or back on" "exit 0|set-mute @DEFAULT_AUDIO_SOURCE@ toggle;" "$(said mic)"
+touch "$sw/rt/dodo-locked"
+kcheck "sound mic on the lock screen: the microphone off only" "exit 0|set-mute @DEFAULT_AUDIO_SOURCE@ 1;" "$(said mic)"
+kcheck "sound with another word: refused" "exit 2|" "$(said loud 2>/dev/null)"
+rm -rf "$sw"
 for pc in wireplumber:wpctl playerctl:playerctl; do
 	kcheck "the session depends on ${pc%%:*}, which brings ${pc#*:}" "1 yes" \
 		"$(dpkg-query -W -f='${Depends}' dodo-session | tr ',' '\n' | grep -c "^ *${pc%%:*}\( \|$\)") $(command -v "${pc#*:}" >/dev/null && echo yes || echo no)"

@@ -1,10 +1,12 @@
 dodo-session (0.15.0) unstable; urgency=medium
 
   * The volume, mute, microphone and media keys work after a clean
-    install: the session binds them to wpctl and playerctl, over labwc's
-    own bindings, which call pactl; Dodo needs PipeWire. They work on the
-    lock screen too, but for the microphone. Depend on wireplumber and
-    playerctl.
+    install: the session binds them to WirePlumber's wpctl (through
+    libexec/sound) and playerctl, over labwc's own bindings, which call
+    pactl; Dodo needs PipeWire. The volume keys turn the sound back on, as
+    on a Mac, and stop at 100 %. All work on the lock screen too, where the
+    microphone key only turns the microphone off. Depend on wireplumber
+    and playerctl.
   * The layout indicator sits between the tray and the sound on the top
     panel the session writes.
 

@@ -109,13 +109,13 @@
     <keybind key="Print"><action name="Execute" command="/usr/libexec/dodo-session/screenshot"/></keybind>
     <keybind key="W-l"><action name="Execute" command="/usr/libexec/dodo-session/power lock"/></keybind>
     <!-- Sound and media keys, over labwc's own (pactl): the sound through WirePlumber, as Dodo
-         needs PipeWire, the volume key stopping at 100 % (more is amplification, by hand in the
-         mixer); play, pause and tracks through MPRIS, to the player in use. They work on the lock
-         screen too, as on a Mac, but for the microphone: no one at a locked machine turns it on. -->
-    <keybind key="XF86AudioRaiseVolume" allowWhenLocked="yes"><action name="Execute" command="wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+"/></keybind>
-    <keybind key="XF86AudioLowerVolume" allowWhenLocked="yes"><action name="Execute" command="wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"/></keybind>
-    <keybind key="XF86AudioMute" allowWhenLocked="yes"><action name="Execute" command="wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"/></keybind>
-    <keybind key="XF86AudioMicMute"><action name="Execute" command="wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"/></keybind>
+         needs PipeWire (libexec/sound says what each key does: volume keys turn the sound back
+         on and stop at 100 %, the microphone key on the lock screen only turns it off); play,
+         pause and tracks through MPRIS, to the player in use. All work on the lock screen too. -->
+    <keybind key="XF86AudioRaiseVolume" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/dodo-session/sound up"/></keybind>
+    <keybind key="XF86AudioLowerVolume" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/dodo-session/sound down"/></keybind>
+    <keybind key="XF86AudioMute" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/dodo-session/sound mute"/></keybind>
+    <keybind key="XF86AudioMicMute" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/dodo-session/sound mic"/></keybind>
     <keybind key="XF86AudioPlay" allowWhenLocked="yes"><action name="Execute" command="playerctl play-pause"/></keybind>
     <keybind key="XF86AudioPause" allowWhenLocked="yes"><action name="Execute" command="playerctl pause"/></keybind>
     <keybind key="XF86AudioStop" allowWhenLocked="yes"><action name="Execute" command="playerctl stop"/></keybind>

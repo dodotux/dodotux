@@ -1,0 +1,36 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+#
+# sound up|down|mute|mic : the sound keys of the session, through WirePlumber (Dodo needs PipeWire).
+#   up, down  turn the sound back on first, as on a Mac, then change the volume by 5 %; up stops at
+#             100 % (more is amplification, set by hand in the mixer; a volume above it comes down to it)
+#   mute      turns the sound off or back on
+#   mic       turns the microphone off or back on; on the lock screen only off: no one at a locked
+#             machine turns it on, and the owner in a call can still silence it. Locked = the marker
+#             the lock script's gtklock keeps ($XDG_RUNTIME_DIR/dodo-locked); one left by a gtklock
+#             that died also means off only, the safe side.
+set -u
+sink=@DEFAULT_AUDIO_SINK@
+source=@DEFAULT_AUDIO_SOURCE@
+case ${1:-} in
+up)
+	wpctl set-mute "$sink" 0
+	exec wpctl set-volume -l 1.0 "$sink" 5%+
+	;;
+down)
+	wpctl set-mute "$sink" 0
+	exec wpctl set-volume "$sink" 5%-
+	;;
+mute) exec wpctl set-mute "$sink" toggle ;;
+mic)
+	if [ -e "${XDG_RUNTIME_DIR:-/nonexistent}/dodo-locked" ]; then
+		exec wpctl set-mute "$source" 1
+	fi
+	exec wpctl set-mute "$source" toggle
+	;;
+*)
+	echo "usage: sound up|down|mute|mic" >&2
+	exit 2
+	;;
+esac
