@@ -162,8 +162,9 @@ main(int argc, char **argv)
 		goto out;
 	}
 	if (state->serial != serial) {
-		fprintf(stderr, "dodo-keyboard: the keymap changed meanwhile: layout %u is another"
-			" layout now, nothing was switched to it\n", index);
+		/* Only that is known: the compositor may have switched in the old keymap first */
+		fprintf(stderr, "dodo-keyboard: the keymap changed meanwhile: layout %u may name"
+			" another layout now\n", index);
 		rc = 1;
 	} else if (state->current != index) {
 		fprintf(stderr, "dodo-keyboard: the compositor did not switch to layout %u"

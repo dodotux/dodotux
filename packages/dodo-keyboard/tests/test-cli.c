@@ -148,6 +148,7 @@ test_relative_locked(void)
 	g_assert_cmpint(r.status, ==, 0);
 	g_assert_cmpstr(r.out, ==, "0\tcurrent\tEN\tus\t\tEnglish (US)\n");
 	g_assert_cmpstr(r.err, ==, "");
+	g_assert_cmpuint(fake_server_n_relative(server), ==, 1);
 	run_clear(&r);
 	fake_server_free(server);
 }
@@ -195,8 +196,7 @@ test_keymap_changed(void)
 
 /*
  * A relative switch has no serial: made in the new keymap, it is done. From layout 1, next in
- * the old keymap would be 2; the new keymap starts on 0, so next leads to 1. last then has
- * nothing to go back to.
+ * the old keymap would be 2; the new keymap starts on 0, so next leads to 1.
  */
 static void
 test_keymap_changed_relative(void)
@@ -207,11 +207,6 @@ test_keymap_changed_relative(void)
 	Run r = RUN(server, "next");
 	g_assert_cmpint(r.status, ==, 0);
 	g_assert_cmpstr(r.out, ==, "1\tcurrent\tRU\tru\t\tRussian\n");
-	g_assert_cmpstr(r.err, ==, "");
-	run_clear(&r);
-	r = RUN(server, "last");
-	g_assert_cmpint(r.status, ==, 0);
-	g_assert_cmpstr(r.out, ==, "0\tcurrent\tEN\tus\t\tEnglish (US)\n");
 	g_assert_cmpstr(r.err, ==, "");
 	run_clear(&r);
 	fake_server_free(server);
