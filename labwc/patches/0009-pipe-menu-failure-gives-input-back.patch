@@ -2,13 +2,15 @@ Description: A root pipe menu that fails gives the input back
  ShowMenu on a pipe menu (<menu id label execute> in menu.xml) puts the seat
  in the menu mode as soon as it starts the program, before anything is
  shown. When the program then printed nothing, printed something that is
- not a menu, or did not answer within 4 s, labwc logged it and dropped the
- answer, but stayed in the menu mode with no menu on the screen: the next
+ not a menu, printed a menu with no items in it, or did not answer within
+ 4 s, labwc dropped the answer (a menu with no items opened as a sliver of
+ border) but stayed in the menu mode with no menu on the screen: the next
  key or click went to closing a menu nobody saw, so a key binding pressed
  after it did nothing. A root pipe menu that fails now leaves the menu mode
  as Escape does, and one whose program cannot be started does not enter it.
- A pipe menu under another menu is left as it was: its parent is on the
- screen and closes as usual.
+ A pipe menu with no items is not opened, at the root or under another
+ menu. A pipe menu under another menu is otherwise left as it was: its
+ parent is on the screen and closes as usual.
  .
  Our desktop opens a menu of keyboard layouts this way, from a program that
  asks the compositor for them; any pipe menu a user writes benefits too.
@@ -17,7 +19,7 @@ Origin: vendor, https://github.com/dodotux/dodotux/tree/main/labwc
 Forwarded: no
 ---
 diff --git a/src/menu/menu.c b/src/menu/menu.c
-index bfc649b..575e573 100644
+index bfc649b..543567e 100644
 --- a/src/menu/menu.c
 +++ b/src/menu/menu.c
 @@ -1272,7 +1272,7 @@ open_menu(struct menu *menu, struct wlr_box anchor_rect)
@@ -41,7 +43,7 @@ index bfc649b..575e573 100644
  	} else {
  		open_menu(menu, anchor_rect);
  	}
-@@ -1298,17 +1301,33 @@ menu_open_root(struct menu *menu, int x, int y)
+@@ -1298,17 +1301,39 @@ menu_open_root(struct menu *menu, int x, int y)
  		LAB_INPUT_STATE_MENU, LAB_CURSOR_DEFAULT);
  }
  
@@ -56,6 +58,12 @@ index bfc649b..575e573 100644
  	/* TODO: apply validate() only for generated pipemenus */
  	validate();
  
++	/* A menu with no items would open as a sliver of border: count it as failed */
++	if (wl_list_empty(&ctx->pipemenu->menuitems)) {
++		wlr_log(WLR_ERROR, "pipemenu '%s' has no items", ctx->pipemenu->id);
++		return false;
++	}
++
  	/* Finally open the new submenu tree */
  	open_menu(ctx->pipemenu, ctx->anchor_rect);
 +	return true;
@@ -77,7 +85,7 @@ index bfc649b..575e573 100644
  }
  
  static void
-@@ -1329,10 +1348,12 @@ static int
+@@ -1329,10 +1354,12 @@ static int
  handle_pipemenu_timeout(void *_ctx)
  {
  	struct menu_pipe_context *ctx = _ctx;
@@ -90,7 +98,7 @@ index bfc649b..575e573 100644
  	return 0;
  }
  
-@@ -1383,8 +1404,7 @@ handle_pipemenu_readable(int fd, uint32_t mask, void *_ctx)
+@@ -1383,8 +1410,7 @@ handle_pipemenu_readable(int fd, uint32_t mask, void *_ctx)
  		goto clean_up;
  	}
  
@@ -100,7 +108,7 @@ index bfc649b..575e573 100644
  
  clean_up:
  	/*
-@@ -1404,10 +1424,13 @@ clean_up:
+@@ -1404,10 +1430,13 @@ clean_up:
  		}
  	}
  
@@ -115,7 +123,7 @@ index bfc649b..575e573 100644
  open_pipemenu_async(struct menu *pipemenu, struct wlr_box anchor_rect)
  {
  	assert(!pipemenu->pipe_ctx);
-@@ -1418,7 +1441,7 @@ open_pipemenu_async(struct menu *pipemenu, struct wlr_box anchor_rect)
+@@ -1418,7 +1447,7 @@ open_pipemenu_async(struct menu *pipemenu, struct wlr_box anchor_rect)
  	if (pid <= 0) {
  		wlr_log(WLR_ERROR, "Failed to spawn pipe menu process %s",
  			pipemenu->execute);
@@ -124,7 +132,7 @@ index bfc649b..575e573 100644
  	}
  
  	waiting_for_pipe_menu = true;
-@@ -1439,6 +1462,7 @@ open_pipemenu_async(struct menu *pipemenu, struct wlr_box anchor_rect)
+@@ -1439,6 +1468,7 @@ open_pipemenu_async(struct menu *pipemenu, struct wlr_box anchor_rect)
  
  	wlr_log(WLR_DEBUG, "[pipemenu %ld] executed: %s",
  		(long)ctx->pid, ctx->pipemenu->execute);

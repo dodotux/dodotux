@@ -13,8 +13,8 @@ Package: dodo-session
 Architecture: all
 Depends: ${misc:Depends},
  chamarel-icon-theme,
- dodo-keyboard,
  dbus-bin,
+ dodo-keyboard,
  dodo-theme (>= 0.6.2),
  fonts-font-awesome,
  fonts-jetbrains-mono,
@@ -61,7 +61,8 @@ Description: Dodo Desktop session: labwc, xfce4-panel and xfdesktop defaults
  Dodo Desktop as a login session: labwc with the Chamarel theme,
  key and mouse bindings and an English menu, desktops of its own on every
  monitor that the user adds and removes, two xfce4-panel panels on every
- monitor (applications, places, tray, sound and clock above; the windows
+ monitor (applications, places, keyboard layout, tray, sound and clock
+ above; the windows
  and desktops of that monitor below),
  desktop icons and wallpaper from xfdesktop, a lock screen (gtklock) before
  sleep and on Super+L, and systemd user units that start and stop them
@@ -72,7 +73,9 @@ Description: Dodo Desktop session: labwc, xfce4-panel and xfdesktop defaults
  wins. Per-machine settings (the primary monitor) go in
  /etc/dodo/session.conf; the package names no monitor.
  .
- Rounded corners, shadows and desktops per monitor need the Dodotux
- build of labwc, and icons on the primary monitor the Dodotux build of
- libxfce4windowing; with Debian's builds the session still works and says
- so in its log.
+ Alt+Space goes back to the keyboard layout used before and Super+Alt+Space
+ lists the layouts. These, rounded corners, shadows and desktops per
+ monitor need the Dodotux build of labwc, and icons on the primary monitor
+ the Dodotux build of libxfce4windowing; with Debian's builds the session
+ still works, says so in its log, and labwc shows a bar of config errors
+ for the actions only its Dodotux build knows.

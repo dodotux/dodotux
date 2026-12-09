@@ -212,7 +212,6 @@ test_keymap_changed_relative(void)
 	fake_server_free(server);
 }
 
-/* K5: no protocol, no compositor, bad arguments: could not do it */
 /* K9b: the pipe menu when the layouts cannot be read: a menu saying so, could not do it */
 #define MENU_UNAVAILABLE \
 	"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<openbox_pipe_menu>\n" \
@@ -241,6 +240,7 @@ test_menu_could_not(void)
 	run_clear(&r);
 }
 
+/* K5: no protocol, no compositor, bad arguments: could not do it */
 static void
 test_could_not(void)
 {

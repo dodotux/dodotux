@@ -30,7 +30,7 @@
 #   - the keyboard layout (one line per check, ok or FAIL): Alt+Space goes back to the layout before,
 #     on the lock screen too; Super+Alt+Space opens the layout menu, a pipe menu of dodo-keyboard
 #     (a dependency); the lock screen starts on layout 0; the indicator is on the primary's top panel
-#     before the tray and on no other panel (that labwc and the panel act on it is checked by labwc's
+#     before the tray and defined once (that labwc and the panel act on it is checked by labwc's
 #     and dodo-keyboard's own tests and by hand);
 #   - Super+Shift+number and Super+Shift+arrow send a window to another desktop and follow it;
 #   - programs the session starts see XFCE_SPAWN_SCOPE=1 (our libxfce4ui then gives each program
@@ -242,7 +242,8 @@ top=$(xmllint --xpath '/channel/property[@name="panels"]/property[property[@name
 	done | tr '\n' ' ')
 kcheck "the layout indicator is on the primary's top panel, before the tray" \
 	"whiskermenu directorymenu separator launcher dodo-keyboard systray pulseaudio clock " "$top"
-kcheck "the layout indicator is on no other panel" 1 "$(grep -c 'type="string" value="dodo-keyboard"' "$p")"
+# defined once; a panel listing it twice is caught by plugin ids against definitions below
+kcheck "the layout indicator is defined once" 1 "$(grep -c 'type="string" value="dodo-keyboard"' "$p")"
 [ "$kfail" = 0 ] || exit 1
 [ "$(grep -c 'name="output-name" type="string" value="HEADLESS-1"' "$p")" = 1 ]
 [ "$(grep -c 'name="output-name" type="string" value="HEADLESS-2"' "$p")" = 1 ]

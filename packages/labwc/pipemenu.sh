@@ -7,8 +7,8 @@
 # (ShowMenu); Super+X writes a line to a file, so whether it runs tells whether labwc is still in
 # the menu mode, where every key goes to the menu.
 #   - A working root pipe menu opens and holds the input until Escape.
-#   - One that prints nothing, prints no XML, prints broken XML or does not answer within labwc's
-#     4 s gives the input back: the next binding runs.
+#   - One that prints nothing, prints no XML, prints broken XML, prints a menu with no items or does
+#     not answer within labwc's 4 s gives the input back: the next binding runs.
 #   - Escape before a slow one answers gives the input back at once; labwc lives through its late
 #     answer (whether that answer draws a menu is not seen: keys pass either way).
 #   - A pipe menu that fails under a static menu leaves the static menu open (it is on the screen).
@@ -35,6 +35,7 @@ cat > "$run/config/rc.xml" <<EOF
     <keybind key="W-5"><action name="ShowMenu" menu="silent"/></keybind>
     <keybind key="W-6"><action name="ShowMenu" menu="late"/></keybind>
     <keybind key="W-7"><action name="ShowMenu" menu="outer"/></keybind>
+    <keybind key="W-8"><action name="ShowMenu" menu="itemless"/></keybind>
   </keyboard>
 </labwc_config>
 EOF
@@ -47,6 +48,7 @@ cat > "$run/config/menu.xml" <<EOF
   <menu id="junk" label="junk" execute="echo hello"/>
   <menu id="broken" label="broken" execute="echo '&lt;openbox_pipe_menu&gt;&lt;item'"/>
   <menu id="silent" label="silent" execute="sleep 6"/>
+  <menu id="itemless" label="itemless" execute="echo '&lt;openbox_pipe_menu/&gt;'"/>
   <menu id="late" label="late" execute="sh $run/late.sh"/>
   <menu id="outer" label="outer">
     <menu id="inner" label="inner" execute="true"/>
@@ -77,6 +79,8 @@ sup 3; sleep 0.5
 check "a pipe menu printing no XML gives the input back" "runs" "$(runs)"
 sup 4; sleep 0.5
 check "a pipe menu printing broken XML gives the input back" "runs" "$(runs)"
+sup 8; sleep 0.5
+check "a pipe menu with no items gives the input back" "runs" "$(runs)"
 sup 5; sleep 4.5
 check "a pipe menu that does not answer gives the input back" "runs" "$(runs)"
 sup 6; esc
