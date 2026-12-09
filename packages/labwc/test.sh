@@ -19,7 +19,8 @@
 #      - outputs.sh checks that a window taken to a smaller output fits it and gets its size
 #        back (0007);
 #      - keyboard.sh checks the keyboard layout protocol, SetKeyboardLayout and <layoutOnLock>
-#        (0008).
+#        (0008);
+#      - pipemenu.sh checks that a root pipe menu that fails gives the input back (0009).
 #      Without the device this part is skipped, and says so; in CI that fails the run (exit 2).
 #   Screenshots go to /test-out when packages/build.sh provides it (build/labwc/test/, also in the
 #   CI artifacts).
@@ -140,6 +141,7 @@ if headless; then
 	sh "$here/workspaces.sh" || ok=1
 	sh "$here/outputs.sh" || ok=1
 	sh "$here/keyboard.sh" || ok=1
+	sh "$here/pipemenu.sh" || ok=1
 	exit "$ok"
 fi
 

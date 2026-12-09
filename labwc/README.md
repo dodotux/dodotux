@@ -14,6 +14,7 @@ Our patches on top of Labwc releases, one file per patch, each with a DEP-3 head
 | `0006-desktop-overview.patch` | `ToggleDesktopOverview`: thumbnails of the output's workspaces to click, add and remove, as Mission Control on macOS |
 | `0007-windows-fit-the-output.patch` | a floating window taken to a smaller output (dragged, `MoveToOutput`, or its output switched off) is fitted to it, and gets the size it had on each output back |
 | `0008-keyboard-layout-protocol.patch` | a private protocol, `dodo_keyboard_layout_v1`, for a panel to show and switch the keyboard layout; `SetKeyboardLayout to="N|next|prev|last"`; `<layoutOnLock>` |
+| `0009-pipe-menu-failure-gives-input-back.patch` | a root pipe menu that fails (no answer, no menu in it, no program) gives the input back instead of keeping it for a menu that is not shown |
 
 Upstream Labwc declined SceneFX (labwc/labwc pull request 3751), so the stack is carried here.
 
@@ -77,6 +78,13 @@ it. Without a physical keyboard (a headless test) the layout is kept on the keyb
 only labwc and the protocol see it, nothing typed changes. Known limits: one seat; a new keymap
 forgets the previous layouts; on a remote desktop with no physical keyboard the indicator shows a
 layout nothing types with.
+
+**A pipe menu that fails (0009).** `ShowMenu` on a pipe menu enters the menu mode when it starts the
+program. When the program printed nothing, printed no menu or did not answer within 4 s, labwc used
+to stay in that mode with nothing on the screen, so the next key or click only closed the menu nobody
+saw. A root pipe menu that fails now leaves the menu mode as Escape does, and one whose program
+cannot be started does not enter it; a pipe menu under another menu is left as it was, its parent
+being on the screen. labwc still logs why the menu failed.
 
 **GLES2 is required.** The SceneFX renderer is GLES2 only: a patched Labwc does not start with the
 pixman renderer. Software GLES2 (Mesa llvmpipe) works, which is how `packages/labwc/test.sh`

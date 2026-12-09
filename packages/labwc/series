@@ -8,3 +8,4 @@
 0006-desktop-overview.patch
 0007-windows-fit-the-output.patch
 0008-keyboard-layout-protocol.patch
+0009-pipe-menu-failure-gives-input-back.patch
