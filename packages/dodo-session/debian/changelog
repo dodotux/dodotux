@@ -1,3 +1,14 @@
+dodo-session (0.15.0) unstable; urgency=medium
+
+  * The volume, mute, microphone and media keys work after a clean
+    install: the session binds them to wpctl and playerctl, over labwc's
+    own bindings, which call pactl. They work on the lock screen too.
+    Depend on wireplumber and playerctl.
+  * The layout indicator sits between the tray and the sound on the top
+    panel the session writes.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Wed, 09 Dec 2026 17:30:00 +0400
+
 dodo-session (0.14.0) unstable; urgency=medium
 
   * Alt+Space goes back to the keyboard layout used before in the window,

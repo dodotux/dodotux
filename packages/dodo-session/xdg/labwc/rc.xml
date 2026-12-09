@@ -108,6 +108,18 @@
     <keybind key="W-S-s"><action name="Execute" command="/usr/libexec/dodo-session/screenshot"/></keybind>
     <keybind key="Print"><action name="Execute" command="/usr/libexec/dodo-session/screenshot"/></keybind>
     <keybind key="W-l"><action name="Execute" command="/usr/libexec/dodo-session/power lock"/></keybind>
+    <!-- Sound and media keys, over labwc's own (those call pactl, which PipeWire does not bring):
+         the volume through WirePlumber, up to 100 %; play, pause and tracks through MPRIS, to the
+         player in use. They work on the lock screen too, as on a Mac. -->
+    <keybind key="XF86AudioRaiseVolume" allowWhenLocked="yes"><action name="Execute" command="wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+"/></keybind>
+    <keybind key="XF86AudioLowerVolume" allowWhenLocked="yes"><action name="Execute" command="wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"/></keybind>
+    <keybind key="XF86AudioMute" allowWhenLocked="yes"><action name="Execute" command="wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"/></keybind>
+    <keybind key="XF86AudioMicMute" allowWhenLocked="yes"><action name="Execute" command="wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"/></keybind>
+    <keybind key="XF86AudioPlay" allowWhenLocked="yes"><action name="Execute" command="playerctl play-pause"/></keybind>
+    <keybind key="XF86AudioPause" allowWhenLocked="yes"><action name="Execute" command="playerctl pause"/></keybind>
+    <keybind key="XF86AudioStop" allowWhenLocked="yes"><action name="Execute" command="playerctl stop"/></keybind>
+    <keybind key="XF86AudioNext" allowWhenLocked="yes"><action name="Execute" command="playerctl next"/></keybind>
+    <keybind key="XF86AudioPrev" allowWhenLocked="yes"><action name="Execute" command="playerctl previous"/></keybind>
   </keyboard>
   <mouse>
     <default/>

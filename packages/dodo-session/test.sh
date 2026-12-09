@@ -240,10 +240,33 @@ top=$(xmllint --xpath '/channel/property[@name="panels"]/property[property[@name
 		# xmllint ends the string with a newline of its own
 		xmllint --xpath "string(/channel/property[@name=\"plugins\"]/property[@name=\"plugin-$id\"]/@value)" "$p"
 	done | tr '\n' ' ')
-kcheck "the layout indicator is on the primary's top panel, before the tray" \
-	"whiskermenu directorymenu separator launcher dodo-keyboard systray pulseaudio clock " "$top"
+kcheck "the layout indicator is on the primary's top panel, between the tray and the sound" \
+	"whiskermenu directorymenu separator launcher systray dodo-keyboard pulseaudio clock " "$top"
 # defined once; a panel listing it twice is caught by plugin ids against definitions below
 kcheck "the layout indicator is defined once" 1 "$(grep -c 'type="string" value="dodo-keyboard"' "$p")"
+# Sound and media keys: ours replace labwc's (which call pactl) only when they come after
+# <default/>, as labwc keeps the last binding of a key; the programs they call come with the session.
+echo "sound and media keys"
+# the keyboard's <default/> (the mouse has one too); more than one: none of ours counts as after it
+d=$(awk '/<keyboard>/ { k = 1 } /<\/keyboard>/ { k = 0 } k && /<default\/>/ { print NR }' "$r")
+case $d in '' | *[!0-9]*) d=999999 ;; esac
+for kc in 'XF86AudioRaiseVolume|wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+' \
+	'XF86AudioLowerVolume|wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-' \
+	'XF86AudioMute|wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle' \
+	'XF86AudioMicMute|wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle' \
+	'XF86AudioPlay|playerctl play-pause' 'XF86AudioPause|playerctl pause' 'XF86AudioStop|playerctl stop' \
+	'XF86AudioNext|playerctl next' 'XF86AudioPrev|playerctl previous'; do
+	k=${kc%%|*}
+	l=$(grep -n "<keybind key=\"$k\"" "$r" | cut -d: -f1 | tr '\n' ' ')
+	after=no
+	case $l in *' '?*) ;; [0-9]*) [ "${l% }" -gt "$d" ] && after=yes ;; esac
+	kcheck "$k: one binding after <default/>, on the lock screen too, running its command" "yes|yes|${kc#*|}" \
+		"$after|$(xmllint --xpath "string(//keybind[@key=\"$k\"]/@allowWhenLocked)" "$r")|$(xmllint --xpath "string(//keybind[@key=\"$k\"]/action[@name=\"Execute\"]/@command)" "$r")"
+done
+for pc in wireplumber:wpctl playerctl:playerctl; do
+	kcheck "the session depends on ${pc%%:*}, which brings ${pc#*:}" "1 yes" \
+		"$(dpkg-query -W -f='${Depends}' dodo-session | tr ',' '\n' | grep -c "^ *${pc%%:*}\( \|$\)") $(command -v "${pc#*:}" >/dev/null && echo yes || echo no)"
+done
 [ "$kfail" = 0 ] || exit 1
 [ "$(grep -c 'name="output-name" type="string" value="HEADLESS-1"' "$p")" = 1 ]
 [ "$(grep -c 'name="output-name" type="string" value="HEADLESS-2"' "$p")" = 1 ]
