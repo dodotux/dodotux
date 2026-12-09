@@ -121,6 +121,15 @@
     <keybind key="XF86AudioStop" allowWhenLocked="yes"><action name="Execute" command="playerctl stop"/></keybind>
     <keybind key="XF86AudioNext" allowWhenLocked="yes"><action name="Execute" command="playerctl next"/></keybind>
     <keybind key="XF86AudioPrev" allowWhenLocked="yes"><action name="Execute" command="playerctl previous"/></keybind>
+    <!-- Keys that open programs (not on the lock screen): the home page key the default browser,
+         mail the mail program, search the applications menu, the calculator key a calculator
+         and the media player key (a note on many keyboards, XF86Tools) the player; dodotux
+         recommends galculator and mpv, without them those keys do nothing. -->
+    <keybind key="XF86HomePage"><action name="Execute" command="/usr/libexec/dodo-session/browser"/></keybind>
+    <keybind key="XF86Mail"><action name="Execute" command="xdg-email"/></keybind>
+    <keybind key="XF86Search"><action name="Execute" command="xfce4-popup-whiskermenu"/></keybind>
+    <keybind key="XF86Calculator"><action name="Execute" command="galculator"/></keybind> <!-- gitleaks:allow (a key name, not a secret) -->
+    <keybind key="XF86Tools"><action name="Execute" command="mpv --player-operation-mode=pseudo-gui"/></keybind>
   </keyboard>
   <mouse>
     <default/>

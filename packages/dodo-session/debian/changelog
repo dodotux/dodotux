@@ -1,3 +1,13 @@
+dodo-session (0.16.0) unstable; urgency=medium
+
+  * The home page, mail, search, calculator and media player keys open the
+    default browser (through libexec/browser: the one xdg-settings names,
+    else x-www-browser), the mail program, the applications menu, a
+    calculator and mpv; not on the lock screen. Depend on libgtk-3-bin (gtk-launch)
+    and xdg-utils.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Wed, 09 Dec 2026 23:30:00 +0400
+
 dodo-session (0.15.0) unstable; urgency=medium
 
   * The volume, mute, microphone and media keys work after a clean

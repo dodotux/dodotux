@@ -126,6 +126,7 @@ packages/dodo-session/debian/source/format                                      
 packages/dodo-session/etc/20_dodo-session.gschema.override                              settings
 packages/dodo-session/etc/dodo.desktop                                                  data
 packages/dodo-session/etc/session.conf                                                  config dodo-session
+packages/dodo-session/libexec/browser                                                   code
 packages/dodo-session/libexec/lock                                                      code
 packages/dodo-session/libexec/panel-defaults                                            code
 packages/dodo-session/libexec/power                                                     code

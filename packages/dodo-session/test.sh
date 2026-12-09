@@ -36,6 +36,10 @@
 #     replace labwc's, on the lock screen too, to libexec/sound or playerctl; what libexec/sound
 #     asks of wpctl (volume keys turn the sound back on, up stops at 100 %, the microphone key on
 #     the lock screen only turns it off); the session depends on wireplumber and playerctl;
+#   - the keys that open programs: home page, mail, search, calculator, media player, each bound
+#     once after <default/>, not on the lock screen, to its one command, the session depending on
+#     what brings them (but galculator and mpv, which dodotux recommends); libexec/browser starts
+#     the browser xdg-settings names and x-www-browser when it names none, fails or that one cannot start (through stand-ins);
 #   - Super+Shift+number and Super+Shift+arrow send a window to another desktop and follow it;
 #   - programs the session starts see XFCE_SPAWN_SCOPE=1 (our libxfce4ui then gives each program
 #     started from the panel a systemd scope of its own), the session hands it to the systemd
@@ -287,6 +291,42 @@ touch "$sw/rt/dodo-locked"
 kcheck "sound mic on the lock screen: the microphone off only" "exit 0|[set-mute][@DEFAULT_AUDIO_SOURCE@][1];" "$(said mic)"
 kcheck "sound with another word: refused" "exit 2|" "$(said loud 2>/dev/null)"
 rm -rf "$sw"
+echo "keys that open programs"
+for kc in 'XF86HomePage|/usr/libexec/dodo-session/browser' 'XF86Mail|xdg-email' \
+	'XF86Search|xfce4-popup-whiskermenu' 'XF86Calculator|galculator' \
+	'XF86Tools|mpv --player-operation-mode=pseudo-gui'; do
+	k=${kc%%|*}
+	kcheck "$k: bound once, after <default/>, not on the lock screen, to its one command" "1|1|1||${kc#*|}" \
+		"$(kx "count(//keyboard/keybind[@key=\"$k\"])")|$(kx "count(//keyboard/default/following-sibling::keybind[@key=\"$k\"])")|$(kx "count(//keyboard/keybind[@key=\"$k\"]/action)")|$(kx "string(//keyboard/keybind[@key=\"$k\"]/@allowWhenLocked)")|$(kx "string(//keyboard/keybind[@key=\"$k\"]/action[@name=\"Execute\"]/@command)")"
+done
+# galculator and mpv are dodotux's to recommend; the others come with the session's own dependencies
+# (named in its Depends, not only installed: other packages pull some of them too).
+for pc in xdg-utils:xdg-email xdg-utils:xdg-settings libgtk-3-bin:gtk-launch \
+	xfce4-whiskermenu-plugin:xfce4-popup-whiskermenu; do
+	kcheck "the session depends on ${pc%%:*}, which brings ${pc#*:}" "1 yes" \
+		"$(dpkg-query -W -f='${Depends}' dodo-session | tr ',' '\n' | grep -c "^ *${pc%%:*}\( \|$\)") $(command -v "${pc#*:}" >/dev/null && echo yes || echo no)"
+done
+# The browser script: stand-ins write down what was started. BR_XS = what xdg-settings prints,
+# BR_XS_RC its exit code, BR_GL_RC gtk-launch's.
+bw=$(mktemp -d)
+# shellcheck disable=SC2016 # the stand-in is text; its variables must stay literal
+printf '#!/bin/sh\nprintf "%%s\\n" "${BR_XS:-}"; exit "${BR_XS_RC:-0}"\n' >"$bw/xdg-settings"
+# shellcheck disable=SC2016 # the stand-in is text; its variables must stay literal
+printf '#!/bin/sh\necho "gtk-launch[$*]" >>"%s/log"; exit "${BR_GL_RC:-0}"\n' "$bw" >"$bw/gtk-launch"
+printf '#!/bin/sh\necho "x-www-browser[$*]" >>"%s/log"\n' "$bw" >"$bw/x-www-browser"
+chmod +x "$bw/xdg-settings" "$bw/gtk-launch" "$bw/x-www-browser"
+started() { # VAR=value... : run the browser script with them, print what it started and its code
+	rm -f "$bw/log"
+	rc=0
+	env PATH="$bw:$PATH" "$@" /usr/libexec/dodo-session/browser || rc=$?
+	echo "exit $rc|$(tr '\n' ';' <"$bw/log" 2>/dev/null)"
+}
+kcheck "browser: the default browser xdg-settings names" "exit 0|gtk-launch[lw.desktop];" "$(started BR_XS=lw.desktop)"
+kcheck "browser: x-www-browser when the default one cannot start" "exit 0|gtk-launch[lw.desktop];x-www-browser[];" \
+	"$(started BR_XS=lw.desktop BR_GL_RC=1)"
+kcheck "browser: x-www-browser when xdg-settings fails" "exit 0|x-www-browser[];" "$(started BR_XS_RC=1)"
+kcheck "browser: x-www-browser when xdg-settings names no desktop file" "exit 0|x-www-browser[];" "$(started BR_XS=firefox)"
+rm -rf "$bw"
 for pc in wireplumber:wpctl playerctl:playerctl; do
 	kcheck "the session depends on ${pc%%:*}, which brings ${pc#*:}" "1 yes" \
 		"$(dpkg-query -W -f='${Depends}' dodo-session | tr ',' '\n' | grep -c "^ *${pc%%:*}\( \|$\)") $(command -v "${pc#*:}" >/dev/null && echo yes || echo no)"

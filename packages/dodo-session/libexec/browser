@@ -1,0 +1,13 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+#
+# browser : the home page key of the session. Starts the user's default browser, the one
+# xdg-settings names (what "open a link" uses); Debian's x-www-browser when none is named or it
+# cannot be started.
+set -u
+d=$(xdg-settings get default-web-browser 2>/dev/null) || d=
+case $d in
+*.desktop) gtk-launch "$d" 2>/dev/null && exit 0 ;;
+esac
+exec x-www-browser
