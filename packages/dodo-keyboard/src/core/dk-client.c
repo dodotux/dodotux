@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2026 The Dodotux authors
 #include "dk-client.h"
+#include "dk-client-private.h"
 #include <errno.h>
 #include <poll.h>
 #include <string.h>
@@ -318,7 +319,9 @@ dk_client_iterate(DkClient *client, int timeout_ms)
 	}
 	struct pollfd fd = { .fd = wl_display_get_fd(display), .events = POLLIN };
 	if (wl_display_flush(display) < 0) {
-		if (errno != EAGAIN) {
+		/* A full socket is EAGAIN on a working display; a display that failed reports its own
+		 * error as errno, EAGAIN too when a request could not be queued (libwayland < 1.23) */
+		if (errno != EAGAIN || wl_display_get_error(display) != 0) {
 			wl_display_cancel_read(display);
 			return gone(client);
 		}
@@ -428,7 +431,7 @@ source_prepare(GSource *base, gint *timeout)
 	source->reading = TRUE;
 	GIOCondition want = G_IO_IN | G_IO_ERR | G_IO_HUP;
 	if (wl_display_flush(display) < 0) {
-		if (errno != EAGAIN) {
+		if (errno != EAGAIN || wl_display_get_error(display) != 0) {
 			wl_display_cancel_read(display);
 			source->reading = FALSE;
 			source->failed = TRUE;
@@ -486,6 +489,12 @@ source_finalize(GSource *base)
 	if (source->reading && source->client) {
 		wl_display_cancel_read(source->client->display);
 	}
+}
+
+GIOCondition
+dk_client_polls(DkClient *client)
+{
+	return client->source ? client->source->events : 0;
 }
 
 static GSourceFuncs source_funcs = {

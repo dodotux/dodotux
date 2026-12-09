@@ -3,6 +3,7 @@
 /* The core against the fake compositor, both in this process: pump() plays the two sides in turn */
 #include <unistd.h>
 #include "dk-client.h"
+#include "dk-client-private.h"
 #include "fake-server.h"
 
 static const char *const three[] = { "us::English (US)", "ru::Russian", "ua::Ukrainian", NULL };
@@ -302,18 +303,9 @@ test_main_loop_sleeps(void)
 		g_main_context_iteration(context, FALSE);
 	}
 	g_assert_cmpint(dk_client_status(f.client), ==, DK_STATUS_READY);
-	gboolean done = FALSE;
-	GSource *end = g_timeout_source_new(300);
-	g_source_set_callback(end, stop_loop, &done, NULL);
-	g_source_attach(end, context);
-	guint turns = 0;
-	while (!done) {
-		g_main_context_iteration(context, TRUE);
-		turns++;
-	}
+	guint turns = idle_turns(context);
 	g_test_message("main loop turns in 300 ms: %u", turns);
 	g_assert_cmpuint(turns, <=, 20);
-	g_source_unref(end);
 	assert_still_listening(&f, context);
 	dk_client_free(f.client);
 	f.client = NULL;
@@ -339,15 +331,22 @@ test_main_loop_sleeps_after_full_socket(void)
 		g_main_context_iteration(context, FALSE);
 	}
 	g_assert_cmpint(dk_client_status(f.client), ==, DK_STATUS_READY);
-	/* More requests than a socket holds, the server not reading: the flush in prepare meets EAGAIN */
-	guint sent = 40000;
+	const GIOCondition reading = G_IO_IN | G_IO_ERR | G_IO_HUP;
+	g_assert_cmpuint(dk_client_polls(f.client), ==, reading);
+	/* Requests in batches, the server not reading, until the flush in prepare meets EAGAIN and the
+	 * source waits for writing too: a full socket on any machine, whatever its buffer */
 	uint32_t serial = dk_client_state(f.client)->serial;
-	for (guint i = 0; i < sent; i++) {
-		g_assert_true(dk_client_set(f.client, serial, 0));
+	guint sent = 0;
+	for (int batch = 0; batch < 400 && !(dk_client_polls(f.client) & G_IO_OUT); batch++) {
+		for (int i = 0; i < 1000; i++, sent++) {
+			g_assert_true(dk_client_set(f.client, serial, 0));
+		}
+		g_main_context_iteration(context, FALSE);
 	}
-	g_main_context_iteration(context, FALSE);
-	g_assert_cmpuint(fake_server_n_set(f.server), <, sent);
-	for (int i = 0; i < 20000 && fake_server_n_set(f.server) < sent; i++) {
+	g_test_message("requests until the socket was full: %u", sent);
+	g_assert_cmpuint(dk_client_polls(f.client), ==, reading | G_IO_OUT);
+	g_assert_cmpint(dk_client_status(f.client), ==, DK_STATUS_READY);
+	for (int i = 0; i < 100000 && fake_server_n_set(f.server) < sent; i++) {
 		fake_server_pump(f.server, 0);
 		g_main_context_iteration(context, FALSE);
 	}
@@ -356,6 +355,7 @@ test_main_loop_sleeps_after_full_socket(void)
 		fake_server_pump(f.server, 0);
 		g_main_context_iteration(context, FALSE);
 	}
+	g_assert_cmpuint(dk_client_polls(f.client), ==, reading);
 	guint turns = idle_turns(context);
 	g_test_message("main loop turns in 300 ms after a full socket: %u", turns);
 	g_assert_cmpuint(turns, <=, 20);

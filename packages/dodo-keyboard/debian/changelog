@@ -1,7 +1,9 @@
 dodo-keyboard (0.1.1-1) unstable; urgency=medium
 
   * New upstream release: dodo-keyboard 0.1.1. The panel plugin no longer
-    keeps a core busy.
+    keeps a core busy, and a connection that failed is not taken for a
+    full socket.
+  * Build-depend on libwayland-dev (>= 1.23).
 
  -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Wed, 09 Dec 2026 20:45:00 +0400
 

@@ -100,6 +100,7 @@ packages/dodo-keyboard/meson.build                                              
 packages/dodo-keyboard/meson_options.txt                                                build
 packages/dodo-keyboard/protocol/dodo-keyboard-layout-v1.xml                             build
 packages/dodo-keyboard/src/cli/main.c                                                   code
+packages/dodo-keyboard/src/core/dk-client-private.h                                     code
 packages/dodo-keyboard/src/core/dk-client.c                                             code
 packages/dodo-keyboard/src/core/dk-client.h                                             code
 packages/dodo-keyboard/src/core/dk-label.c                                              code

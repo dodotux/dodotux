@@ -9,7 +9,8 @@ project('dodo-keyboard', 'c',
 add_project_arguments('-DG_LOG_DOMAIN="dodo-keyboard"', '-Wno-unused-parameter', language: 'c')
 
 glib = dependency('glib-2.0', version: '>= 2.74')
-wayland_client = dependency('wayland-client')
+# 1.23: the client's buffer of requests grows instead of failing the display when it is full
+wayland_client = dependency('wayland-client', version: '>= 1.23')
 scanner = find_program(dependency('wayland-scanner', native: true).get_variable('wayland_scanner'))
 
 # The protocol: a copy of the file the compositor's patch adds (Dodotux's labwc, patch 0008)
