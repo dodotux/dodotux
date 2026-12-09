@@ -4,7 +4,8 @@ dodo-keyboard 0.1.1
 - The panel plugin no longer keeps a core busy: its source changed the condition it polls the
   connection for in every turn of the main loop, which woke the loop each time.
 - A connection that failed is no longer taken for a full socket (EAGAIN): with libwayland before
-  1.23 that kept the loop busy too. Needs libwayland 1.23 or later.
+  1.23 that kept the loop busy too; such a connection now ends as gone. The build and its tests
+  need libwayland 1.23 or later (the tests fill a socket, which older clients fail on).
 
 dodo-keyboard 0.1.0
 ===================
