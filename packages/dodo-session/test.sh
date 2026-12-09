@@ -30,8 +30,11 @@
 #   - the keyboard layout (one line per check, ok or FAIL): Alt+Space goes back to the layout before,
 #     on the lock screen too; Super+Alt+Space opens the layout menu, a pipe menu of dodo-keyboard
 #     (a dependency); the lock screen starts on layout 0; the indicator is on the primary's top panel
-#     before the tray and defined once (that labwc and the panel act on it is checked by labwc's
-#     and dodo-keyboard's own tests and by hand);
+#     between the tray and the sound and defined once (that labwc and the panel act on it is checked
+#     by labwc's and dodo-keyboard's own tests and by hand);
+#   - the sound and media keys (one line per check): each bound once after <default/>, so ours
+#     replace labwc's, to its wpctl or playerctl command, on the lock screen too but for the
+#     microphone; the session depends on wireplumber and playerctl;
 #   - Super+Shift+number and Super+Shift+arrow send a window to another desktop and follow it;
 #   - programs the session starts see XFCE_SPAWN_SCOPE=1 (our libxfce4ui then gives each program
 #     started from the panel a systemd scope of its own), the session hands it to the systemd
@@ -250,17 +253,19 @@ echo "sound and media keys"
 # the keyboard's <default/> (the mouse has one too); more than one: none of ours counts as after it
 d=$(awk '/<keyboard>/ { k = 1 } /<\/keyboard>/ { k = 0 } k && /<default\/>/ { print NR }' "$r")
 case $d in '' | *[!0-9]*) d=999999 ;; esac
-for kc in 'XF86AudioRaiseVolume|wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+' \
-	'XF86AudioLowerVolume|wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-' \
-	'XF86AudioMute|wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle' \
-	'XF86AudioMicMute|wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle' \
-	'XF86AudioPlay|playerctl play-pause' 'XF86AudioPause|playerctl pause' 'XF86AudioStop|playerctl stop' \
-	'XF86AudioNext|playerctl next' 'XF86AudioPrev|playerctl previous'; do
+# key|on the lock screen|command
+for kc in 'XF86AudioRaiseVolume|yes|wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+' \
+	'XF86AudioLowerVolume|yes|wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-' \
+	'XF86AudioMute|yes|wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle' \
+	'XF86AudioMicMute||wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle' \
+	'XF86AudioPlay|yes|playerctl play-pause' 'XF86AudioPause|yes|playerctl pause' 'XF86AudioStop|yes|playerctl stop' \
+	'XF86AudioNext|yes|playerctl next' 'XF86AudioPrev|yes|playerctl previous'; do
 	k=${kc%%|*}
+	rest=${kc#*|}
 	l=$(grep -n "<keybind key=\"$k\"" "$r" | cut -d: -f1 | tr '\n' ' ')
 	after=no
 	case $l in *' '?*) ;; [0-9]*) [ "${l% }" -gt "$d" ] && after=yes ;; esac
-	kcheck "$k: one binding after <default/>, on the lock screen too, running its command" "yes|yes|${kc#*|}" \
+	kcheck "$k: one binding after <default/>, its lock screen setting, its command" "yes|$rest" \
 		"$after|$(xmllint --xpath "string(//keybind[@key=\"$k\"]/@allowWhenLocked)" "$r")|$(xmllint --xpath "string(//keybind[@key=\"$k\"]/action[@name=\"Execute\"]/@command)" "$r")"
 done
 for pc in wireplumber:wpctl playerctl:playerctl; do

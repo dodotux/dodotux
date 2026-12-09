@@ -63,7 +63,7 @@ Description: Dodo Desktop session: labwc, xfce4-panel and xfdesktop defaults
  Dodo Desktop as a login session: labwc with the Chamarel theme,
  key and mouse bindings and an English menu, desktops of its own on every
  monitor that the user adds and removes, xfce4-panel with a top panel on
- the primary monitor (applications, places, keyboard layout, tray, sound
+ the primary monitor (applications, places, tray, keyboard layout, sound
  and clock) and a bottom panel on every monitor (the windows and desktops
  of that monitor), desktop icons and wallpaper from xfdesktop, a lock
  screen (gtklock) before sleep and on Super+L, and systemd user units
