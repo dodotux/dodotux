@@ -254,6 +254,36 @@ stop_loop(gpointer data)
 	return G_SOURCE_REMOVE;
 }
 
+/* Turns of a blocking main loop in 300 ms */
+static guint
+idle_turns(GMainContext *context)
+{
+	gboolean done = FALSE;
+	GSource *end = g_timeout_source_new(300);
+	g_source_set_callback(end, stop_loop, &done, NULL);
+	g_source_attach(end, context);
+	guint turns = 0;
+	while (!done) {
+		g_main_context_iteration(context, TRUE);
+		turns++;
+	}
+	g_source_unref(end);
+	return turns;
+}
+
+/* A loop that sleeps must still hear the compositor: the source is in it and reads */
+static void
+assert_still_listening(Fixture *f, GMainContext *context)
+{
+	g_assert_cmpint(dk_client_status(f->client), ==, DK_STATUS_READY);
+	fake_server_switch(f->server, 2);
+	for (int i = 0; i < 50 && dk_client_state(f->client)->current != 2; i++) {
+		fake_server_pump(f->server, 1);
+		g_main_context_iteration(context, FALSE);
+	}
+	g_assert_cmpuint(dk_client_state(f->client)->current, ==, 2);
+}
+
 /*
  * An idle connection lets the main loop sleep: in 300 ms with nothing to read, a blocking turn
  * waits for the timer that ends the test. A source that changed its fd condition in every prepare
@@ -284,6 +314,52 @@ test_main_loop_sleeps(void)
 	g_test_message("main loop turns in 300 ms: %u", turns);
 	g_assert_cmpuint(turns, <=, 20);
 	g_source_unref(end);
+	assert_still_listening(&f, context);
+	dk_client_free(f.client);
+	f.client = NULL;
+	g_main_context_unref(context);
+	fake_server_free(f.server);
+}
+
+/*
+ * After the socket was full (the source then polls for writing too) and has drained, the loop
+ * sleeps again: the condition goes back to reading only. A source that forgot what it had set
+ * kept polling for writing on a writable socket: a busy loop again.
+ */
+static void
+test_main_loop_sleeps_after_full_socket(void)
+{
+	Fixture f = { 0 };
+	f.server = fake_server_new(TRUE, three);
+	f.client = dk_client_new(fake_server_socket(f.server), NULL);
+	GMainContext *context = g_main_context_new();
+	dk_client_attach(f.client, context);
+	for (int i = 0; i < 50 && dk_client_status(f.client) != DK_STATUS_READY; i++) {
+		fake_server_pump(f.server, 1);
+		g_main_context_iteration(context, FALSE);
+	}
+	g_assert_cmpint(dk_client_status(f.client), ==, DK_STATUS_READY);
+	/* More requests than a socket holds, the server not reading: the flush in prepare meets EAGAIN */
+	guint sent = 40000;
+	uint32_t serial = dk_client_state(f.client)->serial;
+	for (guint i = 0; i < sent; i++) {
+		g_assert_true(dk_client_set(f.client, serial, 0));
+	}
+	g_main_context_iteration(context, FALSE);
+	g_assert_cmpuint(fake_server_n_set(f.server), <, sent);
+	for (int i = 0; i < 20000 && fake_server_n_set(f.server) < sent; i++) {
+		fake_server_pump(f.server, 0);
+		g_main_context_iteration(context, FALSE);
+	}
+	g_assert_cmpuint(fake_server_n_set(f.server), ==, sent);
+	for (int i = 0; i < 200; i++) {
+		fake_server_pump(f.server, 0);
+		g_main_context_iteration(context, FALSE);
+	}
+	guint turns = idle_turns(context);
+	g_test_message("main loop turns in 300 ms after a full socket: %u", turns);
+	g_assert_cmpuint(turns, <=, 20);
+	assert_still_listening(&f, context);
 	dk_client_free(f.client);
 	f.client = NULL;
 	g_main_context_unref(context);
@@ -310,6 +386,7 @@ main(int argc, char **argv)
 	g_test_add_func("/client/no-display", test_no_display);
 	g_test_add_func("/client/main-loop", test_main_loop);
 	g_test_add_func("/client/main-loop-sleeps", test_main_loop_sleeps);
+	g_test_add_func("/client/main-loop-sleeps-after-full-socket", test_main_loop_sleeps_after_full_socket);
 	int rc = g_test_run();
 	rmdir(runtime);
 	g_free(runtime);
