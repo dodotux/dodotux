@@ -6,6 +6,9 @@
   The desktop menu (right click on the desktop, Super+A). Under merge-config the first menu with a
   given id wins and the system layer is read before the user's, so ours has its own id: to use a
   menu of your own, bind it in ~/.config/labwc/rc.xml.
+
+  The keyboard layouts (Super+Alt+Space): a pipe menu from dodo-keyboard, which says so when the
+  layouts cannot be read. labwc takes it for a pipe menu only with a label.
 -->
 <openbox_menu>
   <menu id="dodo-root-menu" label="Dodo">
@@ -18,4 +21,5 @@
     <item label="Reload settings"><action name="Reconfigure"/></item>
     <item label="Log out"><action name="Exit"/></item>
   </menu>
+  <menu id="dodo-layout-menu" label="Keyboard layout" execute="dodo-keyboard menu"/>
 </openbox_menu>

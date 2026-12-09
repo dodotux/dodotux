@@ -60,14 +60,19 @@
   <keyboard>
     <numlock>on</numlock>
     <layoutScope>window</layoutScope>
+    <!-- The lock screen starts on the first layout (English, as a rule): a password is typed in it.
+         The unlock gives every window its layout back. Needs Dodotux's labwc. -->
+    <layoutOnLock>0</layoutOnLock>
     <repeatRate>35</repeatRate>
     <repeatDelay>250</repeatDelay>
     <!-- labwc's own bindings first (volume and brightness keys, Alt+Tab, Alt+F4...), ours over them. -->
     <default/>
-    <!-- Not Alt+Space: labwc opens the window menu on it, and a habit from other desktops (Alt+Space
-         switches the layout there) sends the next key or click to "Decorations", which takes the
-         title bar away. The window menu stays on a right click on the title bar. -->
-    <keybind key="A-Space"><action name="None"/></keybind>
+    <!-- Alt+Space goes back to the layout used before in this window, as on other desktops, and on
+         the lock screen too, for a password typed in another layout. It replaces labwc's window
+         menu, which stays on a right click on the title bar. Super+Alt+Space lists the layouts.
+         Both need Dodotux's labwc and dodo-keyboard. -->
+    <keybind key="A-Space" allowWhenLocked="yes"><action name="SetKeyboardLayout" to="last"/></keybind>
+    <keybind key="W-A-Space"><action name="ShowMenu" menu="dodo-layout-menu"/></keybind>
     <keybind key="W-1"><action name="GoToDesktop" to="1"/></keybind>
     <keybind key="W-2"><action name="GoToDesktop" to="2"/></keybind>
     <keybind key="W-3"><action name="GoToDesktop" to="3"/></keybind>

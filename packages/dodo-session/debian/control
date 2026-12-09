@@ -13,6 +13,7 @@ Package: dodo-session
 Architecture: all
 Depends: ${misc:Depends},
  chamarel-icon-theme,
+ dodo-keyboard,
  dbus-bin,
  dodo-theme (>= 0.6.2),
  fonts-font-awesome,

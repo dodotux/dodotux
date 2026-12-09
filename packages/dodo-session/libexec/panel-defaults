@@ -3,8 +3,8 @@
 # Copyright (C) 2026 The Dodotux authors
 #
 # panel-defaults PRIMARY [OUTPUT...] : print the xfce4-panel channel (xfconf XML) of the Dodo
-# layout. The primary output gets two panels: a top one (Applications, Places, screenshot, tray,
-# sound, clock) and a bottom one (show desktop, the windows of that output, its desktops). Every
+# layout. The primary output gets two panels: a top one (Applications, Places, screenshot, keyboard
+# layout, tray, sound, clock) and a bottom one (show desktop, the windows of that output, its desktops). Every
 # other output gets the bottom one only, with the clock after its desktops, at the edge, as a second monitor's
 # taskbar in Windows. The tray and the sound plugin stay on the primary: both are one per panel
 # process (a second sound plugin shows no button). xfce4-panel places a panel by output name, which a package can't
@@ -64,7 +64,7 @@ for o in "$@"; do
 	p=$((20 * n))
 	if [ $n -eq 0 ]; then
 		panel $((2 * n + 1)) 'p=6;x=0;y=0' 28 Primary \
-			$((p + 1)) $((p + 2)) $((p + 3)) $((p + 4)) $((p + 5)) $((p + 6)) $((p + 7))
+			$((p + 1)) $((p + 2)) $((p + 3)) $((p + 4)) $((p + 8)) $((p + 5)) $((p + 6)) $((p + 7))
 		panel $((2 * n + 2)) 'p=10;x=0;y=0' 30 "$o" $((p + 11)) $((p + 12)) $((p + 13)) $((p + 14))
 	else
 		panel $((2 * n + 2)) 'p=10;x=0;y=0' 30 "$o" \
@@ -98,6 +98,8 @@ for o in "$@"; do
 		printf '        <value type="string" value="%s/dodo-screenshot.desktop"/>\n' "$panel_dir"
 		printf '      </property>\n'
 		printf '    </property>\n'
+		# The keyboard layout, before the tray (dodo-keyboard)
+		printf '    <property name="plugin-%s" type="string" value="dodo-keyboard"/>\n' $((p + 8))
 		printf '    <property name="plugin-%s" type="string" value="systray">\n' $((p + 5))
 		prop '      ' square-icons bool true
 		printf '    </property>\n'

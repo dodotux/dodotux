@@ -7,8 +7,8 @@
 #   - every script passes dash -n, and no monitor name ships in the package;
 #   - dodo-session starts labwc (the archive's: pixman, no GPU) with our layers, and labwc
 #     reports no error from its config, menu or actions, apart from what only our build has
-#     (AddDesktop, RemoveDesktop, GoToDesktop add=: patch 0004; ToggleDesktopOverview: 0006), which
-#     the archive's labwc drops;
+#     (AddDesktop, RemoveDesktop, GoToDesktop add=: patch 0004; ToggleDesktopOverview: 0006;
+#     SetKeyboardLayout: 0008), which the archive's labwc drops;
 #   - the login-time files are valid: the xfdesktop wallpaper defaults (XML, one entry per output);
 #     the panel layout is valid XML, gives the primary (primary= in session.conf, a list with a
 #     missing name first) a top and a bottom panel and lists them first, the other output one
@@ -27,8 +27,11 @@
 #     config names exist, the layout keeps every id gtklock looks up, dodo-idle.service is in the
 #     session target, runs the lock script and spares a running gtklock, and Super+L and the Lock
 #     button lock the session through power lock;
-#   - Alt+Space is bound to nothing, so labwc's window menu does not open on it (that labwc
-#     honours the binding is checked by hand);
+#   - the keyboard layout (one line per check, ok or FAIL): Alt+Space goes back to the layout before,
+#     on the lock screen too; Super+Alt+Space opens the layout menu, a pipe menu of dodo-keyboard
+#     (a dependency); the lock screen starts on layout 0; the indicator is on the primary's top panel
+#     before the tray and on no other panel (that labwc and the panel act on it is checked by labwc's
+#     and dodo-keyboard's own tests and by hand);
 #   - Super+Shift+number and Super+Shift+arrow send a window to another desktop and follow it;
 #   - programs the session starts see XFCE_SPAWN_SCOPE=1 (our libxfce4ui then gives each program
 #     started from the panel a systemd scope of its own), the session hands it to the systemd
@@ -200,7 +203,7 @@ grep -qx 'Name=Dodotux' /usr/share/wayland-sessions/dodo.desktop \
 	|| { echo "the login screen does not offer the session as Dodotux"; exit 1; }
 grep -q "ignoring pinned=" "$log"
 if grep -E '\[ERROR\] \[[^]]*src/(config|menu|action)' "$log" \
-		| grep -vE "Invalid action: (AddDesktop|RemoveDesktop|ToggleDesktopOverview)$|Invalid argument for action GoToDesktop: 'add'$"; then
+		| grep -vE "Invalid action: (AddDesktop|RemoveDesktop|ToggleDesktopOverview|SetKeyboardLayout)$|Invalid argument for action (GoToDesktop: 'add'|INVALID: 'to')$"; then
 	echo "labwc found errors in the Dodo config"; exit 1
 fi
 [ ! -e "$run/xdg/dodo" ] || { echo "runtime layer left behind"; exit 1; }
@@ -214,6 +217,33 @@ xmllint --noout "$x"
 grep -q 'name="single-workspace-mode" type="bool" value="true"' "$x"  # desktops come and go
 p="$s/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
 xmllint --noout "$p"
+# Its own lines, ok or FAIL, before the other checks of the layout: a broken layout ends the test
+# early, and the checks of the keyboard layout are still seen.
+echo "keyboard layout"
+kfail=0
+kcheck() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected '$2', got '$3'"; kfail=1; fi; }
+r=/usr/share/dodo/xdg/labwc/rc.xml
+m=/usr/share/dodo/xdg/labwc/menu.xml
+kcheck "Alt+Space goes back to the layout before, on the lock screen too" 1 \
+	"$(grep -c '<keybind key="A-Space" allowWhenLocked="yes"><action name="SetKeyboardLayout" to="last"/></keybind>' "$r")"
+kcheck "Super+Alt+Space opens the layout menu" 1 \
+	"$(grep -c '<keybind key="W-A-Space"><action name="ShowMenu" menu="dodo-layout-menu"/></keybind>' "$r")"
+# labwc takes a menu for a pipe menu only when it has a label and a program
+kcheck "the layout menu is a pipe menu of dodo-keyboard" "Keyboard layout|dodo-keyboard menu" \
+	"$(xmllint --xpath 'string(//menu[@id="dodo-layout-menu"]/@label)' "$m")|$(xmllint --xpath 'string(//menu[@id="dodo-layout-menu"]/@execute)' "$m")"
+# dodo-keyboard is installed here anyway (test-with): the dependency is what users get
+kcheck "the session depends on dodo-keyboard" 1 \
+	"$(dpkg-query -W -f='${Depends}' dodo-session | tr ',' '\n' | grep -c '^ *dodo-keyboard\( \|$\)')"
+kcheck "the lock screen starts on the first layout" 0 "$(xmllint --xpath 'string(//keyboard/layoutOnLock)' "$r")"
+top=$(xmllint --xpath '/channel/property[@name="panels"]/property[property[@name="output-name"]/@value="Primary"]/property[@name="plugin-ids"]/value/@value' "$p" \
+	| tr ' ' '\n' | sed -n 's/^value="\([0-9]*\)"$/\1/p' | while read -r id; do
+		# xmllint ends the string with a newline of its own
+		xmllint --xpath "string(/channel/property[@name=\"plugins\"]/property[@name=\"plugin-$id\"]/@value)" "$p"
+	done | tr '\n' ' ')
+kcheck "the layout indicator is on the primary's top panel, before the tray" \
+	"whiskermenu directorymenu separator launcher dodo-keyboard systray pulseaudio clock " "$top"
+kcheck "the layout indicator is on no other panel" 1 "$(grep -c 'type="string" value="dodo-keyboard"' "$p")"
+[ "$kfail" = 0 ] || exit 1
 [ "$(grep -c 'name="output-name" type="string" value="HEADLESS-1"' "$p")" = 1 ]
 [ "$(grep -c 'name="output-name" type="string" value="HEADLESS-2"' "$p")" = 1 ]
 # The top panel follows the main monitor, whichever it is at the moment; the bottom ones stay by name
@@ -336,10 +366,6 @@ grep -q "lock /usr/libexec/dodo-session/lock before-sleep /usr/libexec/dodo-sess
 	|| { echo "swayidle does not run the lock script on lock and before sleep"; exit 1; }
 grep -q '<keybind key="W-l"><action name="Execute" command="/usr/libexec/dodo-session/power lock"/>' \
 	/usr/share/dodo/xdg/labwc/rc.xml || { echo "Super+L does not lock"; exit 1; }
-# Alt+Space must not open the window menu (labwc's default), whose "Decorations" takes the title bar
-# away. The test reads the binding; that labwc honours it is checked by hand, not here.
-grep -q '<keybind key="A-Space"><action name="None"/></keybind>' /usr/share/dodo/xdg/labwc/rc.xml \
-	|| { echo "Alt+Space still opens the window menu"; exit 1; }
 # Sending a window to another desktop takes you along with it, by number as by arrow: each binding
 # is there, and no SendToDesktop says follow= at all (labwc follows by default; that it does is
 # checked by hand).

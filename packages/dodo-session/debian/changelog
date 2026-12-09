@@ -1,3 +1,13 @@
+dodo-session (0.14.0) unstable; urgency=medium
+
+  * Alt+Space goes back to the keyboard layout used before in the window,
+    also on the lock screen; Super+Alt+Space lists the layouts in a menu
+    from dodo-keyboard. The lock screen starts on the first layout.
+  * The top panel of the primary monitor shows the layout in use, before
+    the tray. Depend on dodo-keyboard.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Wed, 09 Dec 2026 13:30:00 +0400
+
 dodo-session (0.13.1) unstable; urgency=medium
 
   * Depend on the rebuilds of libxfce4ui, xfce4-panel,
