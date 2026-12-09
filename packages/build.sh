@@ -236,8 +236,8 @@ docker run --rm -v "$root:/src:ro" -v "$out:/out" -e PKG="$pkg" -e KIND="$kind" 
       log="/src/packages/$PKG/debian/changelog"
       ver=$(dpkg-parsechangelog -l "$log" -S Version)
       uver=${ver%-*}
-      # The time of the first changelog entry of this version, so that a new Debian revision packs
-      # the same files into the same bytes (a package of components is always -1: its only entry).
+      # The time of the first changelog entry of this version (both kinds are always revision -1,
+      # so it is the time of that entry).
       when=$(dpkg-parsechangelog -l "$log" --all --format rfc822 | awk -v v="$uver" "
         /^Version: / { ours = index(\$2, v \"-\") == 1 }
         /^Timestamp: / && ours { t = \$2 }

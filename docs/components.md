@@ -28,8 +28,10 @@ out, and stay as they are (a `series` of patches, see [packages/README.md](../pa
    and `DESTDIR=... meson install` build, test and install it on any distribution. What goes where
    is said in `meson.build`, never only in `debian/install`.
 2. **A release is a version and a tarball.** The component carries its own version; `meson dist`
-   makes the tarball, which builds without git and without the network. The Debian revision
-   (`0.1.0-1`, `0.1.0-2`) is ours and never changes the component's version.
+   makes the tarball, which builds without git and without the network. The Debian revision is
+   ours and never changes the component's version; for now it is always `-1` (`0.1.0-1`), and any
+   change, even to `debian/` alone, is a new version of the component: our archive takes the orig
+   tarball from this directory and refuses other bytes under a name it already has.
 3. **`debian/` stays thin.** `debian/rules` is `dh $@` plus the meson options Debian needs. If a
    line in `debian/` decides where a file goes or what a file says, it belongs in the build.
 4. **A choice a distribution makes is a build option with a neutral default.** A path such as

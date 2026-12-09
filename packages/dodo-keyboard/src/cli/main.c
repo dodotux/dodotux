@@ -11,9 +11,11 @@
  *   dodo-keyboard menu         a labwc pipe menu of the layouts
  *
  * A switch prints the line of the layout in use after it, as the compositor tells it.
- * Exit status: 0 done; 1 refused (no layout N, or the compositor did not switch: the session
- * may be locked); 2 could not do it (no compositor, no protocol, a broken connection, no
- * answer in time, wrong arguments).
+ * Exit status: 0 done; 1 set N refused (no layout N, the compositor did not switch to it: the
+ * session may be locked, or a new keymap came meanwhile); 2 could not do it (no compositor, no
+ * protocol, a broken connection, no answer in time, wrong arguments). last, next and prev are
+ * done once the compositor has handled them: they carry no serial and name no layout, so what
+ * they lead to is the compositor's to tell (nothing, under the lock or with no layout to go to).
  */
 #include <glib.h>
 #include <stdio.h>
@@ -77,22 +79,6 @@ parse_index(const char *text, uint32_t *index)
 	return TRUE;
 }
 
-/* The layout a relative switch leads to, or the current one when it changes nothing */
-static uint32_t
-relative_target(const DkState *state, DkHow how)
-{
-	guint n = state->n_layouts;
-	switch (how) {
-	case DK_HOW_LAST:
-		return state->previous;
-	case DK_HOW_NEXT:
-		return (state->current + 1) % n;
-	case DK_HOW_PREV:
-		return (state->current + n - 1) % n;
-	}
-	return state->current;
-}
-
 static int
 fail(GError *error)
 {
@@ -149,7 +135,6 @@ main(int argc, char **argv)
 		goto out;
 	}
 
-	uint32_t target;
 	uint32_t serial = state->serial;
 	if (is_set) {
 		if (index >= state->n_layouts) {
@@ -158,13 +143,9 @@ main(int argc, char **argv)
 			rc = 1;
 			goto out;
 		}
-		target = index;
 		dk_client_set(client, state->serial, index);
 	} else {
-		target = relative_target(state, how);
-		if (target != state->current) {
-			dk_client_relative(client, how);
-		}
+		dk_client_relative(client, how);
 	}
 	if (!dk_client_sync(client, TIMEOUT_MS, &error)) {
 		rc = fail(error);
@@ -177,14 +158,16 @@ main(int argc, char **argv)
 		goto out;
 	}
 	print_layout(state, state->current);
-	/* A relative switch carries no serial: the compositor made it in the new keymap */
-	if (is_set && state->serial != serial) {
+	if (!is_set) {
+		goto out;
+	}
+	if (state->serial != serial) {
 		fprintf(stderr, "dodo-keyboard: the keymap changed meanwhile: layout %u is another"
-			" layout now, nothing was switched to it\n", target);
+			" layout now, nothing was switched to it\n", index);
 		rc = 1;
-	} else if (state->current != target) {
+	} else if (state->current != index) {
 		fprintf(stderr, "dodo-keyboard: the compositor did not switch to layout %u"
-			" (is the session locked?)\n", target);
+			" (is the session locked?)\n", index);
 		rc = 1;
 	}
 out:

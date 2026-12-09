@@ -124,7 +124,7 @@ test_switches(void)
 	fake_server_free(server);
 }
 
-/* last with nothing to go back to: no request, done */
+/* last with nothing to go back to: sent, nothing switches, done */
 static void
 test_last_without_history(void)
 {
@@ -132,7 +132,22 @@ test_last_without_history(void)
 	Run r = RUN(server, "last");
 	g_assert_cmpint(r.status, ==, 0);
 	g_assert_cmpstr(r.out, ==, "0\tcurrent\tEN\tus\t\tEnglish (US)\n");
-	g_assert_cmpuint(fake_server_n_relative(server), ==, 0);
+	g_assert_cmpstr(r.err, ==, "");
+	g_assert_cmpuint(fake_server_n_relative(server), ==, 1);
+	run_clear(&r);
+	fake_server_free(server);
+}
+
+/* A relative switch the compositor ignores (a locked session): done, the layout in use printed */
+static void
+test_relative_locked(void)
+{
+	FakeServer *server = fake_server_new(TRUE, three);
+	fake_server_set_locked(server, TRUE);
+	Run r = RUN(server, "next");
+	g_assert_cmpint(r.status, ==, 0);
+	g_assert_cmpstr(r.out, ==, "0\tcurrent\tEN\tus\t\tEnglish (US)\n");
+	g_assert_cmpstr(r.err, ==, "");
 	run_clear(&r);
 	fake_server_free(server);
 }
@@ -178,15 +193,25 @@ test_keymap_changed(void)
 	fake_server_free(server);
 }
 
-/* A relative switch has no serial: made in the new keymap, it is done */
+/*
+ * A relative switch has no serial: made in the new keymap, it is done. From layout 1, next in
+ * the old keymap would be 2; the new keymap starts on 0, so next leads to 1. last then has
+ * nothing to go back to.
+ */
 static void
 test_keymap_changed_relative(void)
 {
 	FakeServer *server = fake_server_new(TRUE, three);
+	fake_server_switch(server, 1);
 	fake_server_set_renew_on_set(server, TRUE);
 	Run r = RUN(server, "next");
 	g_assert_cmpint(r.status, ==, 0);
 	g_assert_cmpstr(r.out, ==, "1\tcurrent\tRU\tru\t\tRussian\n");
+	g_assert_cmpstr(r.err, ==, "");
+	run_clear(&r);
+	r = RUN(server, "last");
+	g_assert_cmpint(r.status, ==, 0);
+	g_assert_cmpstr(r.out, ==, "0\tcurrent\tEN\tus\t\tEnglish (US)\n");
 	g_assert_cmpstr(r.err, ==, "");
 	run_clear(&r);
 	fake_server_free(server);
@@ -250,6 +275,7 @@ main(int argc, char **argv)
 	g_test_add_func("/cli/last-without-history", test_last_without_history);
 	g_test_add_func("/cli/no-such-layout", test_no_such_layout);
 	g_test_add_func("/cli/locked", test_locked);
+	g_test_add_func("/cli/relative-locked", test_relative_locked);
 	g_test_add_func("/cli/keymap-changed", test_keymap_changed);
 	g_test_add_func("/cli/keymap-changed-relative", test_keymap_changed_relative);
 	g_test_add_func("/cli/could-not", test_could_not);

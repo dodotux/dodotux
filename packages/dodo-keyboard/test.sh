@@ -132,6 +132,7 @@ mark
 at 12 16; wlrctl pointer click left; sleep 0.5; first=$(cur)
 wlrctl pointer click left; sleep 0.5
 check "plugin: a click goes back to the previous layout" "0 2" "$first $(cur)"
+mark
 dodo-keyboard set 0 > /dev/null
 wait_log "shown EN"
 
