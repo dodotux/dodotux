@@ -12,7 +12,7 @@ Rules-Requires-Root: no
 Package: dodotux
 Architecture: all
 Depends: ${misc:Depends},
- dodo-session (>= 0.15.0),
+ dodo-session (>= 0.16.0),
  gvfs,
  lxpolkit | polkit-1-auth-agent,
  network-manager,
@@ -28,11 +28,15 @@ Recommends: accountsservice,
  brightnessctl,
  firefox-esr | x-www-browser,
  fonts-noto-color-emoji,
+ galculator,
  gnome-keyring,
+ gstreamer1.0-libav,
  gvfs-backends,
  kanshi,
  mako-notifier,
  mousepad,
+ mpv,
+ mpv-mpris,
  network-manager-applet,
  nm-connection-editor,
  pavucontrol,
@@ -41,6 +45,8 @@ Recommends: accountsservice,
  ristretto,
  thunar-archive-plugin,
  thunar-volman,
+ va-driver-all,
+ vainfo,
  wdisplays,
  xarchiver,
  xfce4-taskmanager,
@@ -55,7 +61,10 @@ Description: classic desktop on Wayland, the Dodotux desktop as a whole
  needs around it: sound (PipeWire), the network (NetworkManager), mounting
  disks, an authentication agent, portals and Xwayland. It recommends the
  everyday programs: a terminal, a text editor, an image viewer, an archive
- manager, a browser, settings for sound, displays and Bluetooth, and the
- commands programs expect: pkexec, pactl and brightnessctl.
+ manager, a browser, a calculator, settings for sound, displays and
+ Bluetooth, the commands programs expect: pkexec, pactl and brightnessctl,
+ and for video: the mpv player (with mpv-mpris for the media keys), codecs
+ for GStreamer, VA-API drivers for Intel graphics
+ (Mesa brings the others) and vainfo.
  .
  The login screen is left to the system; dodotux-nest brings one.

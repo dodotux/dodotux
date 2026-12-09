@@ -1,3 +1,18 @@
+dodotux (0.4.0) unstable; urgency=medium
+
+  * Recommend va-driver-all, so that Intel graphics decode video in
+    hardware too (Mesa's VA-API drivers for AMD and others come with Mesa,
+    and satisfy libva's own recommendation, so Intel's never came);
+    gstreamer1.0-libav, so that programs on GStreamer play H.264 and AAC
+    and libavcodec stays for any browser, not only Firefox ESR; vainfo, to
+    see what the graphics decode; galculator, which the calculator key
+    opens; mpv, the video player, and mpv-mpris, through which the media
+    keys reach it.
+  * Need dodo-session 0.16.0, which binds the home page, mail, search,
+    calculator and media player keys.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Wed, 09 Dec 2026 23:30:00 +0400
+
 dodotux (0.3.0) unstable; urgency=medium
 
   * Recommend pkexec, so that programs asking for root reach the
