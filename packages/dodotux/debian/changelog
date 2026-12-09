@@ -1,3 +1,12 @@
+dodotux (0.3.0) unstable; urgency=medium
+
+  * Recommend pkexec, so that programs asking for root reach the
+    authentication agent; pulseaudio-utils, as programs such as Zoom call
+    pactl to share sound; brightnessctl, which labwc's brightness keys
+    call on laptops.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Wed, 09 Dec 2026 17:30:00 +0400
+
 dodotux (0.2.1) unstable; urgency=medium
 
   * The copyright notice names The Dodotux authors. Nothing else changes.
