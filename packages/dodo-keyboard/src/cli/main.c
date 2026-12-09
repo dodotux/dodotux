@@ -11,8 +11,10 @@
  *   dodo-keyboard menu         a labwc pipe menu of the layouts
  *
  * A switch prints the line of the layout in use after it, as the compositor tells it.
- * Exit status: 0 done; 1 set N refused (no layout N, the compositor did not switch to it: the
- * session may be locked, or a new keymap came meanwhile); 2 could not do it (no compositor, no
+ * Exit status: 0 done; 1 set N not done as asked: there is no layout N, the compositor did not
+ * switch to it (the session may be locked), or a new keymap came meanwhile. A new keymap is a
+ * known limit: N may name another layout now and the switch may have been made in the old keymap
+ * first, so read the layouts with get before setting again; 2 could not do it (no compositor, no
  * protocol, a broken connection, no answer in time, wrong arguments). last, next and prev are
  * done once the compositor has handled them: they carry no serial and name no layout, so what
  * they lead to is the compositor's to tell (nothing, under the lock or with no layout to go to).

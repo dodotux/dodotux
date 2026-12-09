@@ -181,7 +181,7 @@ test_locked(void)
 	fake_server_free(server);
 }
 
-/* K12: a new keymap while switching: the index means another layout now, said so */
+/* K12: a new keymap while switching: N may name another layout now, said so, not done */
 static void
 test_keymap_changed(void)
 {
