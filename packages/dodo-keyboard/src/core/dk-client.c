@@ -13,6 +13,9 @@ typedef struct {
 	GSource base;
 	DkClient *client;
 	gpointer tag;
+	/* What the main loop polls the fd for now: changed only when it differs, as GLib wakes the
+	 * loop on every change, and a change in each prepare kept the loop from ever sleeping */
+	GIOCondition events;
 	gboolean reading;
 	gboolean failed;
 } DkSource;
@@ -433,7 +436,10 @@ source_prepare(GSource *base, gint *timeout)
 		}
 		want |= G_IO_OUT;
 	}
-	g_source_modify_unix_fd(base, source->tag, want);
+	if (want != source->events) {
+		g_source_modify_unix_fd(base, source->tag, want);
+		source->events = want;
+	}
 	return FALSE;
 }
 
@@ -495,8 +501,9 @@ dk_client_attach(DkClient *client, GMainContext *context)
 	g_return_if_fail(!client->source);
 	DkSource *source = (DkSource *)g_source_new(&source_funcs, sizeof(DkSource));
 	source->client = client;
+	source->events = G_IO_IN | G_IO_ERR | G_IO_HUP;
 	source->tag = g_source_add_unix_fd(&source->base, wl_display_get_fd(client->display),
-		G_IO_IN | G_IO_ERR | G_IO_HUP);
+		source->events);
 	g_source_set_name(&source->base, "dodo-keyboard");
 	client->source = source;
 	g_source_attach(&source->base, context);

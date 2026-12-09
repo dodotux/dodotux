@@ -247,6 +247,49 @@ test_main_loop(void)
 	fake_server_free(f.server);
 }
 
+static gboolean
+stop_loop(gpointer data)
+{
+	*(gboolean *)data = TRUE;
+	return G_SOURCE_REMOVE;
+}
+
+/*
+ * An idle connection lets the main loop sleep: in 300 ms with nothing to read, a blocking turn
+ * waits for the timer that ends the test. A source that changed its fd condition in every prepare
+ * woke the loop each time, a core at 100 % in the panel (0.1.0): thousands of turns.
+ */
+static void
+test_main_loop_sleeps(void)
+{
+	Fixture f = { 0 };
+	f.server = fake_server_new(TRUE, three);
+	f.client = dk_client_new(fake_server_socket(f.server), NULL);
+	GMainContext *context = g_main_context_new();
+	dk_client_attach(f.client, context);
+	for (int i = 0; i < 50 && dk_client_status(f.client) != DK_STATUS_READY; i++) {
+		fake_server_pump(f.server, 1);
+		g_main_context_iteration(context, FALSE);
+	}
+	g_assert_cmpint(dk_client_status(f.client), ==, DK_STATUS_READY);
+	gboolean done = FALSE;
+	GSource *end = g_timeout_source_new(300);
+	g_source_set_callback(end, stop_loop, &done, NULL);
+	g_source_attach(end, context);
+	guint turns = 0;
+	while (!done) {
+		g_main_context_iteration(context, TRUE);
+		turns++;
+	}
+	g_test_message("main loop turns in 300 ms: %u", turns);
+	g_assert_cmpuint(turns, <=, 20);
+	g_source_unref(end);
+	dk_client_free(f.client);
+	f.client = NULL;
+	g_main_context_unref(context);
+	fake_server_free(f.server);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -266,6 +309,7 @@ main(int argc, char **argv)
 	g_test_add_func("/client/no-protocol", test_no_protocol);
 	g_test_add_func("/client/no-display", test_no_display);
 	g_test_add_func("/client/main-loop", test_main_loop);
+	g_test_add_func("/client/main-loop-sleeps", test_main_loop_sleeps);
 	int rc = g_test_run();
 	rmdir(runtime);
 	g_free(runtime);

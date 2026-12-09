@@ -1,3 +1,9 @@
+dodo-keyboard 0.1.1
+===================
+
+- The panel plugin no longer keeps a core busy: its source changed the condition it polls the
+  connection for in every turn of the main loop, which woke the loop each time.
+
 dodo-keyboard 0.1.0
 ===================
 
