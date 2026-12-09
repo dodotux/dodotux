@@ -4,6 +4,8 @@ dodotux (0.3.0) unstable; urgency=medium
     authentication agent; pulseaudio-utils, as programs such as Zoom call
     pactl to share sound; brightnessctl, which labwc's brightness keys
     call on laptops.
+  * Need dodo-session 0.15.0, which binds the sound and media keys and
+    depends on playerctl; playerctl is no longer recommended here.
 
  -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Wed, 09 Dec 2026 17:30:00 +0400
 

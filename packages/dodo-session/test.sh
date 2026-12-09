@@ -259,13 +259,14 @@ for kc in "XF86AudioRaiseVolume|$snd up" "XF86AudioLowerVolume|$snd down" "XF86A
 	"XF86AudioMicMute|$snd mic" 'XF86AudioPlay|playerctl play-pause' 'XF86AudioPause|playerctl pause' \
 	'XF86AudioStop|playerctl stop' 'XF86AudioNext|playerctl next' 'XF86AudioPrev|playerctl previous'; do
 	k=${kc%%|*}
-	kcheck "$k: bound once, after the one <default/>, on the lock screen too, to its command" "1|1|1|yes|${kc#*|}" \
-		"$(kx 'count(//keyboard/default)')|$(kx "count(//keyboard/keybind[@key=\"$k\"])")|$(kx "count(//keyboard/default/following-sibling::keybind[@key=\"$k\"])")|$(kx "string(//keyboard/keybind[@key=\"$k\"]/@allowWhenLocked)")|$(kx "string(//keyboard/keybind[@key=\"$k\"]/action[@name=\"Execute\"]/@command)")"
+	kcheck "$k: bound once, after the one <default/>, on the lock screen too, to its one command" "1|1|1|1|yes|${kc#*|}" \
+		"$(kx 'count(//keyboard/default)')|$(kx "count(//keyboard/keybind[@key=\"$k\"])")|$(kx "count(//keyboard/default/following-sibling::keybind[@key=\"$k\"])")|$(kx "count(//keyboard/keybind[@key=\"$k\"]/action)")|$(kx "string(//keyboard/keybind[@key=\"$k\"]/@allowWhenLocked)")|$(kx "string(//keyboard/keybind[@key=\"$k\"]/action[@name=\"Execute\"]/@command)")"
 done
-# What the sound script asks of WirePlumber: a stand-in wpctl writes its arguments down.
+# What the sound script asks of WirePlumber: a stand-in wpctl writes its arguments down, each in
+# brackets, so "-l 1.0" passed as one argument shows.
 sw=$(mktemp -d)
 mkdir "$sw/bin" "$sw/rt"
-printf '#!/bin/sh\necho "$*" >>"%s/log"\n' "$sw" >"$sw/bin/wpctl"
+printf '#!/bin/sh\n{ printf "[%%s]" "$@"; echo; } >>"%s/log"\n' "$sw" >"$sw/bin/wpctl"
 chmod +x "$sw/bin/wpctl"
 said() {
 	rm -f "$sw/log"
@@ -274,13 +275,16 @@ said() {
 	echo "exit $rc|$(tr '\n' ';' <"$sw/log" 2>/dev/null)"
 }
 kcheck "sound up: the sound back on, then 5 % up to 100 %" \
-	"exit 0|set-mute @DEFAULT_AUDIO_SINK@ 0;set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+;" "$(said up)"
+	"exit 0|[set-mute][@DEFAULT_AUDIO_SINK@][0];[set-volume][-l][1.0][@DEFAULT_AUDIO_SINK@][5%+];" "$(said up)"
 kcheck "sound down: the sound back on, then 5 % down" \
-	"exit 0|set-mute @DEFAULT_AUDIO_SINK@ 0;set-volume @DEFAULT_AUDIO_SINK@ 5%-;" "$(said down)"
-kcheck "sound mute: the sound off or back on" "exit 0|set-mute @DEFAULT_AUDIO_SINK@ toggle;" "$(said mute)"
-kcheck "sound mic: the microphone off or back on" "exit 0|set-mute @DEFAULT_AUDIO_SOURCE@ toggle;" "$(said mic)"
+	"exit 0|[set-mute][@DEFAULT_AUDIO_SINK@][0];[set-volume][@DEFAULT_AUDIO_SINK@][5%-];" "$(said down)"
+kcheck "sound mute: the sound off or back on" "exit 0|[set-mute][@DEFAULT_AUDIO_SINK@][toggle];" "$(said mute)"
+kcheck "sound mic: the microphone off or back on" "exit 0|[set-mute][@DEFAULT_AUDIO_SOURCE@][toggle];" "$(said mic)"
+rm -f "$sw/log"
+kcheck "sound mic with no XDG_RUNTIME_DIR: the microphone off only" "[set-mute][@DEFAULT_AUDIO_SOURCE@][1]" \
+	"$(env -u XDG_RUNTIME_DIR PATH="$sw/bin:$PATH" "$snd" mic; cat "$sw/log")"
 touch "$sw/rt/dodo-locked"
-kcheck "sound mic on the lock screen: the microphone off only" "exit 0|set-mute @DEFAULT_AUDIO_SOURCE@ 1;" "$(said mic)"
+kcheck "sound mic on the lock screen: the microphone off only" "exit 0|[set-mute][@DEFAULT_AUDIO_SOURCE@][1];" "$(said mic)"
 kcheck "sound with another word: refused" "exit 2|" "$(said loud 2>/dev/null)"
 rm -rf "$sw"
 for pc in wireplumber:wpctl playerctl:playerctl; do

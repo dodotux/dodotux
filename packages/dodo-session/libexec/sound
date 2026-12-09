@@ -9,7 +9,9 @@
 #   mic       turns the microphone off or back on; on the lock screen only off: no one at a locked
 #             machine turns it on, and the owner in a call can still silence it. Locked = the marker
 #             the lock script's gtklock keeps ($XDG_RUNTIME_DIR/dodo-locked); one left by a gtklock
-#             that died also means off only, the safe side.
+#             that died, or no XDG_RUNTIME_DIR to look in, also means off only, the safe side.
+# No set -e: a failed turn-back-on must not stop the volume change after it; the code of the
+# last wpctl is the script's.
 set -u
 sink=@DEFAULT_AUDIO_SINK@
 source=@DEFAULT_AUDIO_SOURCE@
@@ -24,7 +26,7 @@ down)
 	;;
 mute) exec wpctl set-mute "$sink" toggle ;;
 mic)
-	if [ -e "${XDG_RUNTIME_DIR:-/nonexistent}/dodo-locked" ]; then
+	if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ -e "$XDG_RUNTIME_DIR/dodo-locked" ]; then
 		exec wpctl set-mute "$source" 1
 	fi
 	exec wpctl set-mute "$source" toggle
