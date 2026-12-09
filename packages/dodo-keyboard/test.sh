@@ -9,8 +9,8 @@
 #   with      the command lists the layouts and switches them; the plugin in xfce4-panel shows the
 #             layout in use, follows a switch made elsewhere, goes back on a click, switches from its
 #             right-click list, and follows a new keymap;
-#   without   <privilegedInterfaces> hides the protocol: the command says so (exit 2), the plugin
-#             stays hidden.
+#   without   <privilegedInterfaces> hides the protocol: the command says so (exit 2), its pipe menu
+#             says the layouts are not available, the plugin stays hidden.
 # First, the copy of the protocol this package was built with is the file patch 0008 adds to the
 # labwc it is tested with (its source package, from build/labwc).
 # Headless labwc has no physical keyboard, so Caps Lock never changes here (the VM stand checks it).
@@ -108,6 +108,8 @@ if [ "$MODE" = without ]; then
 	rc=0; dodo-keyboard get > "$RUN/get" 2> "$RUN/err" || rc=$?
 	check "without the protocol: the command could not" "2" "$rc"
 	check "without the protocol: the command says why" "1" "$(grep -c 'does not offer dodo_keyboard_layout_manager_v1' "$RUN/err")"
+	check "without the protocol: the menu says the layouts are not available" "1" \
+		"$(dodo-keyboard menu 2>/dev/null | grep -c '<separator label="Keyboard layouts are not available"/>')"
 	check "without the protocol: the plugin is hidden, never shown" "1 0" \
 		"$(grep -c 'dodo-keyboard-DEBUG.*hidden' "$RUN/panel.log") $(grep -c 'shown' "$RUN/panel.log")"
 	echo DONE; labwc --exit; exit

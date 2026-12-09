@@ -4,7 +4,8 @@ dodo-keyboard 0.1.0
 First release.
 
 - A client of the dodo_keyboard_layout_v1 protocol without GTK, on a Wayland connection of its own.
-- The dodo-keyboard command: get, set N, last, next, prev, and menu (a labwc pipe menu).
+- The dodo-keyboard command: get, set N, last, next, prev, and menu (a labwc pipe menu, which says
+  so when the layouts cannot be read).
 - An xfce4-panel plugin (build option xfce4-panel-plugin): the layout in use as a key, filled while
   Caps Lock is on; a click goes back to the previous layout, a right click lists them all.
 

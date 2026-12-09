@@ -8,7 +8,8 @@
  *                              index, mark (current, previous or -), label, code, variant, name
  *   dodo-keyboard set N        switch to layout N
  *   dodo-keyboard last|next|prev
- *   dodo-keyboard menu         a labwc pipe menu of the layouts
+ *   dodo-keyboard menu         a labwc pipe menu of the layouts; when they cannot be read, a menu
+ *                              that says so, as labwc shows nothing for an answer with no menu
  *
  * A switch prints the line of the layout in use after it, as the compositor tells it.
  * Exit status: 0 done; 1 set N not done as asked: there is no layout N, the compositor did not
@@ -57,6 +58,15 @@ print_menu(const DkState *state)
 		g_free(label);
 	}
 	printf("</openbox_pipe_menu>\n");
+}
+
+/* A menu with one title in it, not an item: nothing to choose */
+static void
+print_menu_unavailable(void)
+{
+	printf("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<openbox_pipe_menu>\n"
+		"  <separator label=\"Keyboard layouts are not available\"/>\n"
+		"</openbox_pipe_menu>\n");
 }
 
 static int
@@ -115,13 +125,20 @@ main(int argc, char **argv)
 		return usage();
 	}
 
+	gboolean is_menu = strcmp(cmd, "menu") == 0;
 	GError *error = NULL;
 	DkClient *client = dk_client_new(NULL, &error);
 	if (!client) {
+		if (is_menu) {
+			print_menu_unavailable();
+		}
 		return fail(error);
 	}
 	int rc = 0;
 	if (!dk_client_wait_ready(client, TIMEOUT_MS, &error)) {
+		if (is_menu) {
+			print_menu_unavailable();
+		}
 		rc = fail(error);
 		goto out;
 	}
@@ -132,7 +149,7 @@ main(int argc, char **argv)
 		}
 		goto out;
 	}
-	if (strcmp(cmd, "menu") == 0) {
+	if (is_menu) {
 		print_menu(state);
 		goto out;
 	}

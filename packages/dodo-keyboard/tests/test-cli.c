@@ -213,6 +213,34 @@ test_keymap_changed_relative(void)
 }
 
 /* K5: no protocol, no compositor, bad arguments: could not do it */
+/* K9b: the pipe menu when the layouts cannot be read: a menu saying so, could not do it */
+#define MENU_UNAVAILABLE \
+	"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<openbox_pipe_menu>\n" \
+	"  <separator label=\"Keyboard layouts are not available\"/>\n" \
+	"</openbox_pipe_menu>\n"
+static void
+test_menu_could_not(void)
+{
+	FakeServer *server = fake_server_new(FALSE, three);
+	Run r = RUN(server, "menu");
+	g_assert_cmpint(r.status, ==, 2);
+	g_assert_cmpstr(r.out, ==, MENU_UNAVAILABLE);
+	g_assert_nonnull(strstr(r.err, "does not offer dodo_keyboard_layout_manager_v1"));
+	run_clear(&r);
+	fake_server_free(server);
+	r = RUN(NULL, "menu");
+	g_assert_cmpint(r.status, ==, 2);
+	g_assert_cmpstr(r.out, ==, MENU_UNAVAILABLE);
+	g_assert_nonnull(strstr(r.err, "no Wayland compositor"));
+	run_clear(&r);
+	const char *const extra[] = { "menu", "1", NULL };
+	r = run(NULL, extra);
+	g_assert_cmpint(r.status, ==, 2);
+	g_assert_cmpstr(r.out, ==, "");
+	g_assert_nonnull(strstr(r.err, "usage:"));
+	run_clear(&r);
+}
+
 static void
 test_could_not(void)
 {
@@ -275,6 +303,7 @@ main(int argc, char **argv)
 	g_test_add_func("/cli/keymap-changed-relative", test_keymap_changed_relative);
 	g_test_add_func("/cli/could-not", test_could_not);
 	g_test_add_func("/cli/menu", test_menu);
+	g_test_add_func("/cli/menu-could-not", test_menu_could_not);
 	int rc = g_test_run();
 	rmdir(runtime);
 	g_free(runtime);
