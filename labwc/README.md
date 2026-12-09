@@ -80,12 +80,13 @@ forgets the previous layouts; on a remote desktop with no physical keyboard the 
 layout nothing types with.
 
 **A pipe menu that fails (0009).** `ShowMenu` on a pipe menu enters the menu mode when it starts the
-program. When the program printed nothing, printed no menu, printed a menu with no items or did not
-answer within 4 s, labwc used to stay in that mode with nothing on the screen (or a sliver of border),
-so the next key or click only closed the menu nobody saw. A root pipe menu that fails now leaves the
-menu mode as Escape does, and one whose program cannot be started does not enter it; a pipe menu with
-no items is not opened anywhere; a pipe menu under another menu is otherwise left as it was, its
-parent being on the screen. labwc still logs why the menu failed.
+program. When the program printed nothing, printed no menu or did not answer within 4 s, labwc used
+to stay in that mode with nothing on the screen, and a menu with no items opened as a sliver of
+border that held the input; either way the next key or click only closed a menu nobody could use. A
+root pipe menu that fails or has no items now leaves the menu mode as Escape does, and one whose
+program cannot be started does not enter it. A pipe menu under another menu is left as it was: its
+parent is on the screen, and one with no items still opens and is kept, so its program is not run
+again on every hover. labwc still logs why the menu failed.
 
 **GLES2 is required.** The SceneFX renderer is GLES2 only: a patched Labwc does not start with the
 pixman renderer. Software GLES2 (Mesa llvmpipe) works, which is how `packages/labwc/test.sh`

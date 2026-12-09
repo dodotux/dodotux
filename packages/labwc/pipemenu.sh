@@ -11,7 +11,8 @@
 #     not answer within labwc's 4 s gives the input back: the next binding runs.
 #   - Escape before a slow one answers gives the input back at once; labwc lives through its late
 #     answer (whether that answer draws a menu is not seen: keys pass either way).
-#   - A pipe menu that fails under a static menu leaves the static menu open (it is on the screen).
+#   - A pipe menu that fails under a static menu leaves the static menu open (it is on the screen);
+#     one with no items there runs its program once, however often it is selected again.
 #   - labwc exits cleanly.
 # A pipe menu program that cannot be started at all (fork or pipe failing) is not provoked here:
 # that path is checked by reading the patch.
@@ -22,6 +23,8 @@ export RUN="$run"
 
 printf '#!/bin/sh\nprintf "<openbox_pipe_menu><item label=\\"a\\"/></openbox_pipe_menu>\\n"\n' > "$run/good.sh"
 printf '#!/bin/sh\nsleep 2\nexec sh %s/good.sh\n' "$run" > "$run/late.sh"
+# counts its runs
+printf '#!/bin/sh\necho run >> %s/itemless-runs\necho "<openbox_pipe_menu/>"\n' "$run" > "$run/itemless.sh"
 
 cat > "$run/config/rc.xml" <<EOF
 <?xml version="1.0"?>
@@ -36,6 +39,7 @@ cat > "$run/config/rc.xml" <<EOF
     <keybind key="W-6"><action name="ShowMenu" menu="late"/></keybind>
     <keybind key="W-7"><action name="ShowMenu" menu="outer"/></keybind>
     <keybind key="W-8"><action name="ShowMenu" menu="itemless"/></keybind>
+    <keybind key="W-9"><action name="ShowMenu" menu="outer2"/></keybind>
   </keyboard>
 </labwc_config>
 EOF
@@ -52,6 +56,10 @@ cat > "$run/config/menu.xml" <<EOF
   <menu id="late" label="late" execute="sh $run/late.sh"/>
   <menu id="outer" label="outer">
     <menu id="inner" label="inner" execute="true"/>
+  </menu>
+  <menu id="outer2" label="outer2">
+    <item label="first"><action name="Execute" command="true"/></item>
+    <menu id="inner2" label="inner2" execute="sh $run/itemless.sh"/>
   </menu>
 </openbox_menu>
 EOF
@@ -91,6 +99,11 @@ sup 7; wtype -k Down; sleep 0.3; wtype -k Right; sleep 1
 check "a pipe menu failing under a static menu leaves that menu open" "swallowed" "$(runs)"
 esc
 check "and Escape closes it" "runs" "$(runs)"
+# Down selects "first", Down again "inner2" (its program runs), Up and Down select it again
+sup 9; wtype -k Down; sleep 0.3; wtype -k Down; sleep 1; wtype -k Up; sleep 0.3; wtype -k Down; sleep 1
+check "a pipe menu with no items under a static menu runs its program once" "1" \
+	"$(cat "$RUN/itemless-runs" 2>/dev/null | wc -l)"
+esc
 echo DONE
 labwc --exit
 EOF
