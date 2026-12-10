@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+# The authentication agent of polkit: the window that asks for a password when a program needs
+# rights it does not have (pkexec, mounting a disk). Started by dodo-session.target only: lxpolkit's
+# own autostart entry is for LXDE and Openbox alone since 0.5.7.
+[Unit]
+Description=Dodo authentication agent for polkit (lxpolkit)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/lxpolkit
+Restart=on-failure
+RestartSec=1

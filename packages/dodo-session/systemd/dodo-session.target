@@ -4,6 +4,6 @@
 Description=Dodo Desktop session
 Documentation=man:systemd.special(7)
 BindsTo=graphical-session.target
-Wants=graphical-session-pre.target xdg-desktop-autostart.target dodo-panel.service dodo-xfdesktop.service dodo-kanshi.service dodo-idle.service
+Wants=graphical-session-pre.target xdg-desktop-autostart.target dodo-panel.service dodo-xfdesktop.service dodo-kanshi.service dodo-idle.service dodo-polkit.service
 After=graphical-session-pre.target
 Before=xdg-desktop-autostart.target

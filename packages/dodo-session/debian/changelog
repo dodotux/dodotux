@@ -1,3 +1,13 @@
+dodo-session (0.16.1) unstable; urgency=medium
+
+  * Start the polkit authentication agent with the session
+    (dodo-polkit.service in dodo-session.target): since 0.5.7 lxpolkit's
+    own autostart entry is for LXDE and Openbox alone, so after Debian's
+    upgrade no agent ran and pkexec found nobody to ask the password.
+    Depend on lxpolkit (>= 0.5.7), whose autostart no longer competes.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Thu, 10 Dec 2026 13:41:39 +0400
+
 dodo-session (0.16.0) unstable; urgency=medium
 
   * The home page, mail, search, calculator and media player keys open the

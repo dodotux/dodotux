@@ -40,6 +40,9 @@
 #     once after <default/>, not on the lock screen, to its one command, the session depending on
 #     what brings them (but galculator and mpv, which dodotux recommends); libexec/browser starts
 #     the browser xdg-settings names and x-www-browser when it names none, fails or that one cannot start (through stand-ins);
+#   - the polkit agent (one line per check): the session target starts dodo-polkit.service, which
+#     runs lxpolkit's agent, and the session depends on lxpolkit 0.5.7, whose own autostart entry is
+#     for LXDE and Openbox alone (that the agent asks for a password is checked in T4, O6);
 #   - Super+Shift+number and Super+Shift+arrow send a window to another desktop and follow it;
 #   - programs the session starts see XFCE_SPAWN_SCOPE=1 (our libxfce4ui then gives each program
 #     started from the panel a systemd scope of its own), the session hands it to the systemd
@@ -331,6 +334,14 @@ for pc in wireplumber:wpctl playerctl:playerctl; do
 	kcheck "the session depends on ${pc%%:*}, which brings ${pc#*:}" "1 yes" \
 		"$(dpkg-query -W -f='${Depends}' dodo-session | tr ',' '\n' | grep -c "^ *${pc%%:*}\( \|$\)") $(command -v "${pc#*:}" >/dev/null && echo yes || echo no)"
 done
+# The polkit agent (one line per check): lxpolkit's own autostart entry is for LXDE and Openbox alone
+# since 0.5.7, so the session starts it, from the package the session depends on.
+kcheck "the session target starts the polkit agent" 1 \
+	"$(grep -c '^Wants=.* dodo-polkit.service' /usr/lib/systemd/user/dodo-session.target)"
+agent=$(sed -n 's/^ExecStart=//p' /usr/lib/systemd/user/dodo-polkit.service)
+kcheck "dodo-polkit.service runs lxpolkit's agent" lxpolkit "$(dpkg-query -S "$agent" 2>/dev/null | cut -d: -f1)"
+kcheck "the session depends on lxpolkit 0.5.7, whose autostart leaves the agent to the session" 1 \
+	"$(dpkg-query -W -f '${Depends}\n' dodo-session | grep -c 'lxpolkit (>= 0.5.7)')"
 [ "$kfail" = 0 ] || exit 1
 [ "$(grep -c 'name="output-name" type="string" value="HEADLESS-1"' "$p")" = 1 ]
 [ "$(grep -c 'name="output-name" type="string" value="HEADLESS-2"' "$p")" = 1 ]

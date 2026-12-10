@@ -22,6 +22,7 @@ systemd/dodo-panel.service             usr/lib/systemd/user/
 systemd/dodo-xfdesktop.service        usr/lib/systemd/user/
 systemd/dodo-kanshi.service         usr/lib/systemd/user/
 systemd/dodo-idle.service           usr/lib/systemd/user/
+systemd/dodo-polkit.service         usr/lib/systemd/user/
 systemd/waybar.service.d/dodo.conf     usr/lib/systemd/user/waybar.service.d/
 etc/dodo.desktop                    usr/share/wayland-sessions/
 etc/20_dodo-session.gschema.override usr/share/glib-2.0/schemas/

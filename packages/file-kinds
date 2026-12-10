@@ -138,6 +138,7 @@ packages/dodo-session/share/common.sh                                           
 packages/dodo-session/systemd/dodo-idle.service                                         config systemd
 packages/dodo-session/systemd/dodo-kanshi.service                                       config systemd
 packages/dodo-session/systemd/dodo-panel.service                                        config systemd
+packages/dodo-session/systemd/dodo-polkit.service                                       config systemd
 packages/dodo-session/systemd/dodo-session.target                                       config systemd
 packages/dodo-session/systemd/dodo-xfdesktop.service                                    config systemd
 packages/dodo-session/systemd/waybar.service.d/dodo.conf                                config systemd
