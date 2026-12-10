@@ -41,8 +41,9 @@
 #     what brings them (but galculator and mpv, which dodotux recommends); libexec/browser starts
 #     the browser xdg-settings names and x-www-browser when it names none, fails or that one cannot start (through stand-ins);
 #   - the polkit agent (one line per check): the session target starts dodo-polkit.service, which
-#     runs lxpolkit's agent, and the session depends on lxpolkit 0.5.7 alone, with no other agent in
-#     its place (lxpolkit's own autostart is for LXDE and Openbox; the password asked: T4, O6);
+#     runs lxpolkit's agent, and the session depends on lxpolkit 0.5.7 with no alternative in that
+#     Depends entry, which would leave the unit without its program (lxpolkit's own autostart is for
+#     LXDE and Openbox; the password asked: T4, O6);
 #   - Super+Shift+number and Super+Shift+arrow send a window to another desktop and follow it;
 #   - programs the session starts see XFCE_SPAWN_SCOPE=1 (our libxfce4ui then gives each program
 #     started from the panel a systemd scope of its own), the session hands it to the systemd

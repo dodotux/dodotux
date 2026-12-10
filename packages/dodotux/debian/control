@@ -56,9 +56,10 @@ Description: classic desktop on Wayland, the Dodotux desktop as a whole
  menu, desktop icons, the Chamarel look, and everything done with the
  mouse.
  .
- This metapackage installs the session (dodo-session) and what a desktop
- needs around it: sound (PipeWire), the network (NetworkManager), mounting
- disks, an authentication agent, portals and Xwayland. It recommends the
+ This metapackage installs the session (dodo-session, which brings the
+ authentication agent) and what a desktop needs around it: sound
+ (PipeWire), the network (NetworkManager), mounting disks, portals and
+ Xwayland. It recommends the
  everyday programs: a terminal, a text editor, an image viewer, an archive
  manager, a browser, a calculator, settings for sound, displays and
  Bluetooth, the commands programs expect: pkexec, pactl and brightnessctl,
