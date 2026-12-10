@@ -20,7 +20,9 @@ Description: Clients read and switch the keyboard layout, and a switch can go ba
  .
  The previous layout is kept with the seat and, with <layoutScope>window</layoutScope>, with each
  window next to its own layout. A window that has not lost the focus yet uses the seat's, so
- "last" in a new window goes back to the layout of the window before.
+ "last" in a new window goes back to the layout of the window before. Before any switch, at the
+ start and after a new keymap, the previous layout is the next one of the keymap, so the first
+ "last" (Alt+Space right after login) switches; only with one layout does it equal the current.
  .
  Without a physical keyboard (a headless test) the layout is kept on the keyboard group itself,
  which also takes a new keymap on Reconfigure; before, such a switch was dropped with a log line.
@@ -34,11 +36,12 @@ Description: Clients read and switch the keyboard layout, and a switch can go ba
  the unlock, get layout 0, as labwc resets windows on a new keymap.
  .
  Known limits: one seat; codes and variants are empty when XKB_DEFAULT_LAYOUT does not name the
- layouts of the keymap one by one; a new keymap forgets the previous layouts, the seat's, the windows' and the
- lock's; a new keymap under the lock (a Reconfigure run from elsewhere) leaves the lock screen on
- the first layout of the new keymap, not <layoutOnLock> (setting it again from the keymap signal
- can reach the lock screen before its keymap); with no physical keyboard the indicator of a remote
- desktop shows a layout nothing types with.
+ layouts of the keymap one by one; a new keymap forgets the previous layouts, the seat's, the
+ windows' and the lock's, and starts again from the next one; a new keymap under the lock (a
+ Reconfigure run from elsewhere) leaves the lock screen on the first layout of the new keymap, not
+ <layoutOnLock> (setting it again from the keymap signal can reach the lock screen before its
+ keymap); with no physical keyboard the indicator of a remote desktop shows a layout nothing types
+ with.
 Author: The Dodotux authors
 Origin: vendor, https://github.com/dodotux/dodotux/tree/main/labwc
 Forwarded: no
@@ -438,10 +441,10 @@ index 6ca8813..653a597 100644
  	if (kb->modifiers.group == layout) {
 diff --git a/src/keyboard-layout.c b/src/keyboard-layout.c
 new file mode 100644
-index 0000000..012fbcb
+index 0000000..2419dd8
 --- /dev/null
 +++ b/src/keyboard-layout.c
-@@ -0,0 +1,499 @@
+@@ -0,0 +1,513 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * The keyboard layout of the seat for clients (dodo_keyboard_layout_v1), the
@@ -515,6 +518,20 @@ index 0000000..012fbcb
 +{
 +	struct xkb_keymap *keymap = group_keyboard()->keymap;
 +	return keymap ? xkb_keymap_num_layouts(keymap) : 0;
++}
++
++/*
++ * Before any switch there is no layout used before, so the order starts as
++ * the keymap lists the layouts: "last" right after login, or after a new
++ * keymap, goes to the next layout, as a menu of recent layouts would. With
++ * one layout that is the current one; no keymap at all (no XKB data, not even
++ * the fallback "us") has no layouts to count.
++ */
++static void
++start_previous(void)
++{
++	xkb_layout_index_t n = nr_layouts();
++	state.previous = n ? (state.current + 1) % n : state.current;
 +}
 +
 +static void
@@ -676,7 +693,7 @@ index 0000000..012fbcb
 +	state.generation++;
 +	state.current = group_keyboard()->modifiers.group;
 +	/* The indices of the old keymap mean nothing in the new one */
-+	state.previous = state.current;
++	start_previous();
 +	read_locks(&state.caps, &state.num);
 +	read_codes();
 +	mark_told();
@@ -807,7 +824,7 @@ index 0000000..012fbcb
 +	 */
 +	if (state.lock_generation != state.generation) {
 +		keyboard_layout_set(0);
-+		state.previous = state.current;
++		start_previous();
 +	} else {
 +		keyboard_layout_set(state.lock_current);
 +		state.previous = state.lock_previous;
@@ -924,7 +941,7 @@ index 0000000..012fbcb
 +		wlr_log(WLR_ERROR, "cannot create dodo_keyboard_layout_manager_v1");
 +	}
 +	state.current = group_keyboard()->modifiers.group;
-+	state.previous = state.current;
++	start_previous();
 +	read_locks(&state.caps, &state.num);
 +	read_codes();
 +	mark_told();

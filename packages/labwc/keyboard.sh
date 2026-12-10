@@ -7,7 +7,8 @@
 # GLES2). keyboard.py is the client; its bindings are made here from the copy of the protocol next
 # to this file. Labwc runs seven times:
 #   window  layouts us,ru,ua, <layoutScope>window</layoutScope>, <layoutOnLock>0</layoutOnLock>:
-#           the state on bind, last with nothing to go back to, set and set_relative from one client
+#           the state on bind (before any switch the previous layout is the next one), last in a
+#           window that has not switched yet, set and set_relative from one client
 #           seen by another (current and previous in one group), the errors, a layout object whose
 #           manager is gone, the layout and the previous layout of each window (two foot windows,
 #           focus by wlrctl; a window getting its pair back is told in one group),
@@ -19,7 +20,7 @@
 #           and set_relative are ignored and a key binding allowed when locked still switches; the
 #           lock gives the layout and the previous one back with no window to do it, also after a
 #           locker that died without unlocking; after a new keymap under the lock and a switch on
-#           the lock screen, the unlock gives layout 0 with nothing to go back to;
+#           the lock screen, the unlock gives layout 0, and last goes to the next one;
 #   plain   us,ru, no <layoutOnLock>: the lock leaves the layout alone;
 #   one     us alone, <layoutOnLock>3</layoutOnLock>: the state (the code of a single layout), and
 #           the lock says there is no layout 3;
@@ -89,17 +90,17 @@ if [ "$MODE" = one ]; then
 fi
 if [ "$MODE" = bad ]; then
 	check "layoutOnLock x: said so" "1" "$(grep -c 'invalid value for <layoutOnLock>' "$RUN/log")"
-	check "us,,ru with ,intl: the middle layout without a name, a code or a variant" "us:English (US),:,ru:Russian current=0 previous=0 locks=0,0" "$(kb state)"
+	check "us,,ru with ,intl: the middle layout without a name, a code or a variant" "us:English (US),:,ru:Russian current=0 previous=1 locks=0,0" "$(kb state)"
 	echo DONE; labwc --exit; exit
 fi
 if [ "$MODE" = variants ]; then
 	check "variants: each at its place, the default past the last one" \
-		"us:English (US),us(intl):English (US, intl., with dead keys),ru:Russian current=0 previous=0 locks=0,0" "$(kb state)"
+		"us:English (US),us(intl):English (US, intl., with dead keys),ru:Russian current=0 previous=1 locks=0,0" "$(kb state)"
 	echo DONE; labwc --exit; exit
 fi
 if [ "$MODE" = five ]; then
 	check "five layouts, four in the keymap: no codes and no variants" \
-		":English (US),:Russian,:Ukrainian,:German (Neo 2) current=0 previous=0 locks=0,0" "$(kb state)"
+		":English (US),:Russian,:Ukrainian,:German (Neo 2) current=0 previous=1 locks=0,0" "$(kb state)"
 	echo DONE; labwc --exit; exit
 fi
 if [ "$MODE" = plain ]; then
@@ -131,24 +132,27 @@ if [ "$MODE" = global ]; then
 	check "unlock after a locker died: the layout before the first lock" "2" "$(cur)"
 	kb set 2 >/dev/null; kb set 1 >/dev/null
 	lock
-	printf 'XKB_DEFAULT_LAYOUT=ru,us\n' > "$RUN/config/environment"
+	printf 'XKB_DEFAULT_LAYOUT=ru,us,ua\n' > "$RUN/config/environment"
 	labwc --reconfigure; sleep 1
-	# a switch on the lock screen, in the new keymap: a key binding, as clients are ignored there
-	key F8
+	# a switch on the lock screen, in the new keymap: a key binding, as clients are ignored there;
+	# to 2, so that the lock screen's own pair (2, previous 0) differs from the unlock's (0, 1)
+	key F5
 	unlock
-	check "a new keymap under the lock: after the unlock layout 0, nothing to go back to" "0 0" "$(cur) $(rel last)"
+	check "a new keymap under the lock: after the unlock layout 0, last goes to the next one" "0 1" "$(cur) $(rel last)"
 	echo DONE; labwc --exit; exit
 fi
 
-check "bind: layouts, current, locks" "us:English (US),ru:Russian,ua:Ukrainian current=0 previous=0 locks=0,0" "$(kb state)"
-check "bind: the watcher got the whole state" "layout 0 us|layout 1 ru|layout 2 ua|current 0|previous 0|locks 0,0|done 0" \
+check "bind: layouts, current, and the next layout as the previous one" "us:English (US),ru:Russian,ua:Ukrainian current=0 previous=1 locks=0,0" "$(kb state)"
+check "bind: the watcher got the whole state" "layout 0 us|layout 1 ru|layout 2 ua|current 0|previous 1|locks 0,0|done 0" \
 	"$(tr '\n' '|' < "$RUN/watch" | sed 's/|$//')"
-check "last at the start: nothing to go back to" "0" "$(rel last)"
 
+# right after login: a window in focus, no switch yet (Alt+Space in the first terminal)
 term a; windows 1; focus a
+check "last at the start, in a window that has not switched: the next layout" "1" "$(rel last)"
+check "and last again: back to the first" "0" "$(rel last)"
 mark
 check "set 1" "1" "$(kb set 1 | sed 's/.* current=\([^ ]*\) .*/\1/')"
-check "set 1: another client is told" "current 1|done 0" "$(seen)"
+check "set 1: another client is told" "current 1|previous 0|done 0" "$(seen)"
 check "set 5: invalid_index" "error 0" "$(kb set 5)"
 check "set_relative 7: invalid_how" "error 1" "$(kb rel 7)"
 check "set with a serial not the current one: ignored" "1" "$(kb setserial 7 2 | sed 's/.* current=\([^ ]*\) .*/\1/')"
@@ -208,21 +212,23 @@ check "1000 clients, a window closed under a bound client" \
 
 # c = (1, 2), not in focus at the Reconfigure; after it 1 is us, not ru, and 2 still ua
 term c; windows 2; focus c; kb set 2 >/dev/null; kb set 1 >/dev/null
+# a = (2, 0): neither 0 nor 2 is the next layout the new keymap starts from
 focus a
-kb set 2 >/dev/null
+kb set 0 >/dev/null; kb set 2 >/dev/null
 printf 'XKB_DEFAULT_LAYOUT=ru,us,ua\n' > "$RUN/config/environment"
 # the same Reconfigure leaves <layoutScope>window</layoutScope> for the global one
 rc 's|<layoutScope>window</layoutScope>||'
 mark
 labwc --reconfigure; sleep 1
-check "Reconfigure to ru,us,ua: the state again" "layout 0 ru|layout 1 us|layout 2 ua|current 0|previous 0|locks 0,0|done 1" "$(seen)"
-check "Reconfigure to ru,us,ua: a new client" "ru:Russian,us:English (US),ua:Ukrainian current=0 previous=0 locks=0,0" "$(kb state)"
-check "Reconfigure: last has nothing to go back to" "0" "$(rel last)"
+check "Reconfigure to ru,us,ua: the state again" "layout 0 ru|layout 1 us|layout 2 ua|current 0|previous 1|locks 0,0|done 1" "$(seen)"
+check "Reconfigure to ru,us,ua: a new client" "ru:Russian,us:English (US),ua:Ukrainian current=0 previous=1 locks=0,0" "$(kb state)"
+check "Reconfigure: last goes to the next layout" "1" "$(rel last)"
+check "Reconfigure: and last again back to the first" "0" "$(rel last)"
 check "Reconfigure: a set for the old keymap is ignored" "0" "$(kb setserial 0 1 | sed 's/.* current=\([^ ]*\) .*/\1/')"
 rc 's|<keyboard>|<keyboard><layoutScope>window</layoutScope>|'
 labwc --reconfigure; sleep 1
 focus c
-check "Reconfigure: a window not in focus forgets its layouts" "0 0" "$(cur) $(rel last)"
+check "Reconfigure: a window not in focus forgets its layouts" "0 1" "$(cur) $(rel last)"
 kill "$watcher"
 echo DONE
 labwc --exit
