@@ -91,6 +91,15 @@ mk "$r/packages/up/debian/changelog" "up (1.0-0dodotux1) unstable; urgency=mediu
 mk "$r/packages/comp/components" "# name version url sha256
 kora 1.0 https://github.com/c/kora/archive/refs/tags/v1.0.tar.gz 0000000000000000000000000000000000000000000000000000000000000000"
 mk "$r/packages/comp/debian/changelog" "comp (1.0-1) unstable; urgency=medium"
+# A project with no release marked latest, followed by its version tags, and a component raised with it.
+mk "$r/packages/gho/components" "gho 1.0 https://example.org/gho-1.0.tar.gz 0000000000000000000000000000000000000000000000000000000000000000
+zx 0.1 https://example.org/zx-0.1.tar.xz 0000000000000000000000000000000000000000000000000000000000000000"
+gho_watch="# follow the tags, not releases
+tags gho g/gho v
+
+with zx gho"
+mk "$r/packages/gho/watch" "$gho_watch"
+mk "$r/packages/gho/debian/changelog" "gho (1.0-1) unstable; urgency=medium"
 mkdir -p "$r/packages/not-a-package"
 
 stanza() { printf 'Package: %s\nVersion: %s\n' "$1" "$2"; shift 2; for f in "$@"; do printf '%s\n' "$f"; done; echo; }
@@ -122,10 +131,18 @@ reset() {
 	tag up/pat 1.0
 	tag up/up v1.0
 	tag c/kora v1.0
+	refs g/gho v0.9 v1.0 tip vt-1.2
 	# What "github ../pat" would reach if the name were not refused: an answer, so only the refusal
 	# stands between that watch file and a result.
 	mkdir -p "$work/github/pat/releases"
 	printf '{"tag_name": "1.0"}\n' >"$work/github/pat/releases/latest"
+}
+# <owner/repo> <tag>...: its tags starting with v, as git/matching-refs/tags/v lists them (in the order given).
+refs() {
+	x=$1; shift
+	mkdir -p "$work/github/repos/$x/git/matching-refs/tags"
+	for t in "$@"; do printf '{"ref": "refs/tags/%s", "object": {"type": "commit"}}\n' "$t"; done |
+		jq -s 'map(select(.ref | startswith("refs/tags/v")))' >"$work/github/repos/$x/git/matching-refs/tags/v"
 }
 tag() { mkdir -p "$work/github/repos/$1/releases"; printf '{"tag_name": "%s", "prerelease": false}\n' "$2" >"$work/github/repos/$1/releases/latest"; }
 publish() {
@@ -266,10 +283,12 @@ else ok "... with no line of its own and no escape"; fi
 reset
 # One project only, gone: a finding about it, not "all gone" (the guard needs two at least).
 mv "$r/packages/comp/components" "$work/components.aside"
+mv "$r/packages/gho/components" "$work/gho-components.aside"
 mv "$r/packages/pat/watch" "$work/watch.aside"
 echo 404 >"$work/github/repos/up/up/releases/latest.status"
 check "a single project asked and gone: a finding, not GitHub's" upstream 1 "unreadable up v1.0 -"
 mv "$work/components.aside" "$r/packages/comp/components"
+mv "$work/gho-components.aside" "$r/packages/gho/components"
 mv "$work/watch.aside" "$r/packages/pat/watch"
 # Every project with a tag of another form: findings about each, not "all gone".
 tag up/up 'release/2'
@@ -280,7 +299,8 @@ unreadable pat 1.0 -
 unreadable up v1.0 -"
 # Every project answering as gone: that is GitHub or our token, not the projects.
 for x in up/up c/kora up/pat; do echo 404 >"$work/github/repos/$x/releases/latest.status"; done
-errwant="all 3 projects answered as gone"
+echo 404 >"$work/github/repos/g/gho/git/matching-refs/tags/v.status"
+errwant="all 4 projects answered as gone"
 check "every project gone at once: GitHub's or our token's, could not check" upstream 2 ""
 errwant=
 # A failure first, then the limit: the limit's message names what failed before it.
@@ -324,6 +344,76 @@ mk "$r/packages/up/upstream" "url https://github.com/up/up/archive/refs/tags/v1.
 mk "$r/packages/pat/watch" "github ../pat"
 check "a watch file naming no repository: refused" upstream 2 ""
 mk "$r/packages/pat/watch" "github up/pat"
+
+# A component followed by its version tags (packages/gho/watch).
+gt=$work/github/repos/g/gho/git/matching-refs/tags/v
+refs g/gho v1.0 v1.1
+check "tags: a newer version tag" upstream 1 "upstream gho:gho v1.0 v1.1"
+refs g/gho v1.9 v1.10 v1.2
+check "tags: the highest by version, not by order or by text" upstream 1 "upstream gho:gho v1.0 v1.10"
+refs g/gho v1.0 vt-9.0.0 v2.0-rc1 v3.0.0a v.4 v5. v6..0 v
+check "tags: a tag of another kind under the prefix is no version" upstream 0 ""
+refs g/gho
+check "tags: no tag at all: unreadable" upstream 1 "unreadable gho:gho v1.0 -"
+refs g/gho vt-9.0.0
+check "tags: no version tag among them: unreadable" upstream 1 "unreadable gho:gho v1.0 -"
+printf '200\n--\n[{"ref": "refs/tags/v1.0"}, {"ref": "9.0"}, {"ref": "refs/heads/v9.0"}]\n' >"$gt.status"
+check "tags: a reference not under refs/tags/<prefix> is not a version" upstream 0 ""
+mk "$r/packages/gho/watch" "tags gho g/gho rel-
+with zx gho"
+mkdir -p "$work/github/repos/g/gho/git/matching-refs/tags"
+printf '[{"ref": "refs/tags/rel-1.0"}, {"ref": "refs/tags/rel-1.1"}]\n' >"$work/github/repos/g/gho/git/matching-refs/tags/rel-"
+check "tags: a prefix other than v: compared without it" upstream 1 "upstream gho:gho rel-1.0 rel-1.1"
+mk "$r/packages/gho/watch" "$gho_watch"
+echo 404 >"$gt.status"
+tag c/kora v2.0
+check "tags: the repository gone (404): unreadable, the others still asked" upstream 1 "unreadable gho:gho v1.0 -
+upstream comp:kora v1.0 v2.0"
+printf '429\n--\n{}\n' >"$gt.status"
+check "tags: GitHub limiting us: could not check" upstream 2 ""
+errwant="GitHub failed for gho:gho (the others were asked)"
+printf '200\n--\n{"x": {"ref": "refs/tags/v9"}}\n' >"$gt.status"
+check "tags: a 200 that is not a list: GitHub's, could not check" upstream 2 ""
+printf '200\n--\n[null]\n' >"$gt.status"
+check "tags: a list of other than objects: GitHub's" upstream 2 ""
+printf '200\n--\n[{"ref": 9}]\n' >"$gt.status"
+check "tags: a reference that is not a string: GitHub's" upstream 2 ""
+printf '200\n--\n' >"$gt.status"
+check "tags: an empty body: GitHub's" upstream 2 ""
+printf '500\n--\nboom\n' >"$gt.status"
+keep=1
+check "tags: GitHub answering 500: could not check, after asking the rest" upstream 2 ""
+keep=
+errwant=
+if grep -q '^/repos/up/up/' "$work/requests"; then ok "... and up was asked after gho failed"
+else bad "... and up was asked after gho failed: requests $(tr '\n' ' ' <"$work/requests")"; fi
+reset
+# Refusals of the watch file, each alone: one bad line (or pair) beside lines that would pass, so
+# only that refusal stands between the file and a result.
+for w in "bump gho g/gho v" "tags nosuch g/gho v" "tags gho ../gho v" "tags gho g/gho v/x" \
+	"tags gho g/gho" "tags gho g/gho v extra" "tags g.o g/gho v"; do
+	mk "$r/packages/gho/watch" "$w
+tags gho g/gho v
+with zx gho"
+	# The bad tags lines of gho itself stand alone: a second line for gho would be refused as a twin.
+	case $w in "tags gho "*) mk "$r/packages/gho/watch" "$w
+with zx gho" ;; esac
+	check "a watch file refused: $w" upstream 2 ""
+done
+mk "$r/packages/gho/watch" "$gho_watch
+tags gho g/gho v"
+check "a watch file refused: a component named twice" upstream 2 ""
+for w in "with zx nosuch" "with zx zx" "with zx gho extra" "with zx g.o"; do
+	mk "$r/packages/gho/watch" "tags gho g/gho v
+$w"
+	check "a watch file refused: $w" upstream 2 ""
+done
+mk "$r/packages/gho/watch" "with zx gho
+with gho zx"
+check "a watch file refused: a chain of with" upstream 2 ""
+mk "$r/packages/gho/watch" "tags gho g/gho v"
+check "a component neither on GitHub nor named in the watch file: refused" upstream 2 ""
+mk "$r/packages/gho/watch" "$gho_watch"
 check "back to everything matching: debian" debian 0 ""
 check "back to everything matching: upstream" upstream 0 ""
 

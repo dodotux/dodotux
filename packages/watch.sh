@@ -25,10 +25,12 @@
 #                  ("github <owner>/<repo>"). ours and theirs are release tags, compared as Debian
 #                  versions without a leading "v"; for a rebuild, ours is the upstream part of the
 #                  Debian version of its newest build in our archive. An older release marked latest
-#                  (a second branch) is no finding.
-#   unreadable     GitHub answered about the project, but gave no release to use: none marked latest,
-#                  the repository gone or blocked (404, 410, 451, a 403 with no sign of a limit),
-#                  or a tag that cannot be compared; theirs is "-". The other projects go on. When all
+#                  (a second branch) is no finding. A component of a project that marks no release
+#                  latest is followed by its version tags instead, as packages/<p>/watch says (see
+#                  rules() below); ours and theirs are then "<prefix><version>".
+#   unreadable     GitHub answered about the project, but gave no release to use: none marked latest
+#                  (or no version tag), the repository gone or blocked (404, 410, 451, a 403 with no
+#                  sign of a limit), or a tag that cannot be compared; theirs is "-". The other projects go on. When all
 #                  of them answer so (two at least), it is GitHub or our token: the side fails.
 # The report ends with the line "# end of report": a report without it was cut short.
 # Exit: 0 nothing found, 1 found (the lines above), 2 could not check (and prints no finding): an index
@@ -84,24 +86,24 @@ has_packages() {
 	[ "$rc" -le 1 ] || die "could not read $2"
 	[ "$n" -gt 0 ] || die "$2 lists no package: checked nothing"
 }
-# <owner/repo>: the tag of its latest release (not a pre-release), on stdout. Who an answer is about is
-# told as GitHub documents it (docs.github.com, "Rate limits for the REST API") and as Renovate and
-# nvchecker read it: both rate limits answer 403 or 429, the primary one with x-ratelimit-remaining 0,
-# the secondary one with a message saying so and sometimes retry-after. Returns:
-#   0  the tag;
-#   1  about the project (a finding): no latest release, the repository gone or blocked (404, 410,
+# <path> <what>: ask the GitHub API for <path> (after /repos/); the body of a 200 is left in
+# $work/release. Who an answer is about is told as GitHub documents it (docs.github.com, "Rate limits
+# for the REST API") and as Renovate and nvchecker read it: both rate limits answer 403 or 429, the
+# primary one with x-ratelimit-remaining 0, the secondary one with a message saying so and sometimes
+# retry-after. Returns:
+#   0  a 200: the caller reads the body;
+#   1  about the project (a finding): the repository gone or blocked, or nothing there (404, 410,
 #      451), a 403 with a JSON message and no sign of a limit (in its headers or its message);
-#   2  GitHub failed for this project (no answer, a server error, a 403 without a readable message, a
-#      200 that is not a release object): ask the others, then fail the side;
-#   3  GitHub limits us: asking more is pointless, fail the side now;
-#   4  a release, but its tag is of a form the watch cannot use (a finding, but not "gone").
-latest() {
+#   2  GitHub failed for this project (no answer, a server error, a 403 without a readable message):
+#      ask the others, then fail the side;
+#   3  GitHub limits us: asking more is pointless, fail the side now.
+ask() {
 	rm -f "$work/release" "$work/headers"
 	code=$(curl -sSL --retry 2 --max-time 30 -H @"$work/auth" -H 'Accept: application/vnd.github+json' \
-		-D "$work/headers" -o "$work/release" -w '%{http_code}' "$github/repos/$1/releases/latest") && rc=0 || rc=$?
-	if [ "$rc" != 0 ]; then echo "watch: could not ask $github for the latest release of $1 (curl exit $rc)" >&2; return 2; fi
+		-D "$work/headers" -o "$work/release" -w '%{http_code}' "$github/repos/$1") && rc=0 || rc=$?
+	if [ "$rc" != 0 ]; then echo "watch: could not ask $github for $2 (curl exit $rc)" >&2; return 2; fi
 	case $code in
-	200) ;;
+	200) return 0 ;;
 	429) echo "watch: $github limits us (429)" >&2; return 3 ;;
 	403)
 		# Any one of the signals makes it a rate limit; a 403 without one is about the project.
@@ -119,13 +121,21 @@ latest() {
 		esac
 		if [ -n "$signals" ]; then echo "watch: $github limits us (403: ${signals% })" >&2; return 3; fi
 		if [ -z "$message" ]; then
-			echo "watch: $github answered 403 for $1 without a message: $(shown "$(head -c 400 "$work/release")")" >&2
+			echo "watch: $github answered 403 for $2 without a message: $(shown "$(head -c 400 "$work/release")")" >&2
 			return 2
 		fi
-		echo "watch: $github refuses $1 (403: $(shown "$message"))" >&2; return 1 ;;
-	404 | 410 | 451) echo "watch: $github has no latest release of $1 ($code)" >&2; return 1 ;;
-	*) echo "watch: $github answered $code for the latest release of $1" >&2; return 2 ;;
+		echo "watch: $github refuses $2 (403: $(shown "$message"))" >&2; return 1 ;;
+	404 | 410 | 451) echo "watch: $github has no $2 ($code)" >&2; return 1 ;;
+	*) echo "watch: $github answered $code for $2" >&2; return 2 ;;
 	esac
+}
+# <owner/repo>: the tag of its latest release (not a pre-release), on stdout. Returns as ask(), and
+#   0  the tag;
+#   1  also: no release marked latest (404);
+#   2  also: a 200 that is not a release object;
+#   4  a release, but its tag is of a form the watch cannot use (a finding, but not "gone").
+latest() {
+	ask "$1/releases/latest" "the latest release of $1" || return
 	# A 200 is a release only as a JSON object with a tag_name; anything else (empty, a page of a proxy,
 	# an object of another shape) is GitHub's.
 	tag=$(jq -er 'if type == "object" and (.tag_name | type) == "string" then .tag_name
@@ -136,6 +146,35 @@ latest() {
 	}
 	safe "$tag" || { echo "watch: the latest release of $1 has the tag '$(shown "$tag")': not used" >&2; return 4; }
 	printf '%s\n' "$tag"
+}
+# <owner/repo> <prefix>: the highest version tag "<prefix><version>" of a project that marks no
+# release latest (Ghostty: only its pre-release "tip"), on stdout, the prefix kept. A version is digits
+# and dots, nothing else: a tag of another kind under the same prefix (Ghostty's "vt-1.0.0" of
+# libghostty-vt, a "v2.0-rc1") is not one. Returns as ask(), and
+#   0  the tag;
+#   1  also: no version tag at all (a finding, counted as gone);
+#   2  also: a 200 that is not a list of references.
+latest_tag() {
+	ask "$1/git/matching-refs/tags/$2" "the tags $2* of $1" || return
+	# An empty list is a list (no tags: a finding below); jq gives no output and no error for an empty body.
+	: >"$work/jq.err"
+	if ! [ -s "$work/release" ] || ! jq -r 'if type == "array" and all(.[]; (.ref | type) == "string")
+		then .[].ref else error("not a list of references") end' "$work/release" >"$work/refs" 2>"$work/jq.err"; then
+		why=$(shown "$(tail -n 1 "$work/jq.err")")
+		echo "watch: $github answered 200 for the tags of $1, but not with references: ${why:-an empty body}" >&2
+		return 2
+	fi
+	m=
+	while IFS= read -r ref; do
+		v=${ref#"refs/tags/$2"}
+		[ "$v" != "$ref" ] || continue
+		case $v in .* | *. | *..* | *[!0-9.]*) continue ;; esac
+		if [ -z "$m" ]; then m=$v; continue; fi
+		vgt "$v" "$m" && rc=0 || rc=$?
+		case $rc in 0) m=$v ;; 1) ;; *) echo "watch: cannot compare the tags $2$v and $2$m of $1" >&2; return 2 ;; esac
+	done <"$work/refs"
+	[ -n "$m" ] || { echo "watch: $1 has no version tag $2<version>" >&2; return 1; }
+	printf '%s%s\n' "$2" "$m"
 }
 # "<owner>/<repo>" as GitHub spells them: two names, neither empty nor starting with a dot.
 repo_ok() { case $1 in */*/* | /* | */ | .* | */.* | *[!A-Za-z0-9._/-]*) return 1 ;; */*) return 0 ;; *) return 1 ;; esac; }
@@ -299,6 +338,44 @@ watch_debian() {
 	done <"$work/broken"
 }
 
+# <package of kind components>: its packages/<p>/watch, checked, as "<component> <rule>" lines in
+# $work/rules (empty without the file). A component with no line is followed by its URL (a GitHub release
+# tarball). The lines:
+#   tags <component> <owner/repo> <prefix>   the project marks no release latest: follow its version
+#                                            tags "<prefix><digits and dots>"
+#   with <component> <other component>       raised with the other one, which chooses its version (the
+#                                            Zig a Ghostty release asks for): not looked up
+rules() {
+	: >"$work/rules"
+	f=$root/packages/$1/watch
+	[ -f "$f" ] || return 0
+	names=$(awk '$1 != "" && $1 !~ /^#/ { print $1 }' "$root/packages/$1/components") || die "cannot read packages/$1/components"
+	while read -r word name a b extra; do
+		case $word in '' | '#'*) continue ;; esac
+		[ -z "$extra" ] || die "packages/$1/watch: '$word $name': too many words"
+		printf '%s\n' "$names" | grep -qxF -- "$name" || die "packages/$1/watch: '$name' is not a component of packages/$1/components"
+		! awk -v n="$name" '$1 == n { f = 1 } END { exit !f }' "$work/rules" || die "packages/$1/watch: '$name' named twice"
+		case $word in
+		tags)
+			repo_ok "$a" || die "packages/$1/watch: tags $name: '$a' is not <owner>/<repo>"
+			case $b in '' | *[!A-Za-z0-9._-]*) die "packages/$1/watch: tags $name: the prefix '$b' is not [A-Za-z0-9._-]+" ;; esac
+			echo "$name tags $a $b" >>"$work/rules"
+			;;
+		with)
+			[ -z "$b" ] || die "packages/$1/watch: with $name: one other component, no more"
+			printf '%s\n' "$names" | grep -qxF -- "$a" ||
+				die "packages/$1/watch: with $name: '$a' is not a component of packages/$1/components"
+			echo "$name with $a" >>"$work/rules"
+			;;
+		*) die "packages/$1/watch: '$word': not tags or with" ;;
+		esac
+	done <"$f"
+	# The one a component goes with is looked up itself, never with another (nor itself): a chain would
+	# watch nothing.
+	awk '$2 == "with" { w[$1] = $3 } END { for (n in w) if (w[n] in w) { print n; exit 1 } }' "$work/rules" >/dev/null ||
+		die "packages/$1/watch: a component goes with one that goes with another: nothing would be looked up"
+}
+
 watch_upstream() {
 	: >"$work/auth"
 	chmod 600 "$work/auth"
@@ -309,25 +386,31 @@ watch_upstream() {
 	failed=
 	asked=0
 	refused=0
-	newer() { # <package> <owner/repo> <our tag>
+	newer() { # <package> <owner/repo> <our tag> [<prefix>: look up its version tags instead of its latest release]
 		asked=$((asked + 1))
-		theirs=$(latest "$2") && rc=0 || rc=$?
+		if [ "$#" = 4 ]; then theirs=$(latest_tag "$2" "$4") && rc=0 || rc=$?
+		else theirs=$(latest "$2") && rc=0 || rc=$?
+		fi
 		case $rc in
 		0) ;;
 		1) refused=$((refused + 1)); echo "unreadable $1 $3 -" >>"$work/found"; return 0 ;;
 		4) echo "unreadable $1 $3 -" >>"$work/found"; return 0 ;;
 		2) failed="$failed $1"; return 0 ;;
 		3) die "GitHub limits us${failed:+ (and failed before for$failed)}: the upstream side could not check" ;;
-		# latest() returns nothing else; checked by reading, no input reaches this.
-		*) die "latest() returned $rc for $1: could not tell what happened" ;;
+		# latest() and latest_tag() return nothing else; checked by reading, no input reaches this.
+		*) die "the lookup returned $rc for $1: could not tell what happened" ;;
 		esac
-		vgt "${theirs#v}" "${3#v}" && rc=0 || rc=$?
+		# A release tag may lead with a v; a version tag leads with its prefix.
+		if [ "$#" = 4 ]; then vgt "${theirs#"$4"}" "${3#"$4"}" && rc=0 || rc=$?
+		else vgt "${theirs#v}" "${3#v}" && rc=0 || rc=$?
+		fi
 		case $rc in
 		0) echo "upstream $1 $3 $theirs" >>"$work/found" ;;
 		1) ;;
 		*) echo "watch: $2: cannot compare its tag $theirs with ours, $3" >&2; echo "unreadable $1 $3 -" >>"$work/found" ;;
 		esac
 	}
+	newer_tag() { newer "$1" "$2" "$3$4" "$3"; } # <package> <owner/repo> <prefix> <our version>
 	while read -r p k; do
 		case $k in
 		upstream)
@@ -336,10 +419,23 @@ watch_upstream() {
 			newer "$p" "${r% *}" "${r#* }"
 			;;
 		components)
-			while read -r name _ url _; do
+			rules "$p"
+			while read -r name ver url _; do
 				case $name in '' | '#'*) continue ;; esac
-				r=$(from_url "$url") || die "packages/$p/components: '$url' is not a GitHub release tarball: cannot watch it"
-				newer "$p:$name" "${r% *}" "${r#* }"
+				rule=$(awk -v n="$name" '$1 == n { print $2, $3, $4; exit }' "$work/rules") ||
+					die "cannot read $work/rules"
+				case $rule in
+				with\ *) continue ;;
+				tags\ *)
+					repo=${rule#tags }
+					newer_tag "$p:$name" "${repo% *}" "${repo#* }" "$ver"
+					;;
+				*)
+					r=$(from_url "$url") ||
+						die "packages/$p/components: '$url' is not a GitHub release tarball and packages/$p/watch names no other way: cannot watch it"
+					newer "$p:$name" "${r% *}" "${r#* }"
+					;;
+				esac
 			done <"$root/packages/$p/components"
 			;;
 		patched)
