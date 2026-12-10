@@ -233,21 +233,27 @@ got=$(density 'user_pref("browser.uidensity", 0);')
 	fail "the user's own density does not win: $got"
 
 echo "mpv"
-# mpv, playing a generated clip with no picture or sound out, prints the options in force.
+# mpv, playing a generated clip of 1 s with no picture or sound out, prints the options in force and
+# ends by itself: a file played from a terminal must not wait at its end (keep-open). Its exit status
+# is read apart from the pipe.
 apt-get install -y -qq --no-install-recommends mpv >/dev/null
 # shellcheck disable=SC2016 # ${...} are mpv's property names, expanded by mpv
-mpv_opts() { # HOME
-	HOME=$1 timeout 60 mpv --vo=null --ao=null --length=0.2 \
+mpv_opts() { # HOME; the options in $tmp/mpv.out, mpv's exit status in $tmp/mpv.rc
+	rc=0
+	HOME=$1 timeout 20 mpv --vo=null --ao=null \
 		--term-playing-msg='hwdec=${hwdec} keep-open=${keep-open} autofit-larger=${autofit-larger}' \
-		'av://lavfi:testsrc=duration=1' 2>/dev/null | grep '^hwdec='
+		'av://lavfi:testsrc=duration=1' >"$tmp/mpv.out" 2>/dev/null || rc=$?
+	echo "$rc" >"$tmp/mpv.rc"
+	grep '^hwdec=' "$tmp/mpv.out"
 }
 echo "  $(mpv --version | head -1)"
 h=$(mktemp -d "$tmp/home.XXXXXX")
 got=$(mpv_opts "$h")
-[ "$got" = "hwdec=auto-safe keep-open=yes autofit-larger=90%x90%" ] || fail "mpv does not read our defaults: $got"
+[ "$got" = "hwdec=auto-safe keep-open=no autofit-larger=90%x90%" ] || fail "mpv does not read our defaults: $got"
+[ "$(cat "$tmp/mpv.rc")" = 0 ] || fail "mpv does not end by itself at the end of a file: exit $(cat "$tmp/mpv.rc")"
 mkdir -p "$h/.config/mpv" && echo 'hwdec=no' > "$h/.config/mpv/mpv.conf"
 got=$(mpv_opts "$h")
-[ "$got" = "hwdec=no keep-open=yes autofit-larger=90%x90%" ] || fail "the user's own mpv.conf does not win: $got"
+[ "$got" = "hwdec=no keep-open=no autofit-larger=90%x90%" ] || fail "the user's own mpv.conf does not win: $got"
 
 echo "zram"
 gen=/usr/lib/systemd/system-generators/zram-generator
