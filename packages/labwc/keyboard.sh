@@ -50,9 +50,28 @@ cur() { kb state | sed 's/.* current=\([^ ]*\) .*/\1/'; }
 prev() { kb state | sed 's/.* previous=\([^ ]*\) .*/\1/'; }
 rel() { kb rel "$1" | sed 's/.* current=\([^ ]*\) .*/\1/'; }
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected '$2', got '$3'"; fi; }
-# what the watcher has seen since mark, on one line
-mark() { m=$(wc -l < "$RUN/watch"); }
-seen() { tail -n +$((m + 1)) "$RUN/watch" | tr '\n' '|' | sed 's/|$//'; }
+# The watcher is another client: its events may arrive after the command that caused them has had its
+# own answer. quiet waits (up to 3 s) until its file has not grown for 0.3 s; mark notes its length
+# once it is quiet, so a late event of the step before does not count for the next one; seen waits for
+# the first done after mark, then for quiet (a change split into two groups shows as two), and prints
+# what came since mark on one line.
+quiet() {
+	i=0 n=$(wc -l < "$RUN/watch") same=0
+	while [ $i -lt 60 ] && [ $same -lt 6 ]; do
+		sleep 0.05; i=$((i + 1))
+		k=$(wc -l < "$RUN/watch")
+		if [ "$k" = "$n" ]; then same=$((same + 1)); else n=$k same=0; fi
+	done
+}
+mark() { quiet; m=$(wc -l < "$RUN/watch"); }
+seen() {
+	i=0
+	while [ $i -lt 40 ] && ! tail -n +$((m + 1)) "$RUN/watch" | grep -q '^done'; do
+		sleep 0.05; i=$((i + 1))
+	done
+	quiet
+	tail -n +$((m + 1)) "$RUN/watch" | tr '\n' '|' | sed 's/|$//'
+}
 windows() {
 	i=0
 	while [ "$(python3 -I "$HERE/toplevels.py" 2>/dev/null | wc -l)" -ne "$1" ] && [ $i -lt 40 ]; do
