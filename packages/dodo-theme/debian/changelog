@@ -4,6 +4,10 @@ dodo-theme (0.7.0) unstable; urgency=medium
     xfce4-terminal takes) as a Ghostty theme in /usr/share/ghostty/themes,
     chosen with "theme = Chamarel-Night". Colours only; nothing else of
     Ghostty is set, and Ghostty is not a dependency.
+  * Chamarel's title bar for Ghostty, /usr/share/dodo/ghostty/
+    chamarel-night.css (gtk-custom-css): with the tabs in the title bar,
+    the bar is 33 px as every title bar of the desktop, not libadwaita's
+    46, with labwc's window buttons and no line under it.
 
  -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Thu, 10 Dec 2026 21:00:00 +0400
 

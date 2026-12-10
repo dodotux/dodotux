@@ -6,3 +6,4 @@ brand/dmark-swirl.svg              usr/share/dodo/brand/
 xfce4-terminal/xfce4-terminal.xml  usr/share/dodo/xdg/xfce4/xfconf/xfce-perchannel-xml/
 mc/chamarel.ini                    usr/share/mc/skins/
 ghostty/Chamarel-Night             usr/share/ghostty/themes/
+ghostty/chamarel-night.css         usr/share/dodo/ghostty/

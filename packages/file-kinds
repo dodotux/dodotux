@@ -166,6 +166,8 @@ packages/dodo-theme/debian/rules                                                
 packages/dodo-theme/debian/source/format                                                packaging
 packages/dodo-theme/ghostty/Chamarel-Night                                             data
 packages/dodo-theme/ghostty/Chamarel-Night.in                                          build
+packages/dodo-theme/ghostty/chamarel-night.css                                         data
+packages/dodo-theme/ghostty/chamarel-night.css.in                                      build
 packages/dodo-theme/mc/chamarel.ini                                                     data
 packages/dodo-theme/test-with                                                           build
 packages/dodo-theme/test.sh                                                             test

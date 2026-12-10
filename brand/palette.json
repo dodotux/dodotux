@@ -188,6 +188,7 @@
     { "template": "packages/dodo-theme/waybar/style.css.in",  "output": "packages/dodo-theme/waybar/style.css",  "variant": "light", "comment": "/* */" },
     { "template": "packages/dodo-theme/xfce4-terminal/xfce4-terminal.xml.in", "output": "packages/dodo-theme/xfce4-terminal/xfce4-terminal.xml", "variant": "night", "comment": "<!--" },
     { "template": "packages/dodo-theme/ghostty/Chamarel-Night.in", "output": "packages/dodo-theme/ghostty/Chamarel-Night", "variant": "night", "comment": "#" },
+    { "template": "packages/dodo-theme/ghostty/chamarel-night.css.in", "output": "packages/dodo-theme/ghostty/chamarel-night.css", "variant": "night", "comment": "/* */" },
     { "template": "packages/chamarel-icon-theme/colours.in", "output": "packages/chamarel-icon-theme/colours", "variant": "light", "comment": "#" },
     { "template": "packages/chamarel-icon-theme/icons-src/places/scalable/default-user-desktop.svg.in", "output": "packages/chamarel-icon-theme/icons/places/scalable/default-user-desktop.svg", "variant": "light", "comment": "<!--" },
     { "template": "packages/chamarel-icon-theme/icons-src/places/scalable/default-user-home.svg.in", "output": "packages/chamarel-icon-theme/icons/places/scalable/default-user-home.svg", "variant": "light", "comment": "<!--" },
