@@ -335,13 +335,14 @@ for pc in wireplumber:wpctl playerctl:playerctl; do
 		"$(dpkg-query -W -f='${Depends}' dodo-session | tr ',' '\n' | grep -c "^ *${pc%%:*}\( \|$\)") $(command -v "${pc#*:}" >/dev/null && echo yes || echo no)"
 done
 # The polkit agent (one line per check): lxpolkit's own autostart entry is for LXDE and Openbox alone
-# since 0.5.7, so the session starts it, from the package the session depends on.
+# since 0.5.7, so the session starts it, from the package the session depends on alone (an
+# alternative in that Depends would leave the unit without its program).
 kcheck "the session target starts the polkit agent" 1 \
 	"$(grep -c '^Wants=.* dodo-polkit.service' /usr/lib/systemd/user/dodo-session.target)"
 agent=$(sed -n 's/^ExecStart=//p' /usr/lib/systemd/user/dodo-polkit.service)
 kcheck "dodo-polkit.service runs lxpolkit's agent" lxpolkit "$(dpkg-query -S "$agent" 2>/dev/null | cut -d: -f1)"
-kcheck "the session depends on lxpolkit 0.5.7, whose autostart leaves the agent to the session" 1 \
-	"$(dpkg-query -W -f '${Depends}\n' dodo-session | grep -c 'lxpolkit (>= 0.5.7)')"
+kcheck "the session depends on lxpolkit 0.5.7, with no other agent in its place" 1 \
+	"$(dpkg-query -W -f='${Depends}' dodo-session | tr ',' '\n' | grep -c '^ *lxpolkit (>= 0\.5\.7)$')"
 [ "$kfail" = 0 ] || exit 1
 [ "$(grep -c 'name="output-name" type="string" value="HEADLESS-1"' "$p")" = 1 ]
 [ "$(grep -c 'name="output-name" type="string" value="HEADLESS-2"' "$p")" = 1 ]
