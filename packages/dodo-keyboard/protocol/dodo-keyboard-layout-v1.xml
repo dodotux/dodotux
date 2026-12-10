@@ -20,6 +20,8 @@
 
     The compositor also keeps the layout used before the current one, so
     that a client can switch back to it ("last"), as a key binding can.
+    Before any switch, at the start and after a new keymap, that is the
+    next layout of the keymap, so the first "last" switches too.
 
     The state is the compositor's: done does not mean that a program has
     already typed with the new layout. The keymap always holds at least one
@@ -105,8 +107,9 @@
       <description summary="the layout used before the current one">
         The layout set_relative last switches to. Sent with the state, and
         whenever it changes; a change of the layout in use usually changes
-        it too, in the same group of events. When it equals current, there
-        is no layout to go back to and last changes nothing.
+        it too, in the same group of events. Before any switch, at the start
+        and after a new keymap, it is the next layout of the keymap. It
+        equals current only with one layout, and last then changes nothing.
       </description>
       <arg name="index" type="uint"/>
     </event>
@@ -148,8 +151,7 @@
 
     <request name="set_relative">
       <description summary="switch relative to the layout in use">
-        With one layout, nothing changes; last with nothing to go back to
-        (previous equals current) changes nothing either.
+        With one layout, nothing changes.
       </description>
       <arg name="how" type="uint" enum="how"/>
     </request>

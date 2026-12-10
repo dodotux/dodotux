@@ -2,8 +2,8 @@ dodo-keyboard 0.1.2
 ===================
 
 - The test follows labwc 0.20.3-1+dodotux9: before any switch the layout "last" goes to is the
-  next one, so a click on the key right after login switches. The command and the plugin are
-  unchanged.
+  next one, so a click on the key right after login switches. The protocol's text says so too;
+  the command and the plugin are unchanged.
 
 dodo-keyboard 0.1.1
 ===================

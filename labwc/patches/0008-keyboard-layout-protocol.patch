@@ -130,10 +130,10 @@ index f5c8829..d61e4aa 100644
  	struct region *tiled_region;
 diff --git a/protocols/dodo-keyboard-layout-v1.xml b/protocols/dodo-keyboard-layout-v1.xml
 new file mode 100644
-index 0000000..333cb8e
+index 0000000..71a54af
 --- /dev/null
 +++ b/protocols/dodo-keyboard-layout-v1.xml
-@@ -0,0 +1,161 @@
+@@ -0,0 +1,163 @@
 +<?xml version="1.0" encoding="UTF-8"?>
 +<protocol name="dodo_keyboard_layout_v1">
 +  <copyright>
@@ -156,6 +156,8 @@ index 0000000..333cb8e
 +
 +    The compositor also keeps the layout used before the current one, so
 +    that a client can switch back to it ("last"), as a key binding can.
++    Before any switch, at the start and after a new keymap, that is the
++    next layout of the keymap, so the first "last" switches too.
 +
 +    The state is the compositor's: done does not mean that a program has
 +    already typed with the new layout. The keymap always holds at least one
@@ -241,8 +243,9 @@ index 0000000..333cb8e
 +      <description summary="the layout used before the current one">
 +        The layout set_relative last switches to. Sent with the state, and
 +        whenever it changes; a change of the layout in use usually changes
-+        it too, in the same group of events. When it equals current, there
-+        is no layout to go back to and last changes nothing.
++        it too, in the same group of events. Before any switch, at the start
++        and after a new keymap, it is the next layout of the keymap. It
++        equals current only with one layout, and last then changes nothing.
 +      </description>
 +      <arg name="index" type="uint"/>
 +    </event>
@@ -284,8 +287,7 @@ index 0000000..333cb8e
 +
 +    <request name="set_relative">
 +      <description summary="switch relative to the layout in use">
-+        With one layout, nothing changes; last with nothing to go back to
-+        (previous equals current) changes nothing either.
++        With one layout, nothing changes.
 +      </description>
 +      <arg name="how" type="uint" enum="how"/>
 +    </request>

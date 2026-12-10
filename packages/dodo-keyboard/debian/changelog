@@ -1,7 +1,8 @@
 dodo-keyboard (0.1.2-1) unstable; urgency=medium
 
   * New upstream release: dodo-keyboard 0.1.2. The test follows labwc
-    +dodotux9, where the previous layout before any switch is the next one.
+    +dodotux9, where the previous layout before any switch is the next one,
+    and the copy of the protocol says so.
 
  -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Thu, 10 Dec 2026 11:36:13 +0400
 
