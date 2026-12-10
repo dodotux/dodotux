@@ -12,9 +12,8 @@ Rules-Requires-Root: no
 Package: dodotux
 Architecture: all
 Depends: ${misc:Depends},
- dodo-session (>= 0.16.0),
+ dodo-session (>= 0.16.1),
  gvfs,
- lxpolkit | polkit-1-auth-agent,
  network-manager,
  pipewire-audio,
  polkitd,

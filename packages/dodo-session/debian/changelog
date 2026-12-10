@@ -1,11 +1,9 @@
 dodo-session (0.16.1) unstable; urgency=medium
 
-  * Start the polkit authentication agent with the session
-    (dodo-polkit.service in dodo-session.target): since 0.5.7 lxpolkit's
-    own autostart entry is for LXDE and Openbox alone, so after Debian's
-    upgrade no agent ran and pkexec found nobody to ask the password.
-    Depend on lxpolkit (>= 0.5.7) alone, so the agent is always this unit
-    (with 0.5.6 its autostart could start first and leave the unit idle).
+  * The session starts the polkit authentication agent: dodo-polkit.service
+    in dodo-session.target runs lxpolkit, a dependency now, from 0.5.7 on,
+    whose own autostart entry is for LXDE and Openbox alone. After Debian's
+    upgrade no agent ran, and pkexec found nobody to ask the password.
 
  -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Thu, 10 Dec 2026 13:41:39 +0400
 

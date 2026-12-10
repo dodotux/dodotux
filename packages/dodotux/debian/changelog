@@ -1,3 +1,11 @@
+dodotux (0.4.1) unstable; urgency=medium
+
+  * The polkit agent is the session's: dodo-session 0.16.1 starts lxpolkit
+    and depends on it, so the desktop no longer names an agent of its own.
+    Depend on dodo-session (>= 0.16.1).
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Thu, 10 Dec 2026 14:18:09 +0400
+
 dodotux (0.4.0) unstable; urgency=medium
 
   * Recommend va-driver-all, so that Intel graphics decode video in
