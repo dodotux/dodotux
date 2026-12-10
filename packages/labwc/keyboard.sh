@@ -17,10 +17,11 @@
 #           leaves the window scope, and one back to it (the window in focus and one that is not,
 #           a set for the old keymap);
 #   global  us,ru,ua, global scope, <layoutOnLock>1</layoutOnLock>: under the lock a client's set
-#           and set_relative are ignored and a key binding allowed when locked still switches; the
-#           lock gives the layout and the previous one back with no window to do it, also after a
-#           locker that died without unlocking; after a new keymap under the lock and a switch on
-#           the lock screen, the unlock gives layout 0, and last goes to the next one;
+#           and set_relative are ignored and key bindings allowed when locked still switch, next
+#           going round from the last layout to the first; the lock gives the layout and the
+#           previous one back with no window to do it, also after a locker that died without
+#           unlocking; after a new keymap under the lock and a switch on the lock screen, the
+#           unlock gives layout 0, and last goes to the next one;
 #   plain   us,ru, no <layoutOnLock>: the lock leaves the layout alone;
 #   one     us alone, <layoutOnLock>3</layoutOnLock>: the state (the code of a single layout), and
 #           the lock says there is no layout 3;
@@ -128,6 +129,7 @@ if [ "$MODE" = global ]; then
 	unlock
 	check "global: the layout back after the unlock" "0" "$(cur)"
 	check "global: last after the unlock is the one before the lock" "2" "$(rel last)"
+	# that last left (2, previous 0): the pair the locker below must give back
 	lock; touch "$RUN/ctl/die"; sleep 0.5
 	check "a locker gone without unlocking: still layoutOnLock" "1" "$(cur)"
 	lock; unlock

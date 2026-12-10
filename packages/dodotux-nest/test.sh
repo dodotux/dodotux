@@ -21,8 +21,8 @@
 #     the greeter runs tuigreet with them, and on a virtual terminal first puts each login colour
 #     on the console entry tuigreet's colour names use (how the console shows them: by hand, in a VM);
 #   - Firefox ESR opens in compact density by default, and a user's own density wins;
-#   - mpv reads our defaults (hardware decoding when it can, at most 90 % of the screen) and ends by
-#     itself at the end of a file played from a terminal, and the user's own mpv.conf wins;
+#   - mpv reads our defaults (hardware decoding when it can, at most 90 % of the screen, no
+#     keep-open) and ends by itself at the end of a file, and the user's own mpv.conf wins;
 #   - zram-generator reads our config (half of the RAM), and a file of the same name in /etc
 #     replaces it;
 #   - an upgrade leaves dpkg's vendor as the administrator set it, and a first configure without
