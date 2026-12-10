@@ -112,8 +112,9 @@ if [ "$MODE" = plain ]; then
 	echo DONE; labwc --exit; exit
 fi
 if [ "$MODE" = global ]; then
-	# (0, previous 1) before the lock; on the lock screen a key goes to 2, which is neither
-	kb set 1 >/dev/null; kb set 0 >/dev/null
+	# (0, previous 2) before the lock: not the next layout a fresh start would give. On the lock
+	# screen keys go to 2, then on to 1, so the lock screen's own last layout (1) is neither
+	kb set 2 >/dev/null; kb set 0 >/dev/null
 	lock
 	check "global: layoutOnLock under the lock" "1" "$(cur)"
 	kb set 2 >/dev/null
@@ -122,9 +123,10 @@ if [ "$MODE" = global ]; then
 	check "under the lock a client's set_relative is ignored" "1" "$(cur)"
 	key F5
 	check "under the lock a key binding allowed when locked still switches" "2" "$(cur)"
+	key F8; key F8
 	unlock
 	check "global: the layout back after the unlock" "0" "$(cur)"
-	check "global: last after the unlock is the one before the lock" "1" "$(rel last)"
+	check "global: last after the unlock is the one before the lock" "2" "$(rel last)"
 	kb set 2 >/dev/null
 	lock; touch "$RUN/ctl/die"; sleep 0.5
 	check "a locker gone without unlocking: still layoutOnLock" "1" "$(cur)"
@@ -138,7 +140,8 @@ if [ "$MODE" = global ]; then
 	# to 2, so that the lock screen's own pair (2, previous 0) differs from the unlock's (0, 1)
 	key F5
 	unlock
-	check "a new keymap under the lock: after the unlock layout 0, last goes to the next one" "0 1" "$(cur) $(rel last)"
+	check "a new keymap under the lock: after the unlock layout 0, the next one told as previous" "0 1" "$(cur) $(prev)"
+	check "a new keymap under the lock: after the unlock layout 0, last goes to the next one" "1" "$(rel last)"
 	echo DONE; labwc --exit; exit
 fi
 
