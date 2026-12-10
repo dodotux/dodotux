@@ -117,7 +117,7 @@ fi
 
 wait_log "shown EN"
 check "plugin: the layout in use" "1" "$(logged 'shown EN')"
-check "get: the layouts of labwc" "0	current	EN	us		English (US)|1	-	RU	ru		Russian|2	-	UA	ua		Ukrainian" \
+check "get: the layouts of labwc, the next one marked as the one last goes to" "0	current	EN	us		English (US)|1	previous	RU	ru		Russian|2	-	UA	ua		Ukrainian" \
 	"$(dodo-keyboard get | tr '\n' '|' | sed 's/|$//')"
 
 mark
