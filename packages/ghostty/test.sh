@@ -62,7 +62,7 @@ if [ ! -e /dev/udmabuf ]; then
 	exit
 fi
 apt-get install -y -qq --no-install-recommends labwc wlrctl dbus-daemon libgl1-mesa-dri libegl-mesa0 \
-	fonts-dejavu-core procps >/dev/null
+	fonts-dejavu-core procps grim python3-minimal >/dev/null
 
 run=$tmp/run
 mkdir -p "$run/config" "$run/xdg"
@@ -70,6 +70,39 @@ chmod 700 "$run/xdg"
 export XDG_RUNTIME_DIR="$run/xdg" WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_RENDERER=gles2 \
 	WLR_RENDERER_FORCE_SOFTWARE=1 WLR_NO_HARDWARE_CURSORS=1 LIBGL_ALWAYS_SOFTWARE=1 RUN="$run"
 printf '<?xml version="1.0"?>\n<labwc_config/>\n' >"$run/config/rc.xml"
+# The title bar of dodo-theme's chamarel-night.css, tabs in it: painted magenta here to be measured.
+# Its close button must be the one labwc draws on every other window: the fill of Chamarel-Night's
+# close-active.svg (chamarel-labwc-theme, test-with).
+close=$(sed -n 's/.*<circle[^>]* fill="\(#[0-9A-Fa-f]\{6\}\)".*/\1/p' \
+	/usr/share/themes/Chamarel-Night/labwc/close-active.svg 2>/dev/null | head -n 1) || close=
+cat >"$run/bar.conf" <<'BAR'
+theme = Chamarel-Night
+window-decoration = client
+window-theme = ghostty
+gtk-titlebar-style = tabs
+gtk-custom-css = /usr/share/dodo/ghostty/chamarel-night.css
+window-titlebar-background = #ff00ff
+confirm-close-surface = false
+BAR
+# The rows of the tallest magenta column of a PPM shot (magenta under the window's light top edge
+# counts: the edge is drawn over the bar; a line under the bar takes a row from it), and how many
+# pixels have the close colour.
+cat >"$run/bar.py" <<'BAR'
+import sys
+data = open(sys.argv[1], 'rb').read()
+magic, dims, depth, px = data.split(b'\n', 3)
+w, h = map(int, dims.split())
+close = bytes.fromhex(sys.argv[2][1:]) if len(sys.argv) > 2 and sys.argv[2] else None
+tall = 0
+for x in range(w):
+    n = 0
+    for y in range(h):
+        r, g, b = px[(y * w + x) * 3:(y * w + x) * 3 + 3]
+        n += r > 200 and g < 60 and b > 200
+    tall = max(tall, n)
+coral = sum(1 for i in range(0, len(px), 3) if close and px[i:i + 3] == close)
+print(tall, coral)
+BAR
 # The scenario runs inside labwc: Ghostty started as its desktop file starts it (one instance, no -e:
 # -e alone would make it quit after its window), running a command that records its TERM and whether
 # terminfo knows it, stays 3 s, and ends; its window must be there meanwhile, and the process gone after.
@@ -90,6 +123,15 @@ while kill -0 "$pid" 2>/dev/null; do
 	n=$((n + 1)); [ "$n" -le 75 ] || break; sleep 0.2
 done
 kill -0 "$pid" 2>/dev/null || echo yes >"$RUN/quit"
+ghostty --config-default-files=false --config-file="$RUN/bar.conf" --command="sleep 30" >"$RUN/bar.log" 2>&1 &
+bar=$!
+n=0
+until wlrctl toplevel find app_id:com.mitchellh.ghostty 2>/dev/null; do
+	n=$((n + 1)); [ "$n" -le 100 ] || break; sleep 0.2
+done
+sleep 2
+grim -t ppm "$RUN/bar.ppm" 2>/dev/null || :
+kill "$bar" 2>/dev/null || :
 labwc --exit
 EOF
 timeout 120 dbus-run-session -- labwc -C "$run/config" -s "sh $run/scenario.sh" >"$run/labwc.log" 2>&1 && rc=0 || rc=$?
@@ -102,5 +144,14 @@ if [ "$t" = xterm-ghostty ] && [ -f "$run/terminfo" ]; then ok "the shell in it 
 else bad "the shell in it has TERM=xterm-ghostty and its terminfo" "TERM '$t'"; fi
 if [ -f "$run/quit" ]; then ok "Ghostty quits when its last window closes"
 else bad "Ghostty quits when its last window closes" "pid $(cat "$run/pid" 2>/dev/null) still running after 15 s"; fi
+m="none 0"
+if [ -s "$run/bar.ppm" ]; then m=$(python3 -I "$run/bar.py" "$run/bar.ppm" "$close" 2>&1) || m="none 0"; fi
+tall=${m% *} coral=${m#* }
+if [ "$tall" = 33 ]; then ok "with chamarel-night.css the title bar holding the tabs is 33 px"
+else bad "with chamarel-night.css the title bar holding the tabs is 33 px" "$tall rows"; fi
+case $coral in '' | *[!0-9]*) coral=0 ;; esac
+if [ -n "$close" ] && [ "$coral" -ge 20 ]; then ok "its close button is Chamarel's"
+else bad "its close button is Chamarel's" "'$close': $coral pixels of it"; fi
+[ ! -d /test-out ] || cp "$run/bar.ppm" "$run/bar.log" /test-out/ 2>/dev/null || :
 echo "Ghostty with one window: PSS $(cat "$run/pss" 2>/dev/null || echo unknown)"
 [ "$failures" = 0 ]
