@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+# Chamarel Night for Ghostty: the colours of the Dodo terminal, "Night lagoon" (the same roles as
+# xfce4-terminal's). Installed in /usr/share/ghostty/themes, where Ghostty finds its themes; chosen
+# with "theme = Chamarel-Night" in ~/.config/ghostty/config. Colours only: opacity, font and window
+# are the user's. With "window-theme = ghostty" the title bar takes the background.
+background = @@term-bg@@
+foreground = @@term-fg@@
+cursor-color = @@term-cursor@@
+cursor-text = @@term-bg@@
+selection-background = @@term-sel@@
+selection-foreground = @@term-fg@@
+palette = 0=@@ansi-black@@
+palette = 1=@@ansi-red@@
+palette = 2=@@ansi-green@@
+palette = 3=@@ansi-yellow@@
+palette = 4=@@ansi-blue@@
+palette = 5=@@ansi-magenta@@
+palette = 6=@@ansi-cyan@@
+palette = 7=@@ansi-white@@
+palette = 8=@@ansi-bright-black@@
+palette = 9=@@ansi-bright-red@@
+palette = 10=@@ansi-bright-green@@
+palette = 11=@@ansi-bright-yellow@@
+palette = 12=@@ansi-bright-blue@@
+palette = 13=@@ansi-bright-magenta@@
+palette = 14=@@ansi-bright-cyan@@
+palette = 15=@@ansi-bright-white@@
