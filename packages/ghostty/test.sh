@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+# shellcheck shell=sh
+#
+# Test of the ghostty package: run by packages/build.sh in the install-test container after it is
+# installed. What our packaging decides: terminfo (xterm-ghostty ours, ghostty left to ncurses-term),
+# the user unit shipped but not enabled; with dodo-theme (test-with), its theme Chamarel-Night found
+# from /usr/bin and giving the Dodo terminal's colours. Then, headless under Debian's labwc with software GL: a window
+# opens, the shell in it has a working TERM, and Ghostty quits when its last window closes (no process
+# left behind). The memory of that window's process goes to /test-out/pss.txt for the ledger.
+# Exit 0 when every check passes.
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
+failures=0
+ok() { echo "PASS $1"; }
+bad() { echo "FAIL $1${2:+: $2}"; failures=$((failures + 1)); }
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 130' INT TERM HUP
+
+if infocmp -x -A /usr/share/terminfo xterm-ghostty >"$tmp/ti" 2>&1 && grep -q 'xterm-ghostty' "$tmp/ti"; then
+	ok "xterm-ghostty is installed and reads"
+else bad "xterm-ghostty is installed and reads" "$(head -c 200 "$tmp/ti")"; fi
+
+dpkg-query -L ghostty >"$tmp/files" || { echo "test: cannot list the files of ghostty" >&2; exit 2; }
+if grep -q '/terminfo/g\(/\|$\)' "$tmp/files"; then bad "terminfo/g/ghostty is left to ncurses-term" "$(grep '/terminfo/g' "$tmp/files")"
+else ok "terminfo/g/ghostty is left to ncurses-term"; fi
+
+if grep -q 'libghostty-vt\|/usr/include' "$tmp/files"; then bad "no libghostty-vt in the package" "$(grep 'libghostty-vt\|/usr/include' "$tmp/files" | head -n 2 | tr '\n' ' ')"
+else ok "no libghostty-vt in the package"; fi
+
+unit=/usr/lib/systemd/user/app-com.mitchellh.ghostty.service
+if [ ! -f "$unit" ]; then bad "the user unit is shipped and not enabled" "no $unit"
+elif [ -d /etc/systemd/user ] && find /etc/systemd/user -name 'app-com.mitchellh.ghostty.service' | grep -q .; then
+	bad "the user unit is shipped and not enabled" "$(find /etc/systemd/user -name 'app-com.mitchellh.ghostty.service')"
+else ok "the user unit is shipped and not enabled"; fi
+
+export HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home/.config"
+mkdir -p "$XDG_CONFIG_HOME/ghostty"
+# dodo-theme (test-with) puts Chamarel-Night where Ghostty finds its themes, from /usr/bin.
+if ghostty +list-themes --plain >"$tmp/themes" 2>&1 && grep -q '^Chamarel-Night\b' "$tmp/themes"; then
+	ok "Chamarel-Night of dodo-theme is among Ghostty's themes"
+else bad "Chamarel-Night of dodo-theme is among Ghostty's themes" "$(grep -i chamarel "$tmp/themes" | head -n 3 | tr '\n' ' ')"; fi
+# With it, Ghostty's background is the Dodo terminal's: the one xfce4-terminal takes from dodo-theme.
+xml=/usr/share/dodo/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-terminal.xml
+want=$(sed -n 's/.*name="color-background" type="string" value="\(#[0-9A-Fa-f]\{6\}\)".*/\1/p' "$xml" | tr 'A-F' 'a-f')
+case $want in '#'??????) ;; *) echo "test: no background colour in $xml" >&2; exit 2 ;; esac
+printf 'theme = Chamarel-Night\n' >"$XDG_CONFIG_HOME/ghostty/config"
+got=$(ghostty +show-config 2>"$tmp/show.err" | sed -n 's/^background = //p' | tr 'A-F' 'a-f') || got=
+if [ "$got" = "$want" ]; then ok "Chamarel-Night gives Ghostty the background of the Dodo terminal"
+else bad "Chamarel-Night gives Ghostty the background of the Dodo terminal" "got '$got', want '$want' $(head -c 200 "$tmp/show.err")"; fi
+: >"$XDG_CONFIG_HOME/ghostty/config"
+
+# The headless run needs software GLES2 from /dev/udmabuf, as labwc's own test: on a developer's
+# machine without it the run is skipped; in CI it could not check (docs/shell.md 35).
+if [ ! -e /dev/udmabuf ]; then
+	if [ "${CI:-}" = true ]; then
+		echo "headless run not possible: no /dev/udmabuf in this container, and CI must run it" >&2
+		exit 2
+	fi
+	echo "SKIP headless run: no /dev/udmabuf in this container"
+	[ "$failures" = 0 ]
+	exit
+fi
+apt-get install -y -qq --no-install-recommends labwc wlrctl dbus-daemon libgl1-mesa-dri libegl-mesa0 \
+	fonts-dejavu-core procps >/dev/null
+
+run=$tmp/run
+mkdir -p "$run/config" "$run/xdg"
+chmod 700 "$run/xdg"
+export XDG_RUNTIME_DIR="$run/xdg" WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_RENDERER=gles2 \
+	WLR_RENDERER_FORCE_SOFTWARE=1 WLR_NO_HARDWARE_CURSORS=1 LIBGL_ALWAYS_SOFTWARE=1 RUN="$run"
+printf '<?xml version="1.0"?>\n<labwc_config/>\n' >"$run/config/rc.xml"
+# The scenario runs inside labwc: Ghostty started as its desktop file starts it (one instance, no -e:
+# -e alone would make it quit after its window), running a command that records its TERM and whether
+# terminfo knows it, stays 3 s, and ends; its window must be there meanwhile, and the process gone after.
+cat >"$run/scenario.sh" <<'EOF'
+ghostty --gtk-single-instance=true \
+	--command="sh -c 'printf \"%s\\n\" \"\$TERM\" >$RUN/term; infocmp \"\$TERM\" >/dev/null 2>&1 && echo yes >$RUN/terminfo; sleep 3'" \
+	>"$RUN/ghostty.log" 2>&1 &
+pid=$!
+echo "$pid" >"$RUN/pid"
+n=0
+until wlrctl toplevel find app_id:com.mitchellh.ghostty 2>/dev/null; do
+	n=$((n + 1)); [ "$n" -le 100 ] || break; sleep 0.2
+done
+[ "$n" -le 100 ] && echo yes >"$RUN/window"
+awk '/^Pss:/ { print $2 " kB" }' "/proc/$pid/smaps_rollup" >"$RUN/pss" 2>/dev/null || :
+n=0
+while kill -0 "$pid" 2>/dev/null; do
+	n=$((n + 1)); [ "$n" -le 75 ] || break; sleep 0.2
+done
+kill -0 "$pid" 2>/dev/null || echo yes >"$RUN/quit"
+labwc --exit
+EOF
+timeout 120 dbus-run-session -- labwc -C "$run/config" -s "sh $run/scenario.sh" >"$run/labwc.log" 2>&1 && rc=0 || rc=$?
+[ "$rc" != 124 ] || echo "labwc ran past 120 s and was stopped"
+if [ -d /test-out ]; then cp "$run/labwc.log" "$run/ghostty.log" /test-out/ 2>/dev/null || :; cp "$run/pss" /test-out/pss.txt 2>/dev/null || :; fi
+if [ -f "$run/window" ]; then ok "a window opens under labwc"
+else bad "a window opens under labwc" "$(tail -n 3 "$run/ghostty.log" 2>/dev/null | tr '\n' ' ')"; fi
+t=$(cat "$run/term" 2>/dev/null) || t=
+if [ "$t" = xterm-ghostty ] && [ -f "$run/terminfo" ]; then ok "the shell in it has TERM=xterm-ghostty and its terminfo"
+else bad "the shell in it has TERM=xterm-ghostty and its terminfo" "TERM '$t'"; fi
+if [ -f "$run/quit" ]; then ok "Ghostty quits when its last window closes"
+else bad "Ghostty quits when its last window closes" "pid $(cat "$run/pid" 2>/dev/null) still running after 15 s"; fi
+echo "Ghostty with one window: PSS $(cat "$run/pss" 2>/dev/null || echo unknown)"
+[ "$failures" = 0 ]

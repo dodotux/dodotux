@@ -1,0 +1,41 @@
+Source: ghostty
+Section: x11
+Priority: optional
+Maintainer: dmitrax <4255553+dmitrax@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13),
+               blueprint-compiler,
+               ca-certificates,
+               chrpath,
+               gettext,
+               git,
+               libadwaita-1-dev (>= 1.7),
+               libbz2-dev,
+               libfontconfig-dev,
+               libfreetype-dev,
+               libgtk-4-dev (>= 4.18),
+               libgtk4-layer-shell-dev,
+               libharfbuzz-dev,
+               libonig-dev,
+               libpng-dev,
+               pandoc,
+               pkgconf,
+               zlib1g-dev
+Standards-Version: 4.7.2
+Homepage: https://ghostty.org
+Vcs-Browser: https://github.com/dodotux/dodotux/tree/main/packages/ghostty
+Vcs-Git: https://github.com/dodotux/dodotux.git
+Rules-Requires-Root: no
+
+Package: ghostty
+Architecture: amd64 arm64
+Depends: ${misc:Depends}, ${shlibs:Depends}
+Suggests: ncurses-term
+Description: fast, native terminal emulator with GPU rendering
+ Ghostty is a terminal emulator that draws with the GPU and uses the
+ desktop's native toolkit: on Linux a GTK 4 application with tabs, splits
+ and a configuration file. It supports the modern terminal protocols
+ (the Kitty keyboard and graphics protocols, synchronized output,
+ hyperlinks) and embeds JetBrains Mono and the Nerd Fonts symbols.
+ .
+ This is Ghostty as released upstream, built for Dodotux Nest from its
+ signed source tarball; Debian does not package it.

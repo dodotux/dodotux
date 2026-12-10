@@ -1,0 +1,4 @@
+# Zig's own FreeBSD libc headers carry RFC text; Zig is the toolchain that builds Ghostty, unpacked
+# from its official release (checked by sha256 and signature) and never installed.
+ghostty source: license-problem-non-free-RFC [zigamd64/lib/libc/include/generic-freebsd/netlink/netlink.h]
+ghostty source: license-problem-non-free-RFC [zigarm64/lib/libc/include/generic-freebsd/netlink/netlink.h]

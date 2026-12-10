@@ -1,0 +1,5 @@
+# Our packages the ghostty test installs alongside: dodo-theme ships the Chamarel-Night theme, and
+# needs the Chamarel packages it depends on.
+dodo-theme
+chamarel-theme
+adw-gtk3

@@ -1,0 +1,54 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: ghostty
+Source: https://ghostty.org (release tarballs at https://release.files.ghostty.org)
+Comment: The source holds three component tarballs. ghostty/ is Ghostty's signed release.
+ zigamd64/ and zigarm64/ are the official Zig releases for amd64 and arm64
+ (https://ziglang.org/download/), used to build Ghostty and not installed.
+ The build adds the dependencies Ghostty's build.zig.zon names, each fetched
+ by the hash written there; of those, glslang, SPIRV-Cross, simdutf, wuffs,
+ libxev, z2d and the Zig libraries are linked into the binary, and JetBrains
+ Mono and the Nerd Fonts symbols are embedded in it, each under its own
+ licence (MIT, Apache-2.0, BSD-3-Clause, OFL-1.1).
+
+Files: *
+Copyright: 2026 The Dodotux authors
+License: GPL-2+
+
+Files: ghostty/*
+Copyright: 2024 Mitchell Hashimoto, Ghostty contributors
+License: Expat
+
+Files: zigamd64/* zigarm64/*
+Copyright: Zig contributors
+License: Expat
+Comment: Zig's lib/ also carries the C libraries and headers it can target
+ (musl, glibc headers, mingw-w64, libc++, libunwind, compiler-rt), each
+ under its own licence, as listed in those files.
+
+License: Expat
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+ .
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+
+License: GPL-2+
+ This program is free software; you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation; either version 2 of the License, or
+ (at your option) any later version.
+ .
+ On Debian systems, the full text of the GNU General Public License
+ version 2 can be found in "/usr/share/common-licenses/GPL-2".

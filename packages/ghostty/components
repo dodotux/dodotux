@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+# The releases this package is built from, fetched and checked by packages/build.sh before the
+# build: "<name> <version> <url> <sha256>" a line, each unpacked into <name>/ of the source as a
+# component tarball. Ghostty's tarball is checked against its minisign signature (key in its
+# PACKAGING.md) before its sum is written here, Zig's against ziglang.org's key. Zig is not in Debian:
+# its official release for each architecture builds Ghostty and is not installed; its version is the
+# one Ghostty's build.zig.zon asks for (minimum_zig_version, same minor). A new release: change the
+# lines and name each in a new debian/changelog entry, with a new upstream version of this package.
+ghostty 1.4.0 https://release.files.ghostty.org/1.4.0/ghostty-1.4.0.tar.gz cb188ac6c3a8278d5fd7bfef15d8c017104c87f638b5560eb38024a71ae0f005
+zigamd64 0.17.1 https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+zigarm64 0.17.1 https://ziglang.org/download/0.17.1/zig-aarch64-linux-0.17.1.tar.xz a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795

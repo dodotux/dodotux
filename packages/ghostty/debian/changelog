@@ -1,0 +1,10 @@
+ghostty (1.4.0+dodotux1-1) unstable; urgency=medium
+
+  * Ghostty 1.4.0 for Dodotux Nest: ghostty 1.4.0, built with the official
+    Zig release it asks for, zigamd64 0.17.1 and zigarm64 0.17.1, as its
+    PACKAGING.md says for system packages. No change to Ghostty. Left out:
+    terminfo/g/ghostty (ncurses-term ships it), the Nautilus and Dolphin
+    extensions. The user unit is installed but not enabled: Ghostty starts
+    when a window is asked for, never at login.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Thu, 10 Dec 2026 21:00:00 +0400

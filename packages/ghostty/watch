@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+# How packages/watch.sh follows the components of this package (see rules() there).
+# Ghostty marks no GitHub release latest (only its pre-release "tip"): its versions are the tags
+# v<version>; its tags vt-<version> are libghostty-vt's, not Ghostty's.
+tags ghostty ghostty-org/ghostty v
+# Zig: the version a Ghostty release asks for, raised with it.
+with zigamd64 ghostty
+with zigarm64 ghostty

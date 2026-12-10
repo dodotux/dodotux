@@ -1,0 +1,58 @@
+#!/usr/bin/make -f
+# Ghostty, built as its PACKAGING.md says for system packages, with the official Zig release its
+# build.zig.zon asks for: zigamd64/ or zigarm64/ (component tarballs), used for the build only.
+include /usr/share/dpkg/architecture.mk
+include /usr/share/dpkg/pkg-info.mk
+
+zig_amd64 := zigamd64
+zig_arm64 := zigarm64
+ZIGDIR := $(CURDIR)/$(zig_$(DEB_HOST_ARCH))
+CACHE := $(CURDIR)/debian/zig-cache
+export ZIG_GLOBAL_CACHE_DIR := $(CACHE)
+export PATH := $(ZIGDIR):$(PATH)
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+	test -x "$(ZIGDIR)/zig" || { echo "no Zig for $(DEB_HOST_ARCH)" >&2; exit 1; }
+
+# The only step that needs the network: every dependency build.zig.zon names. Zig keeps each under
+# the hash build.zig.zon gives it, and the build asks for it by that hash, so a download that changed
+# is never built. glslang, SPIRV-Cross and simdutf are built from those copies: Debian's SPIRV-Cross
+# is of another line.
+override_dh_auto_build:
+	cd ghostty && ./nix/build-support/fetch-zig-cache.sh
+	sh debian/zig-cache-dirs.sh $(CACHE)/p
+
+override_dh_auto_install:
+	cd ghostty && DESTDIR=$(CURDIR)/debian/ghostty zig build --prefix /usr --system $(CACHE)/p \
+		-Doptimize=ReleaseFast -Dcpu=baseline -Dinstalled-exe-path=/usr/bin/ghostty \
+		-fno-sys=glslang -fno-sys=spirv-cross -fno-sys=simdutf
+	# ncurses-term ships terminfo/g/ghostty; xterm-ghostty is ours alone. The build leaves g/ empty
+	# (the alias is not installed), but the directory would still be ours. x/xterm-ghostty must stay:
+	# Ghostty finds its resources (themes, shell integration) by walking up to it from /usr/bin.
+	rm -f debian/ghostty/usr/share/terminfo/g/ghostty
+	rmdir debian/ghostty/usr/share/terminfo/g
+	# libghostty-vt, which the build always installs: Ghostty does not link it, and a library for
+	# others to build on would be a package of its own.
+	rm debian/ghostty/usr/lib/libghostty-vt.so* debian/ghostty/usr/lib/libghostty-vt.a
+	rm debian/ghostty/usr/share/pkgconfig/libghostty-vt*.pc
+	rmdir debian/ghostty/usr/share/pkgconfig
+	rm -r debian/ghostty/usr/include
+	# Zig writes a RUNPATH of the system's own library directory, which the loader searches anyway.
+	chrpath -d debian/ghostty/usr/bin/ghostty
+	# Zig installs some files (the themes) with the time 1970-01-01: they take the changelog's time.
+	find debian/ghostty ! -newermt '1980-01-01' -exec touch -h -d @$(SOURCE_DATE_EPOCH) {} +
+	# File-manager extensions for Nautilus and Dolphin: Dodo's file manager is Thunar.
+	rm -r debian/ghostty/usr/share/nautilus-python debian/ghostty/usr/share/kio
+
+override_dh_auto_test:
+
+override_dh_auto_clean:
+	rm -rf $(CACHE) ghostty/.zig-cache ghostty/zig-out
+
+# The user unit is WantedBy graphical-session.target: enabled, it would keep Ghostty running from
+# every login with no window. It is there for D-Bus activation, started when a window is asked for.
+override_dh_installsystemduser:
+	dh_installsystemduser --no-enable
