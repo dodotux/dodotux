@@ -124,10 +124,10 @@ if [ "$MODE" = global ]; then
 	key F5
 	check "under the lock a key binding allowed when locked still switches" "2" "$(cur)"
 	key F8; key F8
+	check "under the lock two next from 2 end on 1" "1" "$(cur)"
 	unlock
 	check "global: the layout back after the unlock" "0" "$(cur)"
 	check "global: last after the unlock is the one before the lock" "2" "$(rel last)"
-	kb set 2 >/dev/null
 	lock; touch "$RUN/ctl/die"; sleep 0.5
 	check "a locker gone without unlocking: still layoutOnLock" "1" "$(cur)"
 	lock; unlock

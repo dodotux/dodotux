@@ -21,8 +21,8 @@
 #     the greeter runs tuigreet with them, and on a virtual terminal first puts each login colour
 #     on the console entry tuigreet's colour names use (how the console shows them: by hand, in a VM);
 #   - Firefox ESR opens in compact density by default, and a user's own density wins;
-#   - mpv reads our defaults (hardware decoding when it can, the window kept at the end, at most 90 %
-#     of the screen), and the user's own mpv.conf wins;
+#   - mpv reads our defaults (hardware decoding when it can, at most 90 % of the screen) and ends by
+#     itself at the end of a file played from a terminal, and the user's own mpv.conf wins;
 #   - zram-generator reads our config (half of the RAM), and a file of the same name in /etc
 #     replaces it;
 #   - an upgrade leaves dpkg's vendor as the administrator set it, and a first configure without
@@ -254,6 +254,7 @@ got=$(mpv_opts "$h")
 mkdir -p "$h/.config/mpv" && echo 'hwdec=no' > "$h/.config/mpv/mpv.conf"
 got=$(mpv_opts "$h")
 [ "$got" = "hwdec=no keep-open=no autofit-larger=90%x90%" ] || fail "the user's own mpv.conf does not win: $got"
+[ "$(cat "$tmp/mpv.rc")" = 0 ] || fail "mpv with the user's own mpv.conf does not end by itself: exit $(cat "$tmp/mpv.rc")"
 
 echo "zram"
 gen=/usr/lib/systemd/system-generators/zram-generator
