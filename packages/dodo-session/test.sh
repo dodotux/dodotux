@@ -342,7 +342,7 @@ kcheck "the session target starts the polkit agent" 1 \
 	"$(grep -c '^Wants=.* dodo-polkit.service' /usr/lib/systemd/user/dodo-session.target)"
 agent=$(sed -n 's/^ExecStart=//p' /usr/lib/systemd/user/dodo-polkit.service)
 kcheck "dodo-polkit.service runs lxpolkit's agent" lxpolkit "$(dpkg-query -S "$agent" 2>/dev/null | cut -d: -f1)"
-kcheck "the session depends on lxpolkit 0.5.7, with no other agent in its place" 1 \
+kcheck "the session depends on lxpolkit 0.5.7, with no alternative in that Depends entry" 1 \
 	"$(dpkg-query -W -f='${Depends}' dodo-session | tr ',' '\n' | grep -c '^ *lxpolkit (>= 0\.5\.7)$')"
 [ "$kfail" = 0 ] || exit 1
 [ "$(grep -c 'name="output-name" type="string" value="HEADLESS-1"' "$p")" = 1 ]
