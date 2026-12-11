@@ -1,1 +1,2 @@
 usr/share/wayland-sessions/dodo.desktop usr/share/dodotux-nest/sessions/dodo.desktop
+usr/share/fontconfig/conf.avail/10-dodotux-nerd-symbols.conf etc/fonts/conf.d/10-dodotux-nerd-symbols.conf

@@ -39,6 +39,25 @@ case "$1" in
 				exit 1
 				;;
 		esac
+		# The fontconfig rule of fonts-nerd-symbols leaves conf.d for a name fontconfig does not
+		# read (it reads only *.conf): it appends the symbol fonts to hundreds of families with a
+		# strong binding, so text in such a family that is not installed was drawn by a symbol font,
+		# with empty glyphs. Ours (10-dodotux-nerd-symbols.conf) gives them to monospace text and
+		# the terminal font only. The diversion stands whether the package is installed or not: an
+		# install after this one puts its link under the diverted name, an earlier one has it moved.
+		nerd=/etc/fonts/conf.d/10-nerd-font-symbols.conf
+		nerd_owner=$(dpkg-divert --listpackage "$nerd")
+		case $nerd_owner in
+			dodotux-nest) ;;
+			"")
+				dpkg-divert --package dodotux-nest --add --rename \
+					--divert "$nerd.dodotux-nest" "$nerd"
+				;;
+			*)
+				echo "dodotux-nest: $nerd is diverted by $nerd_owner; remove that first" >&2
+				exit 1
+				;;
+		esac
 		;;
 esac
 

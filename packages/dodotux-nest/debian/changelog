@@ -1,3 +1,20 @@
+dodotux-nest (0.4.0) unstable; urgency=medium
+
+  * Recommend fonts-nerd-symbols, so that the symbols shell prompts and
+    file listings draw as icons show in the terminal, not as boxes.
+  * Divert its fontconfig rule out of /etc/fonts/conf.d and give the
+    symbol fonts (with Font Awesome, Material Design Icons and Codicons,
+    which it recommends) to monospace text, JetBrains Mono and JetBrains
+    Mono NL only, with a weak binding: its rule names hundreds of
+    families with a strong one, so text in a named family that is not
+    installed, such as Hack or Fira Code, fell to a symbol font and was
+    drawn invisible, and symbols such as the power sign left the text
+    fonts of the interface. Removing this package brings its rule back.
+  * The distribution logos of Nerd Fonts are in no font fontconfig sees
+    on Debian: a prompt that uses them still shows another sign.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Fri, 11 Dec 2026 21:30:00 +0400
+
 dodotux-nest (0.3.0) unstable; urgency=medium
 
   * mpv decodes video on the graphics card when it can (hwdec=auto-safe)

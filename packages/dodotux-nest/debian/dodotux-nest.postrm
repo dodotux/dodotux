@@ -40,6 +40,25 @@ case "$1" in
 		;;
 esac
 
+# The fontconfig rule of fonts-nerd-symbols comes back under its own name, when the diversion is
+# ours: on remove, on an aborted install, and on an aborted upgrade from a version that did not
+# divert it (before 0.4.0).
+nerd=/etc/fonts/conf.d/10-nerd-font-symbols.conf
+undivert_nerd() {
+	[ "$(dpkg-divert --listpackage "$nerd")" = dodotux-nest ] || return 0
+	dpkg-divert --package dodotux-nest --remove --rename --divert "$nerd.dodotux-nest" "$nerd"
+}
+case "$1" in
+	remove|abort-install|disappear)
+		undivert_nerd
+		;;
+	abort-upgrade)
+		if dpkg --compare-versions "${2:-}" lt 0.4.0; then
+			undivert_nerd
+		fi
+		;;
+esac
+
 #DEBHELPER#
 
 exit 0

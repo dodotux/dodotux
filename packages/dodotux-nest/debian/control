@@ -18,6 +18,7 @@ Depends: ${misc:Depends},
  greetd,
  systemd-zram-generator,
  tuigreet (>= 0.11),
+Recommends: fonts-nerd-symbols,
 Conflicts: dodobian-desktop
 Description: Dodotux Nest: the Dodotux desktop on Debian with the system's defaults
  Installs the Dodotux desktop and makes a Debian system Dodotux Nest:
@@ -34,6 +35,11 @@ Description: Dodotux Nest: the Dodotux desktop on Debian with the system's defau
     a user's own choice wins);
   - mpv decoding video on the graphics card when it can (/etc/mpv/mpv.conf;
     the user's own mpv.conf wins).
+  - the symbols shell prompts and file listings draw as icons, for monospace
+    text and JetBrains Mono, from fonts-nerd-symbols (recommended); its own
+    fontconfig rule, which hands any missing font of hundreds it names to
+    the symbol fonts, is diverted and comes back when this package is
+    removed.
  .
  GRUB keeps Debian's name (/etc/default/grub.d/dodotux.cfg), so its EFI
  directory and boot entry stay where Debian put them. Disks, swap

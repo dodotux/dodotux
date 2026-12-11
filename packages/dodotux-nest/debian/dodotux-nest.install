@@ -8,3 +8,4 @@ firefox/dodotux.js        etc/firefox-esr/
 mpv/mpv.conf              etc/mpv/
 greetd/dodotux-tuigreet.toml etc/greetd/
 greetd/greeter            usr/libexec/dodotux-nest/
+fontconfig/10-dodotux-nerd-symbols.conf usr/share/fontconfig/conf.avail/

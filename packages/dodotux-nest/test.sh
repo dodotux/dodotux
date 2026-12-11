@@ -21,6 +21,12 @@
 #     the greeter runs tuigreet with them, and on a virtual terminal first puts each login colour
 #     on the console entry tuigreet's colour names use (how the console shows them: by hand, in a VM);
 #   - Firefox ESR opens in compact density by default, and a user's own density wins;
+#   - the symbols for the terminal: dodotux-nest recommends fonts-nerd-symbols and diverts its
+#     fontconfig rule, so no symbol font is added to a named font that is not installed (Hack, Fira
+#     Code), while monospace text, JetBrains Mono and JetBrains Mono NL (the terminal font) have the
+#     symbol fonts after their own, weakly bound, and the terminal font draws a sign of every set
+#     with a symbol font; remove gives the package its rule back, and an install after the font
+#     moves the rule out;
 #   - mpv reads our defaults (hardware decoding when it can, at most 90 % of the screen, no
 #     keep-open) and ends by itself at the end of a file, and the user's own mpv.conf wins;
 #   - zram-generator reads our config (half of the RAM), and a file of the same name in /etc
@@ -340,6 +346,94 @@ case $(state dodotux-nest) in
 esac
 dpkg-divert --package someone-else --remove --no-rename --divert /usr/lib/os-release.other /usr/lib/os-release >/dev/null
 dpkg --purge dodotux-nest >/dev/null 2>&1 || true
+
+# The symbols for the terminal. fonts-nerd-symbols (recommended, installed here with its own
+# recommends, as apt does) brings a fontconfig rule that hands any missing font of hundreds it names
+# to the symbol fonts; Nest diverts it and gives the symbol fonts to monospace text and JetBrains
+# Mono only. What a rule does is asked of fontconfig itself (fc-pattern -c: the families it adds to a
+# pattern, and how strongly), not of the fonts it then picks: with as many fonts as here, a missing
+# rule hardly changes which font draws a sign. A character is drawn with the first font fontconfig
+# sorts for the pattern that has it, as pango picks one.
+echo "the symbols for the terminal"
+# The file of the first font sorted for PATTERN ($1) that has the code point $2 (hex); empty: none.
+first_with() {
+	fc-list -f '%{file}\n' ":charset=$2" >"$tmp/has" || fail "fc-list cannot list the fonts with U+$2"
+	fc-match -s -f '%{file}\n' "$1" >"$tmp/sorted" || fail "fc-match cannot sort the fonts for $1"
+	[ -s "$tmp/sorted" ] || fail "fc-match sorts no font for $1"
+	awk 'NR == FNR { has[$0] = 1; next } ($0 in has) { print; exit }' "$tmp/has" "$tmp/sorted"
+}
+# Whether a font file is one of the symbol fonts.
+symbol_font() {
+	case $1 in
+	/usr/share/fonts/truetype/nerd-fonts-symbols/* | /usr/share/fonts/opentype/font-awesome/* | \
+	/usr/share/fonts/truetype/materialdesignicons-webfont/* | /usr/share/fonts/truetype/codicons/*)
+		return 0 ;;
+	esac
+	return 1
+}
+nfail=0
+# LABEL, then "yes" or what was found instead.
+ncheck() { if [ "$2" = yes ]; then echo "ok   $1"; else echo "FAIL $1: $2"; nfail=1; fi; }
+# How fontconfig's rules add Symbols Nerd Font to PATTERN ($1): "s" (strong), "w" (weak) or nothing.
+symbols_binding() {
+	p=$(fc-pattern -c "$1" family) || fail "fc-pattern cannot apply the rules to $1"
+	printf '%s\n' "$p" | grep -o '"Symbols Nerd Font"([sw])' | head -n 1 | sed 's/.*(\(.\))$/\1/'
+}
+# No symbol font is added to families that are not installed (Hack, Fira Code): their text goes to
+# the text fonts that stand in for a missing one.
+missing_named_fonts() {
+	for fam in Hack "Fira Code"; do
+		b=$(symbols_binding "$fam") || exit 1
+		[ -z "$b" ] || { echo "the rules add Symbols Nerd Font to $fam ($b)"; return; }
+	done
+	echo yes
+}
+# The symbol fonts come after PATTERN's own families, weakly bound.
+symbols_after() {
+	b=$(symbols_binding "$1") || exit 1
+	case $b in w) echo yes ;; "") echo "no rule adds Symbols Nerd Font" ;; *) echo "Symbols Nerd Font is bound $b" ;; esac
+}
+
+recs=$(dpkg-deb -f /out/dodotux-nest_*.deb Recommends) || fail "cannot read dodotux-nest's recommends"
+case ", $recs," in
+*", fonts-nerd-symbols,"*) ncheck "dodotux-nest recommends fonts-nerd-symbols" yes ;;
+*) ncheck "dodotux-nest recommends fonts-nerd-symbols" "it recommends: $recs" ;;
+esac
+
+quiet dpkg -i /out/dodotux-nest_*.deb
+rc=0
+apt-get install -y -qq fontconfig fonts-nerd-symbols >"$tmp/fonts.log" 2>&1 || rc=$?
+[ "$rc" -eq 0 ] || { tail -n 20 "$tmp/fonts.log" >&2; fail "apt-get could not install fonts-nerd-symbols (exit $rc)"; }
+r=$(missing_named_fonts) || exit 1
+ncheck "text in a missing named font stays with a text font" "$r"
+r=$(symbols_after monospace) || exit 1
+ncheck "monospace text has the symbol fonts after its own" "$r"
+r=$(symbols_after "JetBrains Mono") || exit 1
+ncheck "JetBrains Mono has the symbol fonts after its own" "$r"
+r=$(symbols_after "JetBrains Mono NL:medium") || exit 1
+ncheck "JetBrains Mono NL, the terminal font, has the symbol fonts after its own" "$r"
+bad=""
+# Devicons, Seti, Font Awesome, Material Design, Codicons: the sets the package and its recommends bring.
+for cp in e702 e5ff f07b f0214 ea60; do
+	f=$(first_with "JetBrains Mono NL:medium" "$cp") || exit 1
+	symbol_font "$f" || bad="$bad U+$cp:${f:-none}"
+done
+ncheck "the terminal font draws a sign of every symbol set" "${bad:-yes}"
+
+quiet apt-get remove -y -qq dodotux-nest
+b=$(symbols_binding Hack) || exit 1
+if [ "$b" = s ]; then
+	ncheck "remove gives fonts-nerd-symbols its own rule back" yes
+else
+	ncheck "remove gives fonts-nerd-symbols its own rule back" "Hack gets Symbols Nerd Font bound '${b}', not strongly"
+fi
+# The font was there first: install moves its rule out.
+quiet dpkg -i /out/dodotux-nest_*.deb
+r=$(missing_named_fonts) || exit 1
+ncheck "install moves out the rule of a font installed before it" "$r"
+quiet apt-get remove -y -qq dodotux-nest
+dpkg --purge dodotux-nest >/dev/null 2>&1 || true
+[ "$nfail" -eq 0 ] || exit 1
 
 # The package of the old name, as the archive published it: the machine before the rename.
 echo "a machine with dodobian-desktop: fetch the package of the old name"
