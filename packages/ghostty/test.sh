@@ -8,7 +8,9 @@
 # from /usr/bin and giving the Dodo terminal's colours; zsh finding the completion; the notices of the
 # fetched dependencies. Then, headless under Debian's labwc with software GL: a window
 # opens, the shell in it has a working TERM, and Ghostty quits when its last window closes (no process
-# left behind). The memory of that window's process goes to /test-out/pss.txt for the ledger.
+# left behind); chamarel-night.css makes the title bar of tabs 33 px with Chamarel's close, and one tab
+# has no close button while two have theirs.
+# The memory of the first window's process goes to /test-out/pss.txt for the ledger.
 # Exit 0 when every check passes.
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
 failures=0
@@ -93,7 +95,7 @@ if [ ! -e /dev/udmabuf ]; then
 	exit
 fi
 apt-get install -y -qq --no-install-recommends labwc wlrctl dbus-daemon libgl1-mesa-dri libegl-mesa0 \
-	fonts-dejavu-core procps grim python3-minimal >/dev/null
+	fonts-dejavu-core procps grim python3-minimal libglib2.0-bin >/dev/null
 
 run=$tmp/run
 mkdir -p "$run/config" "$run/xdg"
@@ -114,7 +116,11 @@ gtk-titlebar-style = tabs
 gtk-custom-css = /usr/share/dodo/ghostty/chamarel-night.css
 window-titlebar-background = #ff00ff
 confirm-close-surface = false
+gtk-wide-tabs = false
 BAR
+# The tabs' close buttons painted green, to be seen (or not) on a shot.
+printf 'tabbar tab button.tab-close-button { color: #00ff00; }\n' >"$run/green-close.css"
+printf 'gtk-custom-css = %s\n' "$run/green-close.css" >>"$run/bar.conf"
 # The rows of the tallest magenta column of a PPM shot (magenta under the window's light top edge
 # counts: the edge is drawn over the bar; a line under the bar takes a row from it), and how many
 # pixels have the close colour. Given a third colour, only how many pixels have it: the terminal's
@@ -126,6 +132,15 @@ magic, dims, depth, px = data.split(b'\n', 3)
 w, h = map(int, dims.split())
 if len(px) != w * h * 3:
     sys.exit('a cut-short shot: %d bytes of pixels, %d wanted' % (len(px), w * h * 3))
+if len(sys.argv) > 3 and sys.argv[3] == 'greenxy':
+    # Where the green close buttons are: the mean column and row of their pixels (0 0 when none).
+    ps = [((i // 3) % w, (i // 3) // w) for i in range(0, len(px), 3) if px[i + 1] > 200 and px[i] < 80 and px[i + 2] < 80]
+    print(sum(p[0] for p in ps) // len(ps) if ps else 0, sum(p[1] for p in ps) // len(ps) if ps else 0)
+    sys.exit()
+if len(sys.argv) > 3 and sys.argv[3] == 'green':
+    # Pixels of the tab close buttons, painted green by the test's CSS.
+    print(sum(1 for i in range(0, len(px), 3) if px[i + 1] > 200 and px[i] < 80 and px[i + 2] < 80))
+    sys.exit()
 if len(sys.argv) > 3:
     ground = bytes.fromhex(sys.argv[3][1:])
     print(sum(1 for i in range(0, len(px), 3) if px[i:i + 3] == ground))
@@ -168,7 +183,7 @@ awk '/^Pss:/ { print $2 " kB" }' "/proc/$pid/smaps_rollup" >"$RUN/pss" 2>/dev/nu
 : >"$RUN/release"
 while kill -0 "$pid" 2>/dev/null; do left || break; sleep 0.2; done
 kill -0 "$pid" 2>/dev/null || echo yes >"$RUN/quit"
-ghostty --config-default-files=false --config-file="$RUN/bar.conf" \
+ghostty --gtk-single-instance=true --config-default-files=false --config-file="$RUN/bar.conf" \
 	--command="sh -c 'until [ -f $RUN/release-bar ]; do sleep 0.1; done'" >"$RUN/bar.log" 2>&1 &
 until seen; do left || break; sleep 0.2; done
 # Shoot until a shot shows a finished frame: the terminal's background drawn (at least 1000 pixels).
@@ -177,6 +192,37 @@ while left; do
 	grim -t ppm "$RUN/bar.ppm" 2>/dev/null || :
 	g=$(python3 -I "$RUN/bar.py" "$RUN/bar.ppm" "" "$ground" 2>/dev/null) || g=
 	case $g in '' | *[!0-9]*) ;; *) [ "$g" -lt 1000 ] || break ;; esac
+	sleep 0.5
+done
+# A second tab, through the window's action on D-Bus (one instance: the app owns its name); shoot
+# until a finished frame (the new tab's terminal drawn) shows the selected tab's close button, green.
+gdbus call --session --dest com.mitchellh.ghostty --object-path /com/mitchellh/ghostty/window/1 \
+	--method org.gtk.Actions.Activate new-tab '[]' '{}' >"$RUN/newtab.log" 2>&1 || :
+while left; do
+	grim -t ppm "$RUN/bar2.ppm" 2>/dev/null || :
+	g=$(python3 -I "$RUN/bar.py" "$RUN/bar2.ppm" "" "$ground" 2>/dev/null) || g=
+	c=$(python3 -I "$RUN/bar.py" "$RUN/bar2.ppm" "" green 2>/dev/null) || c=
+	case $g in '' | *[!0-9]*) g=0 ;; esac
+	case $c in '' | *[!0-9]*) c=0 ;; esac
+	[ "$g" -lt 1000 ] || [ "$c" -lt 10 ] || break
+	sleep 0.5
+done
+# Then the pointer over the first tab (a tab is at most 220 px wide and its close sits at its end, so
+# 260 px left of the second's close is the middle of the first): a tab not selected shows its close button under the pointer, and the rule for one tab must
+# not take it. Shoot until the green's mean has moved left; without the first's close, until the deadline.
+xy2=$(python3 -I "$RUN/bar.py" "$RUN/bar2.ppm" "" greenxy 2>/dev/null) || xy2="0 0"
+echo "$xy2" >"$RUN/green2"
+x2=${xy2% *} y2=${xy2#* }
+if [ "$x2" -gt 260 ]; then
+	wlrctl pointer move -10000 -10000
+	wlrctl pointer move "$((x2 - 260))" "$y2"
+fi
+while left; do
+	grim -t ppm "$RUN/bar3.ppm" 2>/dev/null || :
+	xy=$(python3 -I "$RUN/bar.py" "$RUN/bar3.ppm" "" greenxy 2>/dev/null) || xy="0 0"
+	x=${xy% *}
+	case $x in '' | *[!0-9]*) x=0 ;; esac
+	[ "$x" = 0 ] || [ "$x" -ge "$((x2 - 50))" ] || break
 	sleep 0.5
 done
 : >"$RUN/release-bar"
@@ -200,6 +246,22 @@ else bad "with chamarel-night.css the title bar holding the tabs is 33 px" "$tal
 case $coral in '' | *[!0-9]*) coral=0 ;; esac
 if [ -n "$close" ] && [ "$coral" -ge 20 ]; then ok "its close button is Chamarel's"
 else bad "its close button is Chamarel's" "'$close': $coral pixels of it"; fi
-[ ! -d /test-out ] || cp "$run/bar.ppm" "$run/bar.log" /test-out/ 2>/dev/null || :
+# dodo-theme's single-tab rule: one tab has no close button, two have theirs.
+g1=$(python3 -I "$run/bar.py" "$run/bar.ppm" "" green 2>&1) || g1=
+if [ "$g1" = 0 ]; then ok "one tab has no close button"
+else bad "one tab has no close button" "'$g1' green pixels"; fi
+g2=$(python3 -I "$run/bar.py" "$run/bar2.ppm" "" green 2>&1) || g2=
+case $g2 in '' | *[!0-9]*) g2=0 ;; esac
+if [ "$g2" -ge 10 ]; then ok "with two tabs the selected one has its close button"
+else bad "with two tabs the selected one has its close button" "$g2 green pixels; $(head -c 200 "$run/newtab.log" 2>/dev/null)"; fi
+# Both close buttons green on the last shot: their mean lies left of the second's alone.
+x2=$(cut -d' ' -f1 "$run/green2" 2>/dev/null) || x2=0
+xy3=$(python3 -I "$run/bar.py" "$run/bar3.ppm" "" greenxy 2>&1) || xy3="0 0"
+x3=${xy3% *}
+case $x2 in '' | *[!0-9]*) x2=0 ;; esac
+case $x3 in '' | *[!0-9]*) x3=0 ;; esac
+if [ "$x2" -gt 260 ] && [ "$x3" -gt 0 ] && [ "$x3" -lt "$((x2 - 50))" ]; then ok "with two tabs the first one shows its close button under the pointer"
+else bad "with two tabs the first one shows its close button under the pointer" "green at x $x3, the second's close at x $x2"; fi
+[ ! -d /test-out ] || cp "$run/bar.ppm" "$run/bar2.ppm" "$run/bar3.ppm" "$run/bar.log" /test-out/ 2>/dev/null || :
 echo "Ghostty with one window: PSS $(cat "$run/pss" 2>/dev/null || echo unknown)"
 [ "$failures" = 0 ]
