@@ -26,12 +26,13 @@ windowcontrols > button.close > image { background-color: #FFB2A0; color: #0E262
 windowcontrols > button.close:hover > image { background-color: #E8553A; color: #F5EFE3; }
 window:backdrop windowcontrols > button.close > image { background-color: #5E6B67; color: #0E2620; }
 /* One tab: no close button, as a window with one tab is the window, closed by its own button. A tab
-   box holds a separator and a tabboxchild for each tab, then two indicators: with one tab its
-   tabboxchild is the 2nd child and the 3rd from the end. libadwaita's own "single-tab" class is set
-   only while tabs expand (gtk-wide-tabs = false keeps free space in the bar to move the window by).
-   The button is shrunk to nothing, so it neither shows nor takes a click: libadwaita drives its
+   box holds a separator and a tabboxchild for each tab, then two indicators: exactly 4 children is one
+   tab, and its tabboxchild is then within the first two and within the last four, in whichever order a
+   reordered tab left the pair. Two tabs or more make 6 children or more, so a needed close button is
+   never hidden: at worst the rule misses and the button shows, as libadwaita draws it. (libadwaita's
+   own "single-tab" class is set only while tabs expand; gtk-wide-tabs = false keeps free space in the
+   bar to move the window by.) The button is shrunk to 1 px and not painted: libadwaita drives its
    opacity itself. */
-tabbar tabbox > tabboxchild:nth-child(2):nth-last-child(3) tab button.tab-close-button,
-tabbar tabbox.single-tab tab button.tab-close-button {
+tabbar tabbox > tabboxchild:nth-child(-n+2):nth-last-child(-n+4) tab button.tab-close-button {
   min-width: 0; min-height: 0; padding: 0; margin: 0; border: none; -gtk-icon-size: 1px; opacity: 0;
 }
