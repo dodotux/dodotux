@@ -46,6 +46,14 @@ override_dh_auto_install:
 	find debian/ghostty ! -newermt '1980-01-01' -exec touch -h -d @$(SOURCE_DATE_EPOCH) {} +
 	# File-manager extensions for Nautilus and Dolphin: Dodo's file manager is Thunar.
 	rm -r debian/ghostty/usr/share/nautilus-python debian/ghostty/usr/share/kio
+	# Debian's zsh reads completions from vendor-completions; site-functions under /usr is not on its
+	# fpath (it is built with /usr/local/share/zsh/site-functions).
+	mkdir -p debian/ghostty/usr/share/zsh/vendor-completions
+	mv debian/ghostty/usr/share/zsh/site-functions/_ghostty debian/ghostty/usr/share/zsh/vendor-completions/
+	rmdir debian/ghostty/usr/share/zsh/site-functions
+	# The notices of what the build fetched and built in: debian/copyright points there.
+	sh debian/third-party.sh $(CACHE)/p ghostty/build.zig.zon.json debian/third-party \
+		debian/ghostty/usr/share/doc/ghostty/third-party
 
 override_dh_auto_test:
 

@@ -5,6 +5,8 @@ ghostty (1.4.0+dodotux1-1) unstable; urgency=medium
     PACKAGING.md says for system packages. No change to Ghostty. Left out:
     terminfo/g/ghostty (ncurses-term ships it), the Nautilus and Dolphin
     extensions. The user unit is installed but not enabled: Ghostty starts
-    when a window is asked for, never at login.
+    when a window is asked for, never at login. The zsh completion goes to
+    vendor-completions, where Debian's zsh reads it. The notices of every
+    dependency the build fetches ship in /usr/share/doc/ghostty/third-party.
 
  -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Thu, 10 Dec 2026 21:00:00 +0400

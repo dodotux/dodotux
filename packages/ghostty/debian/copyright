@@ -6,9 +6,14 @@ Comment: The source holds three component tarballs. ghostty/ is Ghostty's signed
  (https://ziglang.org/download/), used to build Ghostty and not installed.
  The build adds the dependencies Ghostty's build.zig.zon names, each fetched
  by the hash written there; of those, glslang, SPIRV-Cross, simdutf, wuffs,
- libxev, z2d and the Zig libraries are linked into the binary, and JetBrains
- Mono and the Nerd Fonts symbols are embedded in it, each under its own
- licence (MIT, Apache-2.0, BSD-3-Clause, OFL-1.1).
+ highway, libxev, z2d, Dear ImGui and the Zig libraries are linked into the
+ binary, JetBrains Mono and the Nerd Fonts symbols are embedded in it, and the
+ iTerm2-Color-Schemes themes are installed with it, each under its own
+ licence (MIT, 0BSD, Apache-2.0, BSD-3-Clause, OFL-1.1 and others). The
+ notices of every one the build fetched are installed in
+ /usr/share/doc/ghostty/third-party/, one directory each, listed with its
+ source in README there; debian/third-party.sh collects them at build time
+ and stops the build when one has none.
 
 Files: *
 Copyright: 2026 The Dodotux authors

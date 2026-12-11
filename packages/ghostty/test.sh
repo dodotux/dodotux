@@ -5,7 +5,8 @@
 # Test of the ghostty package: run by packages/build.sh in the install-test container after it is
 # installed. What our packaging decides: terminfo (xterm-ghostty ours, ghostty left to ncurses-term),
 # the user unit shipped but not enabled; with dodo-theme (test-with), its theme Chamarel-Night found
-# from /usr/bin and giving the Dodo terminal's colours. Then, headless under Debian's labwc with software GL: a window
+# from /usr/bin and giving the Dodo terminal's colours; zsh finding the completion; the notices of the
+# fetched dependencies. Then, headless under Debian's labwc with software GL: a window
 # opens, the shell in it has a working TERM, and Ghostty quits when its last window closes (no process
 # left behind). The memory of that window's process goes to /test-out/pss.txt for the ledger.
 # Exit 0 when every check passes.
@@ -49,6 +50,34 @@ got=$(ghostty +show-config 2>"$tmp/show.err" | sed -n 's/^background = //p' | tr
 if [ "$got" = "$want" ]; then ok "Chamarel-Night gives Ghostty the background of the Dodo terminal"
 else bad "Chamarel-Night gives Ghostty the background of the Dodo terminal" "got '$got', want '$want' $(head -c 200 "$tmp/show.err")"; fi
 : >"$XDG_CONFIG_HOME/ghostty/config"
+
+# Zsh finds Ghostty's completion: Debian's zsh reads vendor-completions, not /usr/share/zsh/site-functions.
+apt-get install -y -qq --no-install-recommends zsh >/dev/null
+if zsh -fc 'for d in $fpath; do [[ -f $d/_ghostty ]] && exit 0; done; exit 1'; then ok "zsh finds Ghostty's completion"
+else bad "zsh finds Ghostty's completion" "$(grep '/zsh/' "$tmp/files" | tr '\n' ' ')"; fi
+
+# The notices of what the build fetched (debian/third-party.sh): a directory for each dependency README
+# lists, none empty; the notice written in debian/third-party for one that ships none (the themes);
+# the texts of a LICENSES/ directory (SPIRV-Cross's MIT, beside its Apache LICENSE).
+tp=/usr/share/doc/ghostty/third-party
+if [ -f "$tp/README" ]; then
+	listed=0 empty=
+	while IFS=' ' read -r dir src; do
+		case $src in http*://* | git+http*://*) ;; *) continue ;; esac
+		listed=$((listed + 1))
+		[ -n "$(ls -A "$tp/$dir" 2>/dev/null)" ] || empty="$empty $dir"
+	done <"$tp/README"
+	dirs=$(find "$tp" -mindepth 1 -maxdepth 1 -type d | wc -l)
+	if [ "$listed" -gt 0 ] && [ "$listed" = "$dirs" ] && [ -z "$empty" ]; then
+		ok "the notices of every fetched dependency ship, one directory each"
+	else bad "the notices of every fetched dependency ship, one directory each" "$listed listed, $dirs directories, empty:${empty:- none}"; fi
+else bad "the notices of every fetched dependency ship, one directory each" "no $tp/README"; fi
+if zcat -f "$tp/iterm2_themes/NOTICE" 2>/dev/null | grep -q 'Mark Badolato'; then
+	ok "the themes take the notice written for them"
+else bad "the themes take the notice written for them" "$(find "$tp/iterm2_themes" 2>&1 | head -c 200)"; fi
+if zcat -f "$tp"/spirv_cross/MIT.txt* 2>/dev/null | grep -q 'Permission is hereby granted'; then
+	ok "the texts of a LICENSES/ directory ship"
+else bad "the texts of a LICENSES/ directory ship" "$(find "$tp/spirv_cross" 2>&1 | tr '\n' ' ')"; fi
 
 # The headless run needs software GLES2 from /dev/udmabuf, as labwc's own test: on a developer's
 # machine without it the run is skipped; in CI it could not check (docs/shell.md 35).
@@ -105,10 +134,12 @@ print(tall, coral)
 BAR
 # The scenario runs inside labwc: Ghostty started as its desktop file starts it (one instance, no -e:
 # -e alone would make it quit after its window), running a command that records its TERM and whether
-# terminfo knows it, stays 3 s, and ends; its window must be there meanwhile, and the process gone after.
+# terminfo knows it, and ends when the scenario has looked for its window (the marker "release", at
+# most 30 s): a slow first frame cannot close the window before it is seen. The window must be there
+# meanwhile, and the process gone after.
 cat >"$run/scenario.sh" <<'EOF'
 ghostty --gtk-single-instance=true \
-	--command="sh -c 'printf \"%s\\n\" \"\$TERM\" >$RUN/term; infocmp \"\$TERM\" >/dev/null 2>&1 && echo yes >$RUN/terminfo; sleep 3'" \
+	--command="sh -c 'printf \"%s\\n\" \"\$TERM\" >$RUN/term; infocmp \"\$TERM\" >/dev/null 2>&1 && echo yes >$RUN/terminfo; n=0; until [ -f $RUN/release ]; do n=\$((n + 1)); [ \$n -le 300 ] || break; sleep 0.1; done'" \
 	>"$RUN/ghostty.log" 2>&1 &
 pid=$!
 echo "$pid" >"$RUN/pid"
@@ -116,8 +147,9 @@ n=0
 until wlrctl toplevel find app_id:com.mitchellh.ghostty 2>/dev/null; do
 	n=$((n + 1)); [ "$n" -le 100 ] || break; sleep 0.2
 done
-[ "$n" -le 100 ] && echo yes >"$RUN/window"
 awk '/^Pss:/ { print $2 " kB" }' "/proc/$pid/smaps_rollup" >"$RUN/pss" 2>/dev/null || :
+[ "$n" -gt 100 ] || echo yes >"$RUN/window"
+: >"$RUN/release"
 n=0
 while kill -0 "$pid" 2>/dev/null; do
 	n=$((n + 1)); [ "$n" -le 75 ] || break; sleep 0.2
@@ -129,8 +161,16 @@ n=0
 until wlrctl toplevel find app_id:com.mitchellh.ghostty 2>/dev/null; do
 	n=$((n + 1)); [ "$n" -le 100 ] || break; sleep 0.2
 done
-sleep 2
-grim -t ppm "$RUN/bar.ppm" 2>/dev/null || :
+# Shoot until the bar is drawn (magenta on the shot), at most 10 times a second apart: a slow first
+# frame is waited for, not measured.
+k=0
+while :; do
+	sleep 1
+	grim -t ppm "$RUN/bar.ppm" 2>/dev/null || :
+	m=$(python3 -I "$RUN/bar.py" "$RUN/bar.ppm" "" 2>/dev/null) || m=
+	case $m in [1-9]*) break ;; esac
+	k=$((k + 1)); [ "$k" -lt 10 ] || break
+done
 kill "$bar" 2>/dev/null || :
 labwc --exit
 EOF
