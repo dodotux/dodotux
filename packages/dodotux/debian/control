@@ -26,6 +26,7 @@ Recommends: accountsservice,
  blueman,
  brightnessctl,
  firefox-esr | x-www-browser,
+ fonts-nerd-symbols,
  fonts-noto-color-emoji,
  galculator,
  gnome-keyring,
@@ -62,8 +63,9 @@ Description: classic desktop on Wayland, the Dodotux desktop as a whole
  Xwayland. It recommends the everyday programs: a terminal, a text
  editor, an image viewer, an archive manager, a browser, a calculator,
  settings for sound, displays and Bluetooth, the commands programs
- expect: pkexec, pactl and brightnessctl, and for video: the mpv player
- (with mpv-mpris for the media keys), codecs for GStreamer, VA-API
+ expect: pkexec, pactl and brightnessctl, the symbols that shell prompts
+ and file listings draw as icons in the terminal, and for video: the mpv
+ player (with mpv-mpris for the media keys), codecs for GStreamer, VA-API
  drivers for Intel graphics (Mesa brings the others) and vainfo.
  .
  The login screen is left to the system; dodotux-nest brings one.
