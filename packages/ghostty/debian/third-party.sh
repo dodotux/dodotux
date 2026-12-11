@@ -19,6 +19,7 @@ p=$1 zon=$2 notes=$3 dest=$4
 command -v jq >/dev/null || { echo "third-party: jq is missing: cannot read $zon" >&2; exit 2; }
 [ -d "$p" ] || { echo "third-party: no $p: nothing was fetched" >&2; exit 2; }
 [ -f "$zon" ] || { echo "third-party: no $zon" >&2; exit 2; }
+jq -e 'type == "object"' "$zon" >/dev/null 2>&1 || { echo "third-party: cannot read $zon as a JSON object: notices not collected" >&2; exit 2; }
 mkdir -p "$dest"
 index=$dest/README
 printf '%s\n%s\n\n' "Notices of the dependencies Ghostty's build fetched (build.zig.zon), one directory each." \

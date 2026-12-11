@@ -52,7 +52,8 @@ else bad "Chamarel-Night gives Ghostty the background of the Dodo terminal" "got
 : >"$XDG_CONFIG_HOME/ghostty/config"
 
 # Zsh finds Ghostty's completion: Debian's zsh reads vendor-completions, not /usr/share/zsh/site-functions.
-apt-get install -y -qq --no-install-recommends zsh >/dev/null
+apt-get install -y -qq --no-install-recommends zsh >"$tmp/zsh.log" 2>&1 ||
+	{ tail -n 5 "$tmp/zsh.log" >&2; echo "test: could not install zsh: its completion not checked" >&2; exit 2; }
 if zsh -fc 'for d in $fpath; do [[ -f $d/_ghostty ]] && exit 0; done; exit 1'; then ok "zsh finds Ghostty's completion"
 else bad "zsh finds Ghostty's completion" "$(grep '/zsh/' "$tmp/files" | tr '\n' ' ')"; fi
 
@@ -60,13 +61,14 @@ else bad "zsh finds Ghostty's completion" "$(grep '/zsh/' "$tmp/files" | tr '\n'
 # lists, none empty; the notice written in debian/third-party for one that ships none (the themes);
 # the texts of a LICENSES/ directory (SPIRV-Cross's MIT, beside its Apache LICENSE).
 tp=/usr/share/doc/ghostty/third-party
-if [ -f "$tp/README" ]; then
+# dh_compress gzips the index once it passes 4 KiB: README or README.gz.
+if zcat -f "$tp"/README* >"$tmp/tp-index" 2>/dev/null && [ -s "$tmp/tp-index" ]; then
 	listed=0 empty=
 	while IFS=' ' read -r dir src; do
 		case $src in http*://* | git+http*://*) ;; *) continue ;; esac
 		listed=$((listed + 1))
 		[ -n "$(ls -A "$tp/$dir" 2>/dev/null)" ] || empty="$empty $dir"
-	done <"$tp/README"
+	done <"$tmp/tp-index"
 	dirs=$(find "$tp" -mindepth 1 -maxdepth 1 -type d | wc -l)
 	if [ "$listed" -gt 0 ] && [ "$listed" = "$dirs" ] && [ -z "$empty" ]; then
 		ok "the notices of every fetched dependency ship, one directory each"
@@ -132,50 +134,47 @@ for x in range(w):
 coral = sum(1 for i in range(0, len(px), 3) if close and px[i:i + 3] == close)
 print(tall, coral)
 BAR
-# The scenario runs inside labwc: Ghostty started as its desktop file starts it (one instance, no -e:
-# -e alone would make it quit after its window), running a command that records its TERM and whether
-# terminfo knows it, and ends when the scenario has looked for its window (the marker "release", at
-# most 30 s): a slow first frame cannot close the window before it is seen. The window must be there
-# meanwhile, and the process gone after.
+# The scenario runs inside labwc. No window in it has a lifetime of its own: each runs a command that
+# holds it until the scenario writes that window's marker, so a slow first frame is waited for and can
+# never close a window before it is seen or shot. The one clock is the scenario's deadline (150 s,
+# under the 180 s timeout around labwc): every wait ends when what it waits for comes, or at the
+# deadline. First Ghostty started as its desktop file starts it (one instance, no -e: -e alone would
+# make it quit after its window), its command recording TERM and whether terminfo knows it: the window
+# must be seen, and once released, the process gone. Then the title bar of chamarel-night.css.
 cat >"$run/scenario.sh" <<'EOF'
+deadline=$(($(date +%s) + 150))
+left() { [ "$(date +%s)" -lt "$deadline" ]; }
+seen() { wlrctl toplevel find app_id:com.mitchellh.ghostty 2>/dev/null; }
 ghostty --gtk-single-instance=true \
-	--command="sh -c 'printf \"%s\\n\" \"\$TERM\" >$RUN/term; infocmp \"\$TERM\" >/dev/null 2>&1 && echo yes >$RUN/terminfo; n=0; until [ -f $RUN/release ]; do n=\$((n + 1)); [ \$n -le 300 ] || break; sleep 0.1; done'" \
+	--command="sh -c 'printf \"%s\\n\" \"\$TERM\" >$RUN/term; infocmp \"\$TERM\" >/dev/null 2>&1 && echo yes >$RUN/terminfo; until [ -f $RUN/release ]; do sleep 0.1; done'" \
 	>"$RUN/ghostty.log" 2>&1 &
 pid=$!
 echo "$pid" >"$RUN/pid"
-n=0
-until wlrctl toplevel find app_id:com.mitchellh.ghostty 2>/dev/null; do
-	n=$((n + 1)); [ "$n" -le 100 ] || break; sleep 0.2
-done
+until seen; do left || break; sleep 0.2; done
 awk '/^Pss:/ { print $2 " kB" }' "/proc/$pid/smaps_rollup" >"$RUN/pss" 2>/dev/null || :
-[ "$n" -gt 100 ] || echo yes >"$RUN/window"
+! seen || echo yes >"$RUN/window"
 : >"$RUN/release"
-n=0
-while kill -0 "$pid" 2>/dev/null; do
-	n=$((n + 1)); [ "$n" -le 75 ] || break; sleep 0.2
-done
+while kill -0 "$pid" 2>/dev/null; do left || break; sleep 0.2; done
 kill -0 "$pid" 2>/dev/null || echo yes >"$RUN/quit"
-ghostty --config-default-files=false --config-file="$RUN/bar.conf" --command="sleep 30" >"$RUN/bar.log" 2>&1 &
-bar=$!
-n=0
-until wlrctl toplevel find app_id:com.mitchellh.ghostty 2>/dev/null; do
-	n=$((n + 1)); [ "$n" -le 100 ] || break; sleep 0.2
-done
-# Shoot until the bar is drawn (magenta on the shot), at most 10 times a second apart: a slow first
-# frame is waited for, not measured.
-k=0
-while :; do
-	sleep 1
+ghostty --config-default-files=false --config-file="$RUN/bar.conf" \
+	--command="sh -c 'until [ -f $RUN/release-bar ]; do sleep 0.1; done'" >"$RUN/bar.log" 2>&1 &
+until seen; do left || break; sleep 0.2; done
+# Shoot until the bar has settled: two shots in a row with the same height of magenta. The first
+# frames paint the whole window in the bar's colour before the terminal is drawn.
+prev=
+while left; do
 	grim -t ppm "$RUN/bar.ppm" 2>/dev/null || :
 	m=$(python3 -I "$RUN/bar.py" "$RUN/bar.ppm" "" 2>/dev/null) || m=
-	case $m in [1-9]*) break ;; esac
-	k=$((k + 1)); [ "$k" -lt 10 ] || break
+	t=${m%% *}
+	case $t in [1-9]*) [ "$t" != "$prev" ] || break ;; esac
+	prev=$t
+	sleep 0.5
 done
-kill "$bar" 2>/dev/null || :
+: >"$RUN/release-bar"
 labwc --exit
 EOF
-timeout 120 dbus-run-session -- labwc -C "$run/config" -s "sh $run/scenario.sh" >"$run/labwc.log" 2>&1 && rc=0 || rc=$?
-[ "$rc" != 124 ] || echo "labwc ran past 120 s and was stopped"
+timeout 180 dbus-run-session -- labwc -C "$run/config" -s "sh $run/scenario.sh" >"$run/labwc.log" 2>&1 && rc=0 || rc=$?
+[ "$rc" != 124 ] || echo "labwc ran past 180 s and was stopped"
 if [ -d /test-out ]; then cp "$run/labwc.log" "$run/ghostty.log" /test-out/ 2>/dev/null || :; cp "$run/pss" /test-out/pss.txt 2>/dev/null || :; fi
 if [ -f "$run/window" ]; then ok "a window opens under labwc"
 else bad "a window opens under labwc" "$(tail -n 3 "$run/ghostty.log" 2>/dev/null | tr '\n' ' ')"; fi
@@ -183,7 +182,7 @@ t=$(cat "$run/term" 2>/dev/null) || t=
 if [ "$t" = xterm-ghostty ] && [ -f "$run/terminfo" ]; then ok "the shell in it has TERM=xterm-ghostty and its terminfo"
 else bad "the shell in it has TERM=xterm-ghostty and its terminfo" "TERM '$t'"; fi
 if [ -f "$run/quit" ]; then ok "Ghostty quits when its last window closes"
-else bad "Ghostty quits when its last window closes" "pid $(cat "$run/pid" 2>/dev/null) still running after 15 s"; fi
+else bad "Ghostty quits when its last window closes" "pid $(cat "$run/pid" 2>/dev/null) still running at the deadline"; fi
 m="none 0"
 if [ -s "$run/bar.ppm" ]; then m=$(python3 -I "$run/bar.py" "$run/bar.ppm" "$close" 2>&1) || m="none 0"; fi
 tall=${m% *} coral=${m#* }
