@@ -103,7 +103,7 @@ message about a rate limit or abuse detection), which stops the asking at once; 
 a project (no answer, a server error, a 403 or 200 whose body is not a JSON answer), which fails the
 side once all projects were asked, naming them. A 403 is about the project only when GitHub says why
 in a message and nothing in it is a rate limit. When every project asked (two at least) answers as
-gone, refused or blocked, that is GitHub or our token, not them: the side fails, no issue is opened.
+gone, empty, refused or blocked, that is GitHub or our token, not them: the side fails, no issue is opened.
 Both sides read our archive's Sources (the upstream side for the rebuilds it follows), so our archive
 being down stops both. Until a rebuild is released, the archive's pin keeps users on our
 older build (see [apt/README.md](../apt/README.md)): the watch is what keeps that short. Its tests,

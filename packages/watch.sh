@@ -453,9 +453,9 @@ watch_upstream() {
 	rm -f "$work/auth"
 	[ -z "$failed" ] || die "GitHub failed for$failed (the others were asked): the upstream side could not check"
 	# Different projects do not all go away on the same day: when every one asked (two at least)
-	# answered as gone, refused or blocked, the answer is about GitHub or our token, not them.
+	# answered as gone, empty, refused or blocked, the answer is about GitHub or our token, not them.
 	if [ "$asked" -ge 2 ] && [ "$refused" = "$asked" ]; then
-		die "all $asked projects answered as gone, refused or blocked: GitHub's or our token's, not theirs: could not check"
+		die "all $asked projects answered as gone, empty, refused or blocked: GitHub's or our token's, not theirs: could not check"
 	fi
 }
 
