@@ -1,3 +1,11 @@
+dodo-theme (0.7.1) unstable; urgency=medium
+
+  * Ghostty's title bar: a window with one tab shows no close button on its
+    tab (the window's own button closes it); with two tabs or more each tab
+    has its close button again.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Fri, 11 Dec 2026 14:20:00 +0400
+
 dodo-theme (0.7.0) unstable; urgency=medium
 
   * Chamarel-Night for Ghostty: the colours of the Dodo terminal (the roles
