@@ -191,14 +191,14 @@ ground=$(cat "$RUN/ground")
 while left; do
 	grim -t ppm "$RUN/bar.ppm" 2>/dev/null || :
 	g=$(python3 -I "$RUN/bar.py" "$RUN/bar.ppm" "" "$ground" 2>/dev/null) || g=
-	case $g in '' | *[!0-9]*) ;; *) [ "$g" -lt 1000 ] || break ;; esac
+	case $g in '' | *[!0-9]*) ;; *) [ "$g" -lt 1000 ] || { echo yes >"$RUN/bar-finished"; break; } ;; esac
 	sleep 0.5
 done
 # A second tab, through the window's action on D-Bus (one instance: the app owns its name); shoot
 # until a finished frame (the new tab's terminal drawn) shows the selected tab's close button, green.
-gdbus call --session --dest com.mitchellh.ghostty --object-path /com/mitchellh/ghostty/window/1 \
-	--method org.gtk.Actions.Activate new-tab '[]' '{}' >"$RUN/newtab.log" 2>&1 || :
-while left; do
+gdbus call --session --timeout 10 --dest com.mitchellh.ghostty --object-path /com/mitchellh/ghostty/window/1 \
+	--method org.gtk.Actions.Activate new-tab '[]' '{}' >"$RUN/newtab.log" 2>&1 && echo yes >"$RUN/newtab-ok"
+while [ -f "$RUN/newtab-ok" ] && left; do
 	grim -t ppm "$RUN/bar2.ppm" 2>/dev/null || :
 	g=$(python3 -I "$RUN/bar.py" "$RUN/bar2.ppm" "" "$ground" 2>/dev/null) || g=
 	c=$(python3 -I "$RUN/bar.py" "$RUN/bar2.ppm" "" green 2>/dev/null) || c=
@@ -207,17 +207,18 @@ while left; do
 	[ "$g" -lt 1000 ] || [ "$c" -lt 10 ] || break
 	sleep 0.5
 done
-# Then the pointer over the first tab (a tab is at most 220 px wide and its close sits at its end, so
-# 260 px left of the second's close is the middle of the first): a tab not selected shows its close button under the pointer, and the rule for one tab must
+# Then the pointer over the first tab: tabs are at most 215 px wide, 220 apart, each close at its tab's
+# end, so 260 px left of the second's close lies on the first while tabs are wider than ~135 px (a
+# window of ~650 px or more; Ghostty opens at 800): a tab not selected shows its close button under the pointer, and the rule for one tab must
 # not take it. Shoot until the green's mean has moved left; without the first's close, until the deadline.
 xy2=$(python3 -I "$RUN/bar.py" "$RUN/bar2.ppm" "" greenxy 2>/dev/null) || xy2="0 0"
 echo "$xy2" >"$RUN/green2"
 x2=${xy2% *} y2=${xy2#* }
-if [ "$x2" -gt 260 ]; then
+if [ -f "$RUN/newtab-ok" ] && [ "$x2" -gt 260 ]; then
 	wlrctl pointer move -10000 -10000
 	wlrctl pointer move "$((x2 - 260))" "$y2"
 fi
-while left; do
+while [ -f "$RUN/newtab-ok" ] && left; do
 	grim -t ppm "$RUN/bar3.ppm" 2>/dev/null || :
 	xy=$(python3 -I "$RUN/bar.py" "$RUN/bar3.ppm" "" greenxy 2>/dev/null) || xy="0 0"
 	x=${xy% *}
@@ -248,20 +249,27 @@ if [ -n "$close" ] && [ "$coral" -ge 20 ]; then ok "its close button is Chamarel
 else bad "its close button is Chamarel's" "'$close': $coral pixels of it"; fi
 # dodo-theme's single-tab rule: one tab has no close button, two have theirs.
 g1=$(python3 -I "$run/bar.py" "$run/bar.ppm" "" green 2>&1) || g1=
-if [ "$g1" = 0 ]; then ok "one tab has no close button"
+if [ ! -f "$run/bar-finished" ]; then bad "one tab has no close button" "no finished frame was shot"
+elif [ "$g1" = 0 ]; then ok "one tab has no close button"
 else bad "one tab has no close button" "'$g1' green pixels"; fi
-g2=$(python3 -I "$run/bar.py" "$run/bar2.ppm" "" green 2>&1) || g2=
-case $g2 in '' | *[!0-9]*) g2=0 ;; esac
-if [ "$g2" -ge 10 ]; then ok "with two tabs the selected one has its close button"
-else bad "with two tabs the selected one has its close button" "$g2 green pixels; $(head -c 200 "$run/newtab.log" 2>/dev/null)"; fi
-# Both close buttons green on the last shot: their mean lies left of the second's alone.
-x2=$(cut -d' ' -f1 "$run/green2" 2>/dev/null) || x2=0
-xy3=$(python3 -I "$run/bar.py" "$run/bar3.ppm" "" greenxy 2>&1) || xy3="0 0"
-x3=${xy3% *}
-case $x2 in '' | *[!0-9]*) x2=0 ;; esac
-case $x3 in '' | *[!0-9]*) x3=0 ;; esac
-if [ "$x2" -gt 260 ] && [ "$x3" -gt 0 ] && [ "$x3" -lt "$((x2 - 50))" ]; then ok "with two tabs the first one shows its close button under the pointer"
-else bad "with two tabs the first one shows its close button under the pointer" "green at x $x3, the second's close at x $x2"; fi
+if [ -f "$run/newtab-ok" ]; then ok "a second tab opens over D-Bus"
+else bad "a second tab opens over D-Bus" "$(head -c 300 "$run/newtab.log" 2>/dev/null)"; fi
+if [ -f "$run/newtab-ok" ]; then
+	g2=$(python3 -I "$run/bar.py" "$run/bar2.ppm" "" green 2>&1) || g2=
+	case $g2 in '' | *[!0-9]*) g2=0 ;; esac
+	if [ "$g2" -ge 10 ]; then ok "with two tabs the selected one has its close button"
+	else bad "with two tabs the selected one has its close button" "$g2 green pixels; $(head -c 200 "$run/newtab.log" 2>/dev/null)"; fi
+	# The first's close shows under the pointer: the green's mean lies left of the second's close.
+	x2=$(cut -d' ' -f1 "$run/green2" 2>/dev/null) || x2=0
+	xy3=$(python3 -I "$run/bar.py" "$run/bar3.ppm" "" greenxy 2>&1) || xy3="0 0"
+	x3=${xy3% *}
+	case $x2 in '' | *[!0-9]*) x2=0 ;; esac
+	case $x3 in '' | *[!0-9]*) x3=0 ;; esac
+	if [ "$x2" -gt 260 ] && [ "$x3" -gt 0 ] && [ "$x3" -lt "$((x2 - 50))" ]; then ok "with two tabs the first one shows its close button under the pointer"
+	else bad "with two tabs the first one shows its close button under the pointer" "green at x $x3, the second's close at x $x2"; fi
+else
+	echo "SKIP the two-tab checks: no second tab"
+fi
 [ ! -d /test-out ] || cp "$run/bar.ppm" "$run/bar2.ppm" "$run/bar3.ppm" "$run/bar.log" /test-out/ 2>/dev/null || :
 echo "Ghostty with one window: PSS $(cat "$run/pss" 2>/dev/null || echo unknown)"
 [ "$failures" = 0 ]
