@@ -93,7 +93,7 @@ has_packages() {
 # retry-after. Returns:
 #   0  a 200: the caller reads the body;
 #   1  about the project (a finding): the repository gone or blocked, or nothing there (404, 410,
-#      451), a 403 with a JSON message and no sign of a limit (in its headers or its message);
+#      451; 409: an empty repository, whose git data GitHub cannot read), a 403 with a JSON message and no sign of a limit (in its headers or its message);
 #   2  GitHub failed for this project (no answer, a server error, a 403 without a readable message):
 #      ask the others, then fail the side;
 #   3  GitHub limits us: asking more is pointless, fail the side now.
@@ -125,7 +125,7 @@ ask() {
 			return 2
 		fi
 		echo "watch: $github refuses $2 (403: $(shown "$message"))" >&2; return 1 ;;
-	404 | 410 | 451) echo "watch: $github has no $2 ($code)" >&2; return 1 ;;
+	404 | 409 | 410 | 451) echo "watch: $github has no $2 ($code)" >&2; return 1 ;;
 	*) echo "watch: $github answered $code for $2" >&2; return 2 ;;
 	esac
 }

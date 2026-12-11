@@ -369,6 +369,10 @@ echo 404 >"$gt.status"
 tag c/kora v2.0
 check "tags: the repository gone (404): unreadable, the others still asked" upstream 1 "unreadable gho:gho v1.0 -
 upstream comp:kora v1.0 v2.0"
+echo 409 >"$gt.status"
+tag c/kora v2.0
+check "tags: an empty repository (409): unreadable, the others still asked" upstream 1 "unreadable gho:gho v1.0 -
+upstream comp:kora v1.0 v2.0"
 printf '429\n--\n{}\n' >"$gt.status"
 check "tags: GitHub limiting us: could not check" upstream 2 ""
 errwant="GitHub failed for gho:gho (the others were asked)"
