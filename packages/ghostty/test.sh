@@ -124,6 +124,10 @@ import sys
 data = open(sys.argv[1], 'rb').read()
 magic, dims, depth, px = data.split(b'\n', 3)
 w, h = map(int, dims.split())
+if len(sys.argv) > 3:
+    ground = bytes.fromhex(sys.argv[3][1:])
+    print(sum(1 for i in range(0, len(px), 3) if px[i:i + 3] == ground))
+    sys.exit()
 close = bytes.fromhex(sys.argv[2][1:]) if len(sys.argv) > 2 and sys.argv[2] else None
 tall = 0
 for x in range(w):
@@ -132,10 +136,6 @@ for x in range(w):
         r, g, b = px[(y * w + x) * 3:(y * w + x) * 3 + 3]
         n += r > 200 and g < 60 and b > 200
     tall = max(tall, n)
-if len(sys.argv) > 3:
-    ground = bytes.fromhex(sys.argv[3][1:])
-    print(sum(1 for i in range(0, len(px), 3) if px[i:i + 3] == ground))
-    sys.exit()
 coral = sum(1 for i in range(0, len(px), 3) if close and px[i:i + 3] == close)
 print(tall, coral)
 BAR
