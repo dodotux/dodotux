@@ -183,7 +183,6 @@ packages/dodotux/debian/copyright                                               
 packages/dodotux/debian/rules                                                           packaging
 packages/dodotux/debian/source/format                                                   packaging
 packages/dodotux/test-with                                                              build
-packages/dodotux/test.sh                                                                test
 
 # dodotux-archive-keyring
 packages/dodotux-archive-keyring/apt/dodotux.pref                                       config apt
