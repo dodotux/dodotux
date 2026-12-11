@@ -124,6 +124,8 @@ import sys
 data = open(sys.argv[1], 'rb').read()
 magic, dims, depth, px = data.split(b'\n', 3)
 w, h = map(int, dims.split())
+if len(px) != w * h * 3:
+    sys.exit('a cut-short shot: %d bytes of pixels, %d wanted' % (len(px), w * h * 3))
 if len(sys.argv) > 3:
     ground = bytes.fromhex(sys.argv[3][1:])
     print(sum(1 for i in range(0, len(px), 3) if px[i:i + 3] == ground))
