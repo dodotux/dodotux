@@ -73,7 +73,7 @@ if zcat -f "$tp"/README* >"$tmp/tp-index" 2>/dev/null && [ -s "$tmp/tp-index" ];
 	if [ "$listed" -gt 0 ] && [ "$listed" = "$dirs" ] && [ -z "$empty" ]; then
 		ok "the notices of every fetched dependency ship, one directory each"
 	else bad "the notices of every fetched dependency ship, one directory each" "$listed listed, $dirs directories, empty:${empty:- none}"; fi
-else bad "the notices of every fetched dependency ship, one directory each" "no $tp/README"; fi
+else bad "the notices of every fetched dependency ship, one directory each" "no readable index $tp/README or README.gz"; fi
 if zcat -f "$tp/iterm2_themes/NOTICE" 2>/dev/null | grep -q 'Mark Badolato'; then
 	ok "the themes take the notice written for them"
 else bad "the themes take the notice written for them" "$(find "$tp/iterm2_themes" 2>&1 | head -c 200)"; fi
@@ -117,7 +117,8 @@ confirm-close-surface = false
 BAR
 # The rows of the tallest magenta column of a PPM shot (magenta under the window's light top edge
 # counts: the edge is drawn over the bar; a line under the bar takes a row from it), and how many
-# pixels have the close colour.
+# pixels have the close colour. Given a third colour, only how many pixels have it: the terminal's
+# background, which tells a finished frame (the scenario's wait).
 cat >"$run/bar.py" <<'BAR'
 import sys
 data = open(sys.argv[1], 'rb').read()
@@ -131,9 +132,18 @@ for x in range(w):
         r, g, b = px[(y * w + x) * 3:(y * w + x) * 3 + 3]
         n += r > 200 and g < 60 and b > 200
     tall = max(tall, n)
+if len(sys.argv) > 3:
+    ground = bytes.fromhex(sys.argv[3][1:])
+    print(sum(1 for i in range(0, len(px), 3) if px[i:i + 3] == ground))
+    sys.exit()
 coral = sum(1 for i in range(0, len(px), 3) if close and px[i:i + 3] == close)
 print(tall, coral)
 BAR
+# A frame is finished when the terminal is drawn: Chamarel-Night's background on the shot. The first
+# frames paint the whole window in the bar's colour, with no terminal in it.
+ground=$(sed -n 's/^background = \(#[0-9A-Fa-f]\{6\}\)$/\1/p' /usr/share/ghostty/themes/Chamarel-Night)
+case $ground in '#'??????) ;; *) echo "test: no background in Chamarel-Night: cannot tell a finished frame" >&2; exit 2 ;; esac
+echo "$ground" >"$run/ground"
 # The scenario runs inside labwc. No window in it has a lifetime of its own: each runs a command that
 # holds it until the scenario writes that window's marker, so a slow first frame is waited for and can
 # never close a window before it is seen or shot. The one clock is the scenario's deadline (150 s,
@@ -159,15 +169,12 @@ kill -0 "$pid" 2>/dev/null || echo yes >"$RUN/quit"
 ghostty --config-default-files=false --config-file="$RUN/bar.conf" \
 	--command="sh -c 'until [ -f $RUN/release-bar ]; do sleep 0.1; done'" >"$RUN/bar.log" 2>&1 &
 until seen; do left || break; sleep 0.2; done
-# Shoot until the bar has settled: two shots in a row with the same height of magenta. The first
-# frames paint the whole window in the bar's colour before the terminal is drawn.
-prev=
+# Shoot until a shot shows a finished frame: the terminal's background drawn (at least 1000 pixels).
+ground=$(cat "$RUN/ground")
 while left; do
 	grim -t ppm "$RUN/bar.ppm" 2>/dev/null || :
-	m=$(python3 -I "$RUN/bar.py" "$RUN/bar.ppm" "" 2>/dev/null) || m=
-	t=${m%% *}
-	case $t in [1-9]*) [ "$t" != "$prev" ] || break ;; esac
-	prev=$t
+	g=$(python3 -I "$RUN/bar.py" "$RUN/bar.ppm" "" "$ground" 2>/dev/null) || g=
+	case $g in '' | *[!0-9]*) ;; *) [ "$g" -lt 1000 ] || break ;; esac
 	sleep 0.5
 done
 : >"$RUN/release-bar"
