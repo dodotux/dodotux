@@ -25,8 +25,9 @@
 #     fontconfig rule, so no symbol font is added to a named font that is not installed (Hack, Fira
 #     Code), while monospace text, JetBrains Mono and JetBrains Mono NL (the terminal font) have the
 #     symbol fonts after their own, weakly bound, and the terminal font draws a sign of every set
-#     with a symbol font; remove gives the package its rule back, and an install after the font
-#     moves the rule out;
+#     with a symbol font, and Symbols Nerd Font named by a program has the other sets after it;
+#     remove and a downgrade below 0.4.0 give the package its rule back, and an install after the
+#     font moves the rule out;
 #   - mpv reads our defaults (hardware decoding when it can, at most 90 % of the screen, no
 #     keep-open) and ends by itself at the end of a file, and the user's own mpv.conf wins;
 #   - zram-generator reads our config (half of the RAM), and a file of the same name in /etc
@@ -366,6 +367,7 @@ first_with() {
 symbol_font() {
 	case $1 in
 	/usr/share/fonts/truetype/nerd-fonts-symbols/* | /usr/share/fonts/opentype/font-awesome/* | \
+	/usr/share/fonts/truetype/font-awesome/* | \
 	/usr/share/fonts/truetype/materialdesignicons-webfont/* | /usr/share/fonts/truetype/codicons/*)
 		return 0 ;;
 	esac
@@ -385,6 +387,15 @@ missing_named_fonts() {
 	for fam in Hack "Fira Code"; do
 		b=$(symbols_binding "$fam") || exit 1
 		[ -z "$b" ] || { echo "the rules add Symbols Nerd Font to $fam ($b)"; return; }
+	done
+	echo yes
+}
+# The other symbol sets come after Symbols Nerd Font and its Mono, weakly bound, when a program names
+# them itself (FontAwesome stands for them: the sets go in one edit).
+other_sets() {
+	for fam in "Symbols Nerd Font" "Symbols Nerd Font Mono"; do
+		p=$(fc-pattern -c "$fam" family) || fail "fc-pattern cannot apply the rules to $fam"
+		case $p in *'"FontAwesome"(w)'*) ;; *) echo "no FontAwesome after $fam, weakly bound"; return ;; esac
 	done
 	echo yes
 }
@@ -412,6 +423,8 @@ r=$(symbols_after "JetBrains Mono") || exit 1
 ncheck "JetBrains Mono has the symbol fonts after its own" "$r"
 r=$(symbols_after "JetBrains Mono NL:medium") || exit 1
 ncheck "JetBrains Mono NL, the terminal font, has the symbol fonts after its own" "$r"
+r=$(other_sets) || exit 1
+ncheck "Symbols Nerd Font, named by a program, has the other symbol sets after it" "$r"
 bad=""
 # Devicons, Seti, Font Awesome, Material Design, Codicons: the sets the package and its recommends bring.
 for cp in e702 e5ff f07b f0214 ea60; do
@@ -431,6 +444,15 @@ fi
 quiet dpkg -i /out/dodotux-nest_*.deb
 r=$(missing_named_fonts) || exit 1
 ncheck "install moves out the rule of a font installed before it" "$r"
+# A downgrade to a version before 0.4.0: this version's postrm hears "upgrade <that version>".
+sh /var/lib/dpkg/info/dodotux-nest.postrm upgrade 0.3.0 >/dev/null || fail "postrm upgrade 0.3.0 failed"
+b=$(symbols_binding Hack) || exit 1
+if [ "$b" = s ] && [ -z "$(dpkg-divert --listpackage /etc/fonts/conf.d/10-nerd-font-symbols.conf)" ]; then
+	ncheck "a downgrade below 0.4.0 gives fonts-nerd-symbols its own rule back" yes
+else
+	ncheck "a downgrade below 0.4.0 gives fonts-nerd-symbols its own rule back" "Hack gets Symbols Nerd Font bound '${b}', the diversion stays"
+fi
+quiet dpkg -i /out/dodotux-nest_*.deb
 quiet apt-get remove -y -qq dodotux-nest
 dpkg --purge dodotux-nest >/dev/null 2>&1 || true
 [ "$nfail" -eq 0 ] || exit 1
