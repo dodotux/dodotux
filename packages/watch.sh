@@ -29,8 +29,8 @@
 #                  latest is followed by its version tags instead, as packages/<p>/watch says (see
 #                  rules() below); ours and theirs are then "<prefix><version>".
 #   unreadable     GitHub answered about the project, but gave no release to use: none marked latest
-#                  (or no version tag), the repository gone or blocked (404, 410, 451, a 403 with no
-#                  sign of a limit), or a tag that cannot be compared; theirs is "-". The other projects go on. When all
+#                  (or no version tag), the repository gone, empty or blocked (404, 409, 410, 451, a 403
+#                  with no sign of a limit), or a tag that cannot be compared; theirs is "-". The other projects go on. When all
 #                  of them answer so (two at least), it is GitHub or our token: the side fails.
 # The report ends with the line "# end of report": a report without it was cut short.
 # Exit: 0 nothing found, 1 found (the lines above), 2 could not check (and prints no finding): an index
