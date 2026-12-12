@@ -153,7 +153,8 @@ grep -q '^version_check = false$' "$herdr_want" \
 # package's recommended config without theme.py's do-not-edit line | completed: Herdr's first-run
 # line and that | none | other: anything else at that path> mark=<yes|no>" and, when the set-up made them, "files=<entries in the
 # folder of the config>" for $HOME/files (no temporary file left), "mode=<the config's mode>" for
-# $HOME/mode, and "said=<yes|no>" for $HOME/said (it printed that it could not write). A case that fails
+# $HOME/mode, "said=<yes|no>" for $HOME/said (it printed that it could not write) and "unread=<yes|no>"
+# for $HOME/unread (it printed that it could not read the package's config). A case that fails
 # stops the test (FAIL, exit 1), as every check of this test does.
 herdr_case() {
 	got=$(
@@ -185,6 +186,7 @@ herdr_case() {
 		[ ! -e "$HOME/files" ] || state="$state files=$(find "${cfg%/*}" -mindepth 1 -maxdepth 1 | wc -l)"
 		[ ! -e "$HOME/mode" ] || state="$state mode=$(stat -c %a "$cfg")"
 		[ ! -e "$HOME/said" ] || state="$state said=$(grep -q '^herdr: cannot write ' "$h.out" && echo yes || echo no)"
+		[ ! -e "$HOME/unread" ] || state="$state unread=$(grep -q '^herdr: cannot read ' "$h.out" && echo yes || echo no)"
 		echo "$state"
 	)
 	if [ "$got" = "$2" ]; then echo "PASS herdr config: $1"
@@ -209,7 +211,8 @@ herdr_case "run as the user: written, marked" 'config=written mark=yes' 'as_nobo
 # After the case above: a write that works only for root fails this one too, and it must fail first there.
 # shellcheck disable=SC2016 # the set-up is evaluated in the case; $HOME must stay literal
 herdr_case "a marker that cannot be written: said so" 'config=written mark=no said=yes' 'as_nobody=1; touch "$HOME/said"; mkdir -p "$HOME/.local/state/dodo"; chmod 555 "$HOME/.local/state/dodo"'
-herdr_case "the package's config missing: nothing written, tried again" 'config=none mark=no' 'src_gone=1'
+# shellcheck disable=SC2016 # the set-up is evaluated in the case; $HOME must stay literal
+herdr_case "the package's config missing: nothing written, tried again" 'config=none mark=no unread=yes' 'src_gone=1; touch "$HOME/unread"'
 
 echo "zsh stub"
 # <label> <wanted state> <shell set-up>: zsh_stub_once as the session runs it, with a stand-in
@@ -271,7 +274,7 @@ zsh_case "ZDOTDIR: zsh reads another folder, left alone" 'zshrc=none mark=no' 'e
 zsh_case "the marker is there: never again" 'zshrc=none mark=yes' 'mkdir -p "$HOME/.local/state/dodo"; touch "$HOME/.local/state/dodo/zsh-stub"'
 zsh_case "the marker under XDG_STATE_HOME: never again" 'zshrc=none mark=yes' 'export XDG_STATE_HOME="$HOME/st"; mkdir -p "$HOME/st/dodo"; touch "$HOME/st/dodo/zsh-stub"'
 zsh_case "the package's stub missing: nothing written, said so" 'zshrc=none mark=no unread=yes' 'src_gone=1; touch "$HOME/unread"'
-zsh_case "a home the user cannot write: tried again later" 'zshrc=none mark=no' 'as_nobody=1; chmod 555 "$HOME"'
+zsh_case "a home the user cannot write: tried again later" 'zshrc=none mark=no said=yes' 'as_nobody=1; touch "$HOME/said"; mkdir "$HOME/st"; export XDG_STATE_HOME="$HOME/st"; chmod 555 "$HOME"'
 }
 zsh_case "run as the user: the stub, marked" 'zshrc=stub mark=yes' 'as_nobody=1'
 # After the case above: a write that works only for root fails this one too, and it must fail first there.
@@ -323,8 +326,9 @@ zis "completion started" "$(zrun "$h" xterm-256color '(( $+functions[compdef] ))
 zis "without eza, batcat, fdfind, lazygit: no ls function, no aliases" \
 	"$(zrun "$h" xterm-256color 'print -r -- $+functions[ls] $+aliases[bat] $+aliases[fd] $+aliases[lg]')" "0 0 0 0"
 mkdir -p "$h/.local/bin"
+# Put first when PATH lacks it, and not twice when PATH has it already.
 zis "the user's .local/bin first in path, once" \
-	"$(env -i HOME="$h" PATH="$h/.local/bin:$h/bin:/usr/bin:/bin" TERM=xterm LANG=C.UTF-8 zsh -i -c 'print -r -- $path[1] ${#${(M)path:#$HOME/.local/bin}}' </dev/null)" \
+	"$(zrun "$h" xterm 'print -r -- $path[1]') $(env -i HOME="$h" PATH="$h/bin:$h/.local/bin:/usr/bin:/bin" TERM=xterm LANG=C.UTF-8 zsh -i -c 'print -r -- ${#${(M)path:#$HOME/.local/bin}}' </dev/null)" \
 	"$h/.local/bin 1"
 h=$(zhome)
 for c in eza batcat fdfind lazygit; do stand_in "$h" "$c"; done

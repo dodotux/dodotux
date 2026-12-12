@@ -69,12 +69,17 @@ pf() { l=$1; shift; if "$@"; then echo "PASS starship: $l"; else echo "FAIL star
 toml=/usr/share/dodo/starship/chamarel-night.toml
 pf "our config is installed" [ -s "$toml" ]
 # starship warns (an unknown key) or errs (a file it cannot parse) on stderr and still draws: its
-# silence is the check, and a copy with an unknown key proves it speaks.
-warned() { env -i HOME="$work" PATH=/usr/bin:/bin TERM=xterm-256color STARSHIP_CONFIG="$1" starship prompt 2>&1 >/dev/null | grep -cE 'WARN|ERROR' || true; }
+# silence is the check, and a copy with an unknown key proves it speaks. It says a warning once per
+# session log (~/.cache/starship), and the copy holds our whole config, so each run gets a home of
+# its own.
+warned() {
+	wh=$(mktemp -d -p "$work") || return 1
+	env -i HOME="$wh" PATH=/usr/bin:/bin TERM=xterm-256color STARSHIP_CONFIG="$1" starship prompt 2>&1 >/dev/null | grep -cE 'WARN|ERROR' || true
+}
 { echo 'no_such_key = 1'; cat "$toml"; } > "$work/bad.toml"
 pf "the check sees a warning" [ "$(warned "$work/bad.toml")" -gt 0 ]
 n=$(warned "$toml")
-[ "$n" = 0 ] || env -i HOME="$work" PATH=/usr/bin:/bin STARSHIP_CONFIG="$toml" starship prompt >/dev/null
+[ "$n" = 0 ] || env -i HOME="$(mktemp -d -p "$work")" PATH=/usr/bin:/bin STARSHIP_CONFIG="$toml" starship prompt >/dev/null
 pf "our config draws with no warning" [ "$n" = 0 ]
 
 echo "dodo-theme test: ok"
