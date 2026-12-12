@@ -91,14 +91,17 @@ warned() {
 	[ "$rc" = 0 ] || n=$((n + 1))
 	echo "$n"
 }
-{ echo 'no_such_key = 1'; cat "$toml"; } > "$work/bad.toml"
+# starship also warns when git takes longer than command_timeout (500 ms), which a busy CI runner
+# can: the copies the checks read wait 10 s, so a warning speaks of the config.
+{ echo 'command_timeout = 10000'; cat "$toml"; } > "$work/ours.toml"
+{ echo 'command_timeout = 10000'; echo 'no_such_key = 1'; cat "$toml"; } > "$work/bad.toml"
 pf "the check sees a warning" [ "$(warned "$work/bad.toml")" -gt 0 ]
-n=$(warned "$toml")
+n=$(warned "$work/ours.toml")
 [ "$n" = 0 ] || cat "$work"/*.err
 pf "our config draws with no warning" [ "$n" = 0 ]
 # git_status of that repository: one stash, shown as $1.
 shows_stash() {
-	st=$(cd "$repo" && env -i HOME="$(mktemp -d -p "$work")" PATH=/usr/bin:/bin TERM=xterm-256color STARSHIP_CONFIG="$toml" \
+	st=$(cd "$repo" && env -i HOME="$(mktemp -d -p "$work")" PATH=/usr/bin:/bin TERM=xterm-256color STARSHIP_CONFIG="$work/ours.toml" \
 		starship module git_status 2>/dev/null) || return 1
 	case $st in *"\$1"*) return 0 ;; esac
 	return 1
