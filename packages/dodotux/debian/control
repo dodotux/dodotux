@@ -50,6 +50,7 @@ Recommends: accountsservice,
  xarchiver,
  xfce4-taskmanager,
  xfce4-terminal,
+Suggests: herdr,
 Description: classic desktop on Wayland, the Dodotux desktop as a whole
  Dodotux is a classic desktop on Wayland: labwc with desktops of their own
  on every monitor, xfce4-panel panels with the windows of each monitor, a
@@ -65,5 +66,6 @@ Description: classic desktop on Wayland, the Dodotux desktop as a whole
  expect: pkexec, pactl and brightnessctl, and for video: the mpv player
  (with mpv-mpris for the media keys), codecs for GStreamer, VA-API
  drivers for Intel graphics (Mesa brings the others) and vainfo.
+ It suggests Herdr, a terminal workspace manager for coding agents.
  .
  The login screen is left to the system; dodotux-nest brings one.

@@ -1,3 +1,11 @@
+dodotux (0.4.2) unstable; urgency=medium
+
+  * Suggest herdr, the terminal workspace manager for coding agents, now
+    in the archive: offered to those who code with agents, not installed
+    by default.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sat, 12 Dec 2026 13:42:22 +0400
+
 dodotux (0.4.1) unstable; urgency=medium
 
   * The polkit agent is the session's: dodo-session 0.16.1 starts lxpolkit
