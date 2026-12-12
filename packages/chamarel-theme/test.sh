@@ -29,6 +29,9 @@
 #   - a button in a GTK 4 title bar stands in its middle, as far from the top as from the bottom (GTK 3's
 #     4 px above and below is read, not measured: the test's header bars place a button in the middle
 #     with or without them);
+#   - a notification card as xfce4-notifyd builds one is the shell's surface and text, as the
+#     Applications menu (dark in Chamarel and Chamarel-Night, light in Chamarel-Day), its body set
+#     apart from its summary and its first action standing out (GTK 3, read from the style);
 #   - the default button of a title bar (the file chooser's Open) is drawn in the theme's title-btn
 #     with its label in title-btn-fg, a step darker under the pointer and two pressed, not in the
 #     accent, which is the bar's own colour by day (GTK 3; measured in an unfocused window);
@@ -207,6 +210,30 @@ places_side.set_location(Gio.File.new_for_path(GLib.get_home_dir()))
 places_window.add(places_side)
 places_window.set_default_size(220, 300)
 places_window.show_all()
+# A notification card as xfce4-notifyd builds one (named XfceNotifyWindow, its summary and body
+# labels named, its actions in a button box) and the Applications menu's window, the shell surface
+# the card should share; off screen, read through their style.
+note_window = Gtk.OffscreenWindow()
+note = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+note.set_name("XfceNotifyWindow")
+note_summary, note_body = Gtk.Label(label="Make zsh your shell?"), Gtk.Label(label="You can switch back.")
+note_summary.set_name("summary")
+note_body.set_name("body")
+note_actions = Gtk.ButtonBox()
+note_first, note_second = Gtk.Button(label="Make zsh my shell"), Gtk.Button(label="Not now")
+note_actions.add(note_first)
+note_actions.add(note_second)
+for w in (note_summary, note_body, note_actions):
+    note.add(w)
+note_window.add(note)
+note_window.show_all()
+shell_window = Gtk.OffscreenWindow()
+shell_menu = Gtk.Box()
+shell_menu.set_name("whiskermenu-window")
+shell_label = Gtk.Label(label="Menu")
+shell_menu.add(shell_label)
+shell_window.add(shell_menu)
+shell_window.show_all()
 
 
 def selected_row(sidebar):
@@ -253,6 +280,22 @@ def selection_bar(selected):
 
 def hx(c):
     return "%02X%02X%02X" % c if c else "none"
+
+
+def css(widget, prop):
+    c = widget.get_style_context().get_property(prop, widget.get_state_flags())
+    return "%02X%02X%02X" % tuple(round(v * 255) for v in (c.red, c.green, c.blue))
+
+
+def notify_card():
+    # "notify" when the card is the shell's surface (the Applications menu's) with its text, the
+    # body set apart from the summary, and the first action standing out from the second and the card
+    card, surface = css(note, "background-color"), css(shell_menu, "background-color")
+    summary, body, text = css(note_summary, "color"), css(note_body, "color"), css(shell_label, "color")
+    first, second = css(note_first, "background-color"), css(note_second, "background-color")
+    if card == surface and summary == text and body != summary and first not in (second, card):
+        return "notify"
+    return f"nonotify(card:{card},menu:{surface},summary:{summary},text:{text},body:{body},first:{first},second:{second})"
 
 
 def pixels(b):
@@ -407,6 +450,7 @@ def report():
         (places_row, Gtk.StateFlags.ACTIVE, lambda: selection_bar(places_row) if places_row is not None else "norow"),
         (places_close, Gtk.StateFlags.BACKDROP | Gtk.StateFlags.PRELIGHT, lambda: window_close(places_bar)),
         (places_max, Gtk.StateFlags.PRELIGHT, lambda: window_hover(places_bar)),
+        (None, None, notify_card),
     ]
 
     def in_state():
@@ -868,7 +912,7 @@ case ,$adw_menu,$adw_emoji, in *,,* | *,0,*) echo "no GTK 4 popup measure under 
 for t in $themes; do
 	measure "$t"
 	read -r room shown chooser stacked subtitle close row mark tree places gap wclose wclosed titlebtn titlehover titleactive press \
-		wclosehb whover < "$run/$t" || {
+		wclosehb whover notify < "$run/$t" || {
 		echo "$t: no measure of the header bars (labwc exit $rc)"; tail -n 5 "$run/$t.err"; exit 1; }
 	bad=
 	[ "$room" = 33 ] || bad="$bad; a header bar with room for a subtitle is $room px"
@@ -891,6 +935,8 @@ for t in $themes; do
 	[ "$titlehover" = titlehover ] || { echo "$t: the default button of a title bar under the pointer is off title-btn-hover: $titlehover"; exit 1; }
 	[ "$titleactive" = titleactive ] || { echo "$t: the default button of a title bar pressed is off title-btn-active: $titleactive"; exit 1; }
 	[ "$press" = bar ] || { echo "$t: a selected places row while pressed loses its bar or colour: $press"; exit 1; }
+	if [ "$notify" = notify ]; then echo "PASS $t: notification card"
+	else echo "FAIL $t: notification card: not the shell's surface and text, or its first action does not stand out: $notify"; exit 1; fi
 	read -r accent hb4 centred4 wclose4 text4 bars4 middle4 subin4 gap4 wcross4 hover4 press4 wclosed4 wclosehb4 whover4 menu4 emoji4 \
 		< "$run/$t.4" || { echo "$t: no GTK 4 measure"; tail -n 5 "$run/$t.4.err"; exit 1; }
 	[ "$bars4" = bars ] || { echo "$t: a GTK 4 header bar with something else in it is not 33 px: $bars4"; exit 1; }

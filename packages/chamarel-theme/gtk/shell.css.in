@@ -73,3 +73,19 @@
 #whiskermenu-window .launchers-pane { border: none; box-shadow: none; }
 #whiskermenu-window scrolledwindow undershoot,
 #whiskermenu-window scrolledwindow overshoot { background: none; }
+
+/* Notifications (xfce4-notifyd, until the desktop has a notification server of its own): part of
+   the shell, so the shell's surface, as the Applications menu, dark in Chamarel and Chamarel-Night,
+   light in Chamarel-Day. Its Default theme leaves the look to the GTK theme; its own opacity (0.9)
+   stays. The first action is the one the notification offers first: it takes the accent. */
+#XfceNotifyWindow { background-color: @@win@@; border: 1px solid @@border@@; border-radius: 12px; padding: 14px 16px; }
+#XfceNotifyWindow:hover { border-color: @@primary@@; }
+#XfceNotifyWindow label,
+#XfceNotifyWindow image { color: @@text@@; }
+#XfceNotifyWindow label#summary { font-weight: bold; }
+#XfceNotifyWindow label#body { color: @@muted@@; }
+#XfceNotifyWindow button { background-image: none; background-color: @@btn@@; color: @@text@@; border: 1px solid @@border@@; border-radius: 8px; box-shadow: none; text-shadow: none; padding: 4px 14px; }
+#XfceNotifyWindow button:hover { background-color: @@hover@@; }
+#XfceNotifyWindow button:first-child { background-color: @@primary@@; color: @@on-primary@@; border-color: @@primary@@; }
+#XfceNotifyWindow button:first-child:hover { border-color: @@text@@; }
+#XfceNotifyWindow button label { color: inherit; }
