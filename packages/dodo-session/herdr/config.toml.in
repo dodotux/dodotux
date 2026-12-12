@@ -12,7 +12,9 @@ version_check = false
 resume_agents_on_restore = true
 
 [experimental]
-# Keep what the panes showed, so a restored pane is not empty. Herdr calls this experimental.
+# Keep what the panes showed, so a restored pane is not empty. Herdr calls this experimental. What
+# the panes showed, a password or a token printed there too, is then kept on disk, in
+# ~/.config/herdr/session-history.json; false keeps nothing.
 pane_history = true
 
 # Chamarel Night, the colours of the Dodo terminal, over Herdr's catppuccin. The role of each colour in

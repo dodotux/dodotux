@@ -11,9 +11,10 @@
 #   - mc loads it: run in a pseudo-terminal it draws its panels. A skin mc cannot load puts an
 #     error dialog over them, so the panels are not drawn: a skin that does not exist shows that the
 #     check can see it;
-#   - starship reads our prompt with no warning (an unknown key or a broken value is one), and a
-#     key that does not exist shows that the check can see a warning.
-apt-get install -y -qq --no-install-recommends mc starship >/dev/null
+#   - starship reads our prompt with no warning (an unknown key or a broken value is one), drawn in
+#     a git repository with a stash and an untracked file, so git_status's formats are parsed too;
+#     a key that does not exist shows that the check can see a warning; the stash shows as $1.
+apt-get install -y -qq --no-install-recommends mc starship git >/dev/null
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -72,12 +73,20 @@ pf "our config is installed" [ -s "$toml" ]
 # silence is the check, and a copy with an unknown key proves it speaks. It says a warning once per
 # session log (~/.cache/starship), and the copy holds our whole config, so each run gets a home of
 # its own.
-# A crash counts too: starship's exit code, and a Rust panic, which says neither word.
+# A crash counts too: starship's exit code, and a Rust panic, which says neither word. Run in a
+# repository with a stash and an untracked file: starship parses git_status's formats only where it
+# draws them, so outside one a broken format says nothing.
+repo=$work/repo
+if ! { git init -q "$repo" && git -C "$repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m t &&
+	echo x > "$repo/f" && git -C "$repo" add f && git -C "$repo" -c user.name=t -c user.email=t@t stash -q &&
+	true > "$repo/new"; }; then
+	echo "FAIL starship: could not make the test repository"; exit 1
+fi
 warned() {
 	wh=$(mktemp -d -p "$work") || return 1
 	rc=0
-	env -i HOME="$wh" PATH=/usr/bin:/bin TERM=xterm-256color STARSHIP_CONFIG="$1" starship prompt \
-		>/dev/null 2>"$wh.err" || rc=$?
+	(cd "$repo" && env -i HOME="$wh" PATH=/usr/bin:/bin TERM=xterm-256color STARSHIP_CONFIG="$1" \
+		starship prompt) >/dev/null 2>"$wh.err" || rc=$?
 	n=$(grep -cE 'WARN|ERROR|panicked' "$wh.err") || true
 	[ "$rc" = 0 ] || n=$((n + 1))
 	echo "$n"
@@ -87,5 +96,13 @@ pf "the check sees a warning" [ "$(warned "$work/bad.toml")" -gt 0 ]
 n=$(warned "$toml")
 [ "$n" = 0 ] || cat "$work"/*.err
 pf "our config draws with no warning" [ "$n" = 0 ]
+# git_status of that repository: one stash, shown as $1.
+shows_stash() {
+	st=$(cd "$repo" && env -i HOME="$(mktemp -d -p "$work")" PATH=/usr/bin:/bin TERM=xterm-256color STARSHIP_CONFIG="$toml" \
+		starship module git_status 2>/dev/null) || return 1
+	case $st in *"\$1"*) return 0 ;; esac
+	return 1
+}
+pf "a stash shows as \$1" shows_stash
 
 echo "dodo-theme test: ok"
