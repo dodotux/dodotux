@@ -4,7 +4,9 @@ chamarel-theme (0.3.0) unstable; urgency=medium
     xfce4-notifyd's notifications as the shell's surface, as the
     Applications menu, so they are dark in Chamarel and Chamarel-Night and
     light in Chamarel-Day: rounded, the body set apart from the summary, the
-    first action in the accent. xfce4-notifyd's own opacity stays.
+    first action in the accent; links and a value's bar (a volume change) in
+    the shell's colours, not the applications' accent. The body takes its
+    own colour, which reads at the card's 0.9 opacity over any window.
 
  -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sat, 12 Dec 2026 21:30:00 +0400
 

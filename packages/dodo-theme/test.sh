@@ -13,7 +13,8 @@
 #     check can see it;
 #   - starship reads our prompt with no warning (an unknown key or a broken value is one), drawn in
 #     a git repository with a stash and an untracked file, so git_status's formats are parsed too;
-#     a key that does not exist shows that the check can see a warning; the stash shows as $1.
+#     a key that does not exist shows that the check can see a warning; the stash shows as $1;
+#   - the opacity of notification cards (xfce4-notifyd) is set in its xfconf defaults, as the palette has it.
 apt-get install -y -qq --no-install-recommends mc starship git >/dev/null
 
 work=$(mktemp -d)
@@ -107,5 +108,13 @@ shows_stash() {
 	return 1
 }
 pf "a stash shows as \$1" shows_stash
+
+echo "notifications"
+# The card's opacity is ours (the palette's pairs judge the text over it): xfconf finds the channel's
+# defaults in /usr/share/dodo/xdg; its value is the one theme.py wrote from the palette.
+nd=/usr/share/dodo/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-notifyd.xml
+if grep -qx '  <property name="initial-opacity" type="double" value="0.90"/>' "$nd" 2>/dev/null; then
+	echo "PASS notifications: the card's opacity is set"
+else echo "FAIL notifications: the card's opacity is set: not in $nd"; exit 1; fi
 
 echo "dodo-theme test: ok"

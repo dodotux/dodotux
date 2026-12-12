@@ -77,15 +77,21 @@
 /* Notifications (xfce4-notifyd, until the desktop has a notification server of its own): part of
    the shell, so the shell's surface, as the Applications menu, dark in Chamarel and Chamarel-Night,
    light in Chamarel-Day. Its Default theme leaves the look to the GTK theme; its own opacity (0.9)
-   stays. The first action is the one the notification offers first: it takes the accent. */
-#XfceNotifyWindow { background-color: @@win@@; border: 1px solid @@border@@; border-radius: 12px; padding: 14px 16px; }
+   stays: the body takes notify-body, which reads at that opacity over any window. The first action
+   is the one the notification offers first: it takes the accent. GTK's named colours are global,
+   so links and a value's bar (a volume change) would take the applications' accent: they take the
+   shell's here. */
+#XfceNotifyWindow { background-color: @@win@@; color: @@text@@; border: 1px solid @@border@@; border-radius: 12px; padding: 14px 16px; }
 #XfceNotifyWindow:hover { border-color: @@primary@@; }
 #XfceNotifyWindow label,
 #XfceNotifyWindow image { color: @@text@@; }
 #XfceNotifyWindow label#summary { font-weight: bold; }
-#XfceNotifyWindow label#body { color: @@muted@@; }
+#XfceNotifyWindow label#body { color: @@notify-body@@; }
 #XfceNotifyWindow button { background-image: none; background-color: @@btn@@; color: @@text@@; border: 1px solid @@border@@; border-radius: 8px; box-shadow: none; text-shadow: none; padding: 4px 14px; }
 #XfceNotifyWindow button:hover { background-color: @@hover@@; }
 #XfceNotifyWindow button:first-child { background-color: @@primary@@; color: @@on-primary@@; border-color: @@primary@@; }
 #XfceNotifyWindow button:first-child:hover { border-color: @@text@@; }
 #XfceNotifyWindow button label { color: inherit; }
+#XfceNotifyWindow label link { color: @@text@@; text-decoration-line: underline; }
+#XfceNotifyWindow progressbar trough { background-color: @@hover@@; border: none; }
+#XfceNotifyWindow progressbar progress { background-color: @@primary@@; border-color: @@primary@@; }

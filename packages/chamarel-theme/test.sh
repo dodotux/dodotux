@@ -293,9 +293,11 @@ def notify_card():
     card, surface = css(note, "background-color"), css(shell_menu, "background-color")
     summary, body, text = css(note_summary, "color"), css(note_body, "color"), css(shell_label, "color")
     first, second = css(note_first, "background-color"), css(note_second, "background-color")
-    if card == surface and summary == text and body != summary and first not in (second, card):
+    # the card's own colour too: what GTK draws from it (a value's trough, borders) is the shell's
+    own = css(note, "color")
+    if card == surface and summary == text and own == text and body != summary and first not in (second, card):
         return "notify"
-    return f"nonotify(card:{card},menu:{surface},summary:{summary},text:{text},body:{body},first:{first},second:{second})"
+    return f"nonotify(card:{card},menu:{surface},summary:{summary},own:{own},text:{text},body:{body},first:{first},second:{second})"
 
 
 def pixels(b):

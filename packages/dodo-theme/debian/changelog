@@ -1,3 +1,11 @@
+dodo-theme (0.9.0) unstable; urgency=medium
+
+  * Notifications (xfce4-notifyd): their card is drawn at 0.9 opacity, now a
+    default of ours in /usr/share/dodo/xdg, where the palette's contrast
+    pairs judge the text over it. Their look comes from chamarel-theme.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sat, 12 Dec 2026 22:40:00 +0400
+
 dodo-theme (0.8.0) unstable; urgency=medium
 
   * starship: Chamarel Night, in /usr/share/dodo/starship/chamarel-night.toml,

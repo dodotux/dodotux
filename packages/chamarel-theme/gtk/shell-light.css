@@ -78,15 +78,21 @@
 /* Notifications (xfce4-notifyd, until the desktop has a notification server of its own): part of
    the shell, so the shell's surface, as the Applications menu, dark in Chamarel and Chamarel-Night,
    light in Chamarel-Day. Its Default theme leaves the look to the GTK theme; its own opacity (0.9)
-   stays. The first action is the one the notification offers first: it takes the accent. */
-#XfceNotifyWindow { background-color: #F5EFE3; border: 1px solid #D2C8B2; border-radius: 12px; padding: 14px 16px; }
+   stays: the body takes notify-body, which reads at that opacity over any window. The first action
+   is the one the notification offers first: it takes the accent. GTK's named colours are global,
+   so links and a value's bar (a volume change) would take the applications' accent: they take the
+   shell's here. */
+#XfceNotifyWindow { background-color: #F5EFE3; color: #0E2620; border: 1px solid #D2C8B2; border-radius: 12px; padding: 14px 16px; }
 #XfceNotifyWindow:hover { border-color: #256657; }
 #XfceNotifyWindow label,
 #XfceNotifyWindow image { color: #0E2620; }
 #XfceNotifyWindow label#summary { font-weight: bold; }
-#XfceNotifyWindow label#body { color: #676051; }
+#XfceNotifyWindow label#body { color: #5E584B; }
 #XfceNotifyWindow button { background-image: none; background-color: #FAF6EE; color: #0E2620; border: 1px solid #D2C8B2; border-radius: 8px; box-shadow: none; text-shadow: none; padding: 4px 14px; }
 #XfceNotifyWindow button:hover { background-color: #E6DECB; }
 #XfceNotifyWindow button:first-child { background-color: #256657; color: #FFFFFF; border-color: #256657; }
 #XfceNotifyWindow button:first-child:hover { border-color: #0E2620; }
 #XfceNotifyWindow button label { color: inherit; }
+#XfceNotifyWindow label link { color: #0E2620; text-decoration-line: underline; }
+#XfceNotifyWindow progressbar trough { background-color: #E6DECB; border: none; }
+#XfceNotifyWindow progressbar progress { background-color: #256657; border-color: #256657; }

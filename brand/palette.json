@@ -21,6 +21,7 @@
       "title-on":     { "color": "sea",          "use": "active window title bar, menu title" },
       "text":         { "color": "jungle",       "use": "all text: panel, surfaces, title bars; title-bar buttons" },
       "muted":        { "color": "#676051",      "use": "secondary text: inactive titles, minimized windows" },
+      "notify-body":  { "color": "#5E584B",      "use": "the body of a notification on win at 0.9 opacity (xfce4-notifyd's), darker than muted so it reads over a dark window too" },
       "faint":        { "color": "#7A8E88",      "use": "the close button of an inactive window: quiet, its cross still seen" },
       "faint-fg":     { "color": "#E2EAE7",      "use": "the cross on faint: muted, an inactive window asks for nothing (no contrast pair: WCAG 1.4.11 leaves inactive controls out)" },
       "border":       { "color": "#D2C8B2",      "use": "borders of the panel, buttons, menus, inactive windows" },
@@ -71,6 +72,7 @@
       "title-on":            { "color": "#1E594B",      "use": "active window title bar, menu title: a deeper sea than by day" },
       "text":                { "color": "#F5EFE3",      "use": "all text: panel, surfaces, title bars; title-bar buttons" },
       "muted":               { "color": "#9FB1AB",      "use": "secondary text: inactive titles, minimized windows" },
+      "notify-body":         { "color": "#B3C2BD",      "use": "the body of a notification on win at 0.9 opacity (xfce4-notifyd's), lighter than muted so it reads over a white window too" },
       "faint":               { "color": "#5E6B67",      "use": "the close button of an inactive window: quiet, its cross still seen" },
       "faint-fg":            { "color": "#B7C4BF",      "use": "the cross on faint: muted, an inactive window asks for nothing (no contrast pair: WCAG 1.4.11 leaves inactive controls out)" },
       "border":              { "color": "#495F58",      "use": "borders of the panel, buttons, menus, inactive windows" },
@@ -139,6 +141,7 @@
       ["text", "view", "text"], ["text", "win", "text"], ["text", "panel", "text"], ["text", "side", "text"],
       ["text", "btn", "text"], ["text", "hover", "text"],
       ["muted", "view", "text"], ["muted", "win", "text"], ["muted", "panel", "text"], ["muted", "btn", "text"],
+      ["notify-body", "win", "text"],
       ["title-fg", "title-on", "text"], ["title-fg", "title-fg/26 over title-on", "graphic"], ["title-fg-off", "title-fg/26 over title", "graphic"], ["title-fg-off", "title", "text"],
       ["sel-fg", "sel", "text"], ["sel-mark", "sel", "graphic"], ["sel-border", "btn", "graphic"],
       ["on-primary", "primary", "text"], ["primary", "view", "text"], ["primary", "win", "text"], ["primary", "side", "text"], ["primary", "panel", "graphic"],
@@ -151,6 +154,7 @@
       ["text", "view", "text"], ["text", "win", "text"], ["text", "panel", "text"], ["text", "side", "text"],
       ["text", "btn", "text"], ["text", "hover", "text"],
       ["muted", "view", "text"], ["muted", "win", "text"], ["muted", "panel", "text"], ["muted", "btn", "text"],
+      ["notify-body", "win/E6 over #FFFFFF", "text"], ["text", "win/E6 over #FFFFFF", "text"], ["primary", "win/E6 over #FFFFFF", "graphic"],
       ["title-fg", "title-on", "text"], ["title-fg", "title-fg/26 over title-on", "graphic"], ["title-fg-off", "title-fg/26 over title", "graphic"], ["title-fg-off", "title", "text"],
       ["sel-fg", "sel", "text"], ["sel-mark", "sel", "graphic"], ["sel-border", "btn", "graphic"],
       ["on-primary", "primary", "text"], ["primary", "view", "text"], ["primary", "win", "text"], ["primary", "side", "text"], ["primary", "panel", "graphic"],
@@ -216,6 +220,7 @@
     { "template": "packages/dodotux-nest/greetd/greeter.in", "output": "packages/dodotux-nest/greetd/greeter", "variant": "night", "comment": "#" },
     { "template": "packages/dodo-theme/starship/chamarel-night.toml.in", "output": "packages/dodo-theme/starship/chamarel-night.toml", "variant": "night", "comment": "#" },
     { "template": "packages/dodo-session/zsh/zshrc.in", "output": "packages/dodo-session/zsh/zshrc", "variant": "night", "comment": "#" },
-    { "template": "packages/dodo-session/herdr/config.toml.in", "output": "packages/dodo-session/herdr/config.toml", "variant": "night", "comment": "#" }
+    { "template": "packages/dodo-session/herdr/config.toml.in", "output": "packages/dodo-session/herdr/config.toml", "variant": "night", "comment": "#" },
+    { "template": "packages/dodo-theme/xfce4-notifyd/xfce4-notifyd.xml.in", "output": "packages/dodo-theme/xfce4-notifyd/xfce4-notifyd.xml", "variant": "night", "comment": "<!--" }
   ]
 }
