@@ -159,13 +159,15 @@ if [ "$kind" = binary ]; then
   rc=0; archs=$(sed -n 's/^Architecture: *//p' "$dir/debian/control") || rc=$?
   [ "$rc" = 0 ] || { echo "build.sh: could not read $dir/debian/control" >&2; exit 2; }
   case $archs in
-  '' | *[!a-z0-9\ -]* | any | all | *' any'* | *' all'* | 'any '* | 'all '*)
+  # No wildcard (any, all, linux-any, any-amd64): each word is an architecture a file is for.
+  '' | *[!a-z0-9\ -]* | *any* | *all*)
     echo "$dir/debian/control: needs one binary package whose Architecture names architectures, has '$archs'" >&2; exit 1 ;;
   esac
   rm -rf "$out/.bin" && mkdir "$out/.bin"
   seen=
   sums=
-  while read -r arch url sum extra; do
+  # A last line without its newline is still a line.
+  while read -r arch url sum extra || [ -n "$arch" ]; do
     case $arch in '' | '#'*) continue ;; esac
     [ -z "$extra" ] && [ -n "$sum" ] || { echo "$dir/binary: '$arch' needs exactly: arch url sha256" >&2; exit 1; }
     case " $archs " in *" $arch "*) ;; *) echo "$dir/binary: $arch is not an architecture of debian/control ($archs)" >&2; exit 1 ;; esac
