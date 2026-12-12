@@ -1,0 +1,5 @@
+# The program is Herdr's release, shipped as it is: built statically with musl by Herdr's own release
+# workflow, and not stripped, so the installed file is byte for byte the release's (the package test
+# compares its sha256 with packages/herdr/binary).
+herdr: statically-linked-binary [usr/bin/herdr]
+herdr: unstripped-binary-or-object [usr/bin/herdr]

@@ -1,0 +1,8 @@
+herdr (0.9.5-0dodotux1) unstable; urgency=medium
+
+  * Package the programs of upstream release 0.9.5 for amd64 and arm64 for
+    the Dodotux archive: Herdr is not in Debian. The release's statically
+    linked executables are shipped unchanged, with completions for zsh,
+    bash and fish made by the program.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sat, 12 Dec 2026 13:30:00 +0400

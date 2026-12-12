@@ -1,0 +1,26 @@
+Source: herdr
+Section: utils
+Priority: optional
+Maintainer: dmitrax <4255553+dmitrax@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.2
+Homepage: https://herdr.dev
+Vcs-Browser: https://github.com/dodotux/dodotux/tree/main/packages/herdr
+Vcs-Git: https://github.com/dodotux/dodotux.git
+Rules-Requires-Root: no
+
+Package: herdr
+Architecture: amd64 arm64
+Depends: ${misc:Depends}
+Suggests: git
+Description: terminal workspace manager for coding agents
+ Herdr keeps workspaces, tabs and panes of terminals running in a
+ background server that outlives the terminal window or an SSH
+ connection, and marks every pane that holds a coding agent as working,
+ blocked or idle. Panes and agents can also be driven from scripts
+ through its command line and socket API.
+ .
+ This package ships the statically linked program of the upstream
+ release unchanged, with completions for zsh, bash and fish. It is
+ updated through apt: Herdr's own "herdr update" cannot replace a file
+ the package owns.

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+# The program files of the Herdr release this package ships, fetched and checked by packages/build.sh
+# before the build: "<arch> <url> <sha256>" a line, one for each architecture of debian/control.
+# Herdr publishes them as bare statically linked executables, with no sums or signature of its own:
+# the sums are the ones GitHub lists for the release's assets, checked against its release attestation
+# (gh release verify-asset). A new release: change every line and add a debian/changelog entry with the
+# new version.
+amd64 https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-linux-x86_64 14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d
+arm64 https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-linux-aarch64 17d7536f2da50859523680ef279dffcac8e4a235f4e46fe8da6c2ec44141897c

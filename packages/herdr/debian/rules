@@ -1,0 +1,28 @@
+#!/usr/bin/make -f
+# The release's program for the architecture being built, installed as it is: nothing is compiled,
+# and it is neither stripped nor compressed, so the installed file is the release's (the package test
+# compares its sha256 with packages/herdr/binary). Statically linked: no shared library to depend on.
+include /usr/share/dpkg/architecture.mk
+
+%:
+	dh $@
+
+override_dh_auto_install:
+	test -f $(DEB_HOST_ARCH)/herdr || { echo "no Herdr release file for $(DEB_HOST_ARCH)" >&2; exit 1; }
+	install -D -m 0755 $(DEB_HOST_ARCH)/herdr debian/herdr/usr/bin/herdr
+	# Completions from the program itself; a home of its own, so the build writes nothing elsewhere.
+	mkdir -p debian/home
+	HOME=$(CURDIR)/debian/home XDG_CONFIG_HOME=$(CURDIR)/debian/home XDG_STATE_HOME=$(CURDIR)/debian/home \
+	  XDG_RUNTIME_DIR=$(CURDIR)/debian/home ./$(DEB_HOST_ARCH)/herdr completion zsh > debian/_herdr
+	HOME=$(CURDIR)/debian/home XDG_CONFIG_HOME=$(CURDIR)/debian/home XDG_STATE_HOME=$(CURDIR)/debian/home \
+	  XDG_RUNTIME_DIR=$(CURDIR)/debian/home ./$(DEB_HOST_ARCH)/herdr completion bash > debian/herdr.bash
+	HOME=$(CURDIR)/debian/home XDG_CONFIG_HOME=$(CURDIR)/debian/home XDG_STATE_HOME=$(CURDIR)/debian/home \
+	  XDG_RUNTIME_DIR=$(CURDIR)/debian/home ./$(DEB_HOST_ARCH)/herdr completion fish > debian/herdr.fish
+	install -D -m 0644 debian/_herdr debian/herdr/usr/share/zsh/vendor-completions/_herdr
+	install -D -m 0644 debian/herdr.bash debian/herdr/usr/share/bash-completion/completions/herdr
+	install -D -m 0644 debian/herdr.fish debian/herdr/usr/share/fish/vendor_completions.d/herdr.fish
+
+override_dh_auto_clean:
+	rm -rf debian/home debian/_herdr debian/herdr.bash debian/herdr.fish
+
+override_dh_strip override_dh_dwz:

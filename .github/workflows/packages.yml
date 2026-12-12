@@ -61,6 +61,9 @@ jobs:
           # Built with the official Zig release, fetched with Ghostty's dependencies during the build.
           - { package: ghostty, arch: amd64, runner: ubuntu-24.04 }
           - { package: ghostty, arch: arm64, runner: ubuntu-24.04-arm }
+          # The release's own program for each architecture, shipped as it is (packages/herdr/binary).
+          - { package: herdr, arch: amd64, runner: ubuntu-24.04 }
+          - { package: herdr, arch: arm64, runner: ubuntu-24.04-arm }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

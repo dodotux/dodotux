@@ -1,0 +1,20 @@
+herdr for Debian
+================
+
+This package ships Herdr's own statically linked executable for this
+architecture, unchanged, as /usr/bin/herdr. New releases come through apt,
+like every other package of the archive.
+
+Herdr also updates itself: it looks for new releases in the background and
+offers "herdr update", which replaces the file it runs from. As a normal user
+that is refused, since /usr/bin is not writable. Do not run it as root: it
+would replace a file dpkg owns, and the next upgrade of the package would put
+the packaged version back.
+
+To stop Herdr looking for new releases, set in ~/.config/herdr/config.toml:
+
+  [update]
+  version_check = false
+
+The Dodo desktop writes that file once at login when /usr/bin/herdr is
+installed and the user has no config.toml of their own.
