@@ -20,7 +20,8 @@
 #                  own packages rebuilt). ours is its version, theirs "<binary>:<architecture>".
 # The upstream side:
 #   upstream       a project has a newer release than the one we build: packages/<p>/upstream, a
-#                  component of packages/<p>/components (package "<p>:<component>"), or, for a Debian
+#                  component of packages/<p>/components (package "<p>:<component>"), the release whose
+#                  files packages/<p>/binary lists (every line of one repository and one tag), or, for a Debian
 #                  package we rebuild, the GitHub repository its packages/<p>/watch names
 #                  ("github <owner>/<repo>"). ours and theirs are release tags, compared as Debian
 #                  versions without a leading "v"; for a rebuild, ours is the upstream part of the
@@ -178,15 +179,27 @@ latest_tag() {
 }
 # "<owner>/<repo>" as GitHub spells them: two names, neither empty nor starting with a dot.
 repo_ok() { case $1 in */*/* | /* | */ | .* | */.* | *[!A-Za-z0-9._/-]*) return 1 ;; */*) return 0 ;; *) return 1 ;; esac; }
-# <url>: "<owner/repo> <tag>" of a GitHub release tarball, the only kind of URL this watch can follow.
+# <url>: "<owner/repo> <tag>" of a GitHub release: its tag tarball or a file attached to it, the only
+# kinds of URL this watch can follow.
 from_url() {
-	case $1 in https://github.com/*/*/archive/refs/tags/*.tar.gz | https://github.com/*/*/archive/refs/tags/*.tar.xz) ;;
+	case $1 in
+	https://github.com/*/*/archive/refs/tags/*.tar.gz | https://github.com/*/*/archive/refs/tags/*.tar.xz)
+		rest=${1#https://github.com/}
+		repo=${rest%%/archive/*}
+		tag=${rest#*/archive/refs/tags/}
+		tag=${tag%.tar.*}
+		;;
+	https://github.com/*/*/releases/download/*/*)
+		rest=${1#https://github.com/}
+		repo=${rest%%/releases/download/*}
+		tag=${rest#*/releases/download/}
+		file=${tag#*/}
+		tag=${tag%%/*}
+		# One tag and one file name: nothing more in the path, and neither empty.
+		case $file in '' | */*) return 1 ;; esac
+		;;
 	*) return 1 ;;
 	esac
-	rest=${1#https://github.com/}
-	repo=${rest%%/archive/*}
-	tag=${rest#*/archive/refs/tags/}
-	tag=${tag%.tar.*}
 	repo_ok "$repo" && safe "$tag" || return 1
 	printf '%s %s\n' "$repo" "$tag"
 }
@@ -241,6 +254,7 @@ for d in "$root"/packages/*/; do
 	safe "$p" || die "packages/$p: a name the watch cannot use"
 	if [ -f "$d/components" ]; then k=components
 	elif [ -f "$d/upstream" ]; then k=upstream
+	elif [ -f "$d/binary" ]; then k=binary
 	elif [ -d "$d/debian" ]; then k=own
 	elif [ -f "$d/series" ]; then k=patched
 	else continue
@@ -417,6 +431,18 @@ watch_upstream() {
 			url=$(sed -n 's/^url //p' "$root/packages/$p/upstream")
 			r=$(from_url "$url") || die "packages/$p/upstream: '$url' is not a GitHub release tarball: cannot watch it"
 			newer "$p" "${r% *}" "${r#* }"
+			;;
+		binary)
+			# The files of one release: every line names the same repository and tag.
+			one=
+			while read -r arch url _; do
+				case $arch in '' | '#'*) continue ;; esac
+				r=$(from_url "$url") || die "packages/$p/binary: '$url' is not a file of a GitHub release: cannot watch it"
+				[ -z "$one" ] || [ "$r" = "$one" ] || die "packages/$p/binary: '$url' is of $r, another line of $one: one release, one tag"
+				one=$r
+			done <"$root/packages/$p/binary"
+			[ -n "$one" ] || die "packages/$p/binary: lists no file: cannot watch it"
+			newer "$p" "${one% *}" "${one#* }"
 			;;
 		components)
 			rules "$p"

@@ -91,6 +91,12 @@ mk "$r/packages/up/debian/changelog" "up (1.0-0dodotux1) unstable; urgency=mediu
 mk "$r/packages/comp/components" "# name version url sha256
 kora 1.0 https://github.com/c/kora/archive/refs/tags/v1.0.tar.gz 0000000000000000000000000000000000000000000000000000000000000000"
 mk "$r/packages/comp/debian/changelog" "comp (1.0-1) unstable; urgency=medium"
+# A package of the files of a release, one per architecture.
+rel_binary="# arch url sha256
+amd64 https://github.com/r/rel/releases/download/v1.0/rel-x86_64 0000000000000000000000000000000000000000000000000000000000000000
+arm64 https://github.com/r/rel/releases/download/v1.0/rel-aarch64 1111111111111111111111111111111111111111111111111111111111111111"
+mk "$r/packages/rel/binary" "$rel_binary"
+mk "$r/packages/rel/debian/changelog" "rel (1.0-0dodotux1) unstable; urgency=medium"
 # A project with no release marked latest, followed by its version tags, and a component raised with it.
 mk "$r/packages/gho/components" "gho 1.0 https://example.org/gho-1.0.tar.gz 0000000000000000000000000000000000000000000000000000000000000000
 zx 0.1 https://example.org/zx-0.1.tar.xz 0000000000000000000000000000000000000000000000000000000000000000"
@@ -123,14 +129,16 @@ reset() {
 			stanza libplain0 2.0-1+dodotux1 "Source: plain (2.0-1+dodotux1)" "Architecture: $a"
 			stanza up 1.0-0dodotux1 "Architecture: all"
 			stanza comp 1.0-1 "Architecture: all"
+			stanza rel 1.0-0dodotux1 "Architecture: $a"
 			stanza oldname 0.1 "Architecture: all" "Depends: libgone1"
 		} >"$work/o-$a"
 	done
 	{ stanza pat 0.9-1+dodotux1; stanza pat 1.0-1+dodobian9; stanza pat 1.0-1+dodotux2; stanza plain 2.0-1+dodotux1; stanza own 1.0
-		stanza up 1.0-0dodotux1; stanza comp 1.0-1; stanza oldname 0.1; } >"$work/o-src"
+		stanza up 1.0-0dodotux1; stanza comp 1.0-1; stanza rel 1.0-0dodotux1; stanza oldname 0.1; } >"$work/o-src"
 	tag up/pat 1.0
 	tag up/up v1.0
 	tag c/kora v1.0
+	tag r/rel v1.0
 	refs g/gho v0.9 v1.0 tip vt-1.2
 	# What "github ../pat" would reach if the name were not refused: an answer, so only the refusal
 	# stands between that watch file and a result.
@@ -223,6 +231,21 @@ tag up/up v1.1
 check "a new release of an upstream tarball" upstream 1 "upstream up v1.0 v1.1"
 tag c/kora v2.0
 check "a new release of a component" upstream 1 "upstream comp:kora v1.0 v2.0"
+tag r/rel v1.1
+check "a new release of the files of a binary package" upstream 1 "upstream rel v1.0 v1.1"
+mk "$r/packages/rel/binary" "$(printf '%s\n' "$rel_binary" | sed '/^arm64/s,/v1\.0/,/v0.9/,')"
+check "binary: lines of two tags: refused" upstream 2 ""
+mk "$r/packages/rel/binary" "$(printf '%s\n' "$rel_binary" | sed '/^arm64/s,/r/rel/,/r/other/,')"
+check "binary: lines of two repositories: refused" upstream 2 ""
+mk "$r/packages/rel/binary" "$(printf '%s\n' "$rel_binary" | sed '/^arm64/s,https://github.com/r/rel/releases/download,https://example.org,')"
+check "binary: a file not attached to a GitHub release: refused" upstream 2 ""
+mk "$r/packages/rel/binary" "$(printf '%s\n' "$rel_binary" | sed '/^arm64/s,/v1\.0/,/v1.0/sub/,')"
+check "binary: more than a tag and a file name in the path: refused" upstream 2 ""
+mk "$r/packages/rel/binary" "$(printf '%s\n' "$rel_binary" | sed '/^arm64/s,/rel-aarch64 ,/ ,')"
+check "binary: a release path with an empty file name: refused" upstream 2 ""
+mk "$r/packages/rel/binary" "# no file"
+check "binary: no file listed: refused" upstream 2 ""
+mk "$r/packages/rel/binary" "$rel_binary"
 tag up/pat 1.1
 check "a new upstream release of a rebuild we follow" upstream 1 "upstream pat 1.0 1.1"
 tag up/pat v1.0
@@ -285,22 +308,29 @@ reset
 mv "$r/packages/comp/components" "$work/components.aside"
 mv "$r/packages/gho/components" "$work/gho-components.aside"
 mv "$r/packages/pat/watch" "$work/watch.aside"
+mv "$r/packages/rel/binary" "$work/binary.aside"
 echo 404 >"$work/github/repos/up/up/releases/latest.status"
 check "a single project asked and gone: a finding, not GitHub's" upstream 1 "unreadable up v1.0 -"
 mv "$work/components.aside" "$r/packages/comp/components"
 mv "$work/gho-components.aside" "$r/packages/gho/components"
 mv "$work/watch.aside" "$r/packages/pat/watch"
-# Every project with a tag of another form: findings about each, not "all gone".
+mv "$work/binary.aside" "$r/packages/rel/binary"
+# Every project with a tag of another form: findings about each, not "all gone". gho, followed by
+# its tags, is set aside: with it answering, every other project counted as gone would not be all.
+mv "$r/packages/gho/components" "$work/gho-components.aside"
 tag up/up 'release/2'
 tag c/kora 'release/2'
 tag up/pat 'release/2'
+tag r/rel 'release/2'
 check "every tag of another form: a finding for each, not GitHub's" upstream 1 "unreadable comp:kora v1.0 -
 unreadable pat 1.0 -
+unreadable rel v1.0 -
 unreadable up v1.0 -"
+mv "$work/gho-components.aside" "$r/packages/gho/components"
 # Every project answering as gone: that is GitHub or our token, not the projects.
-for x in up/up c/kora up/pat; do echo 404 >"$work/github/repos/$x/releases/latest.status"; done
+for x in up/up c/kora up/pat r/rel; do echo 404 >"$work/github/repos/$x/releases/latest.status"; done
 echo 404 >"$work/github/repos/g/gho/git/matching-refs/tags/v.status"
-errwant="all 4 projects answered as gone"
+errwant="all 5 projects answered as gone"
 check "every project gone at once: GitHub's or our token's, could not check" upstream 2 ""
 errwant=
 # A failure first, then the limit: the limit's message names what failed before it.
