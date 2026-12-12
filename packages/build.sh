@@ -9,7 +9,7 @@
 #         test/ with what the package test leaves to look at).
 # Needs docker; installs nothing on the host. Any failed check fails the build.
 #
-# Five kinds of package:
+# Six kinds of package:
 #   packages/<package>/debian/  our own package, built from this directory
 #   packages/<package>/debian/source/format "3.0 (quilt)"
 #                               our own component (docs/components.md): its version is its own and
@@ -31,6 +31,16 @@
 #                               container with fixed owners, times and modes. The latest
 #                               debian/changelog entry names every release ("kora 2.0.6"), the url
 #                               names its version, and the revision is always -1.
+#   packages/<package>/binary   a project that is not in Debian, shipped as the program files its
+#                               release publishes, one per architecture: "<arch> <url> <sha256>" a
+#                               line, for exactly the architectures of the binary package in
+#                               debian/control. Each is fetched and checked on the host; the orig
+#                               tarball holds them alone, as <arch>/<package>, packed in the container
+#                               with fixed owners, modes and times (the time of the first
+#                               debian/changelog entry of the upstream version), so every build of
+#                               every architecture gives the same bytes, and a new Debian revision
+#                               (debian/ alone changed) keeps them. Each url names the upstream
+#                               version as a directory of its path.
 #   packages/<package>/series   a Debian package rebuilt with our patches: the source comes from
 #                               the archive, the patches listed in series are added to its quilt
 #                               stack, and the version gets "+dodotux<N>" (N from the file revision).
@@ -57,6 +67,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 dir="$root/packages/$pkg"
 if [ -f "$dir/components" ]; then kind=components
 elif [ -f "$dir/upstream" ]; then kind=upstream
+elif [ -f "$dir/binary" ]; then kind=binary
 elif [ -d "$dir/debian" ]; then
   kind=own
   rc=0; format=$(cat "$dir/debian/source/format" 2>/dev/null) || rc=$?
@@ -135,6 +146,48 @@ if [ "$kind" = upstream ]; then
   orig="$out/${pkg}_${uver}.orig.tar.$ext"
   curl -fsSL --proto '=https' --max-time 300 -o "$orig" "$url"
   echo "$sum  $orig" | sha256sum -c --quiet - || { echo "$url: sha256 differs from $dir/upstream" >&2; rm -f "$orig"; exit 1; }
+fi
+if [ "$kind" = binary ]; then
+  echo "--- fetch"
+  for t in curl sha256sum; do
+    command -v "$t" >/dev/null || { echo "build.sh: $t is missing: could not fetch and check the release files" >&2; exit 2; }
+  done
+  ver=$(sed -n '1s/^[^ ]* (\([^)]*\)).*/\1/p' "$dir/debian/changelog")
+  uver=${ver%-*}
+  case $uver in '' | *[!0-9A-Za-z.+~]*) echo "$dir/debian/changelog: no upstream version in '$ver'" >&2; exit 1 ;; esac
+  # The architectures of the one binary package: a file for each, and none for any other.
+  rc=0; archs=$(sed -n 's/^Architecture: *//p' "$dir/debian/control") || rc=$?
+  [ "$rc" = 0 ] || { echo "build.sh: could not read $dir/debian/control" >&2; exit 2; }
+  case $archs in
+  '' | *[!a-z0-9\ -]* | any | all | *' any'* | *' all'* | 'any '* | 'all '*)
+    echo "$dir/debian/control: needs one binary package whose Architecture names architectures, has '$archs'" >&2; exit 1 ;;
+  esac
+  rm -rf "$out/.bin" && mkdir "$out/.bin"
+  seen=
+  sums=
+  while read -r arch url sum extra; do
+    case $arch in '' | '#'*) continue ;; esac
+    [ -z "$extra" ] && [ -n "$sum" ] || { echo "$dir/binary: '$arch' needs exactly: arch url sha256" >&2; exit 1; }
+    case " $archs " in *" $arch "*) ;; *) echo "$dir/binary: $arch is not an architecture of debian/control ($archs)" >&2; exit 1 ;; esac
+    case " $seen " in *" $arch "*) echo "$dir/binary: $arch is listed twice" >&2; exit 1 ;; esac
+    seen="$seen $arch"
+    case $url in https://*) ;; *) echo "$dir/binary: $arch: url must start with https://, is: $url" >&2; exit 1 ;; esac
+    case $sum in *[!0-9a-f]*) echo "$dir/binary: $arch: sha256 must be 64 hex digits" >&2; exit 1 ;; esac
+    [ ${#sum} = 64 ] || { echo "$dir/binary: $arch: sha256 must be 64 hex digits" >&2; exit 1; }
+    # One file for one architecture: a line copied from another architecture would ship its program.
+    case " $sums " in *" $sum "*) echo "$dir/binary: $arch has the sha256 of another line: each architecture has a file of its own" >&2; exit 1 ;; esac
+    sums="$sums $sum"
+    # The url names the release the changelog names, as a whole directory ("0.9.5" is not found in
+    # "0.9.50"): a url bumped without a changelog entry would put other bytes under the old orig name.
+    case $url in */"$uver"/* | */v"$uver"/*) ;; *) echo "$dir/binary: $arch: url does not name version $uver of debian/changelog as a directory" >&2; exit 1 ;; esac
+    f="$out/.bin/$arch"
+    curl -fsSL --proto '=https' --max-time 300 -o "$f" "$url" || { echo "$url: could not fetch it" >&2; rm -f "$f"; exit 1; }
+    echo "$sum  $f" | sha256sum -c --quiet - || { echo "$url: sha256 differs from $dir/binary" >&2; rm -f "$f"; exit 1; }
+  done < "$dir/binary"
+  # shellcheck disable=SC2086 # $archs holds architecture names separated by spaces, split on purpose
+  for a in $archs; do
+    case " $seen " in *" $a "*) ;; *) echo "$dir/binary: no line for $a, an architecture of debian/control" >&2; exit 1 ;; esac
+  done
 fi
 # The main tarball: the files git knows in this package directory, without debian/. Nothing
 # untracked (notes, a release unpacked to try assemble.sh) goes into the published source.
@@ -231,18 +284,41 @@ docker run --rm -v "$root:/src:ro" -v "$out:/out" -e PKG="$pkg" -e KIND="$kind" 
       cp -a "/src/packages/$PKG/debian" "/work/$PKG/debian"
       cd "/work/$PKG"
       apt-get build-dep -y -qq ./ >/dev/null
-    elif [ "$KIND" = components ] || [ "$KIND" = component ]; then
+    elif [ "$KIND" = components ] || [ "$KIND" = component ] || [ "$KIND" = binary ]; then
       apt-get install -y -qq --no-install-recommends dpkg-dev xz-utils >/dev/null
       log="/src/packages/$PKG/debian/changelog"
       ver=$(dpkg-parsechangelog -l "$log" -S Version)
       uver=${ver%-*}
-      # The time of the first changelog entry of this version (both kinds are always revision -1,
-      # so it is the time of that entry).
+      # The time of the first changelog entry of this upstream version (components are always
+      # revision -1, so it is the time of that entry; a binary package keeps it across revisions).
       when=$(dpkg-parsechangelog -l "$log" --all --format rfc822 | awk -v v="$uver" "
         /^Version: / { ours = index(\$2, v \"-\") == 1 }
         /^Timestamp: / && ours { t = \$2 }
         END { print t }")
       [ -n "$when" ] || { echo "$log: no entry of version $uver" >&2; exit 1; }
+    fi
+    if [ "$KIND" = binary ]; then
+      # The release files alone, <arch>/<package>, mode 0755, in a sorted list, packed so that the same
+      # files give the same bytes on every architecture: the archive takes the source of one build and
+      # refuses other bytes under an orig name it already has.
+      top="/work/bin/$PKG-$uver"
+      mkdir -p "$top"
+      for f in /out/.bin/*; do
+        a=${f##*/}
+        mkdir -m 0755 "$top/$a" && cp "$f" "$top/$a/$PKG" && chmod 0755 "$top/$a/$PKG"
+      done
+      chmod 0755 "$top"
+      rm -r /out/.bin
+      (cd /work/bin && find "$PKG-$uver" -print0 | LC_ALL=C sort -z) > /work/bin.list
+      tar --mtime="@$when" --owner=0 --group=0 --numeric-owner --null --no-recursion \
+        -C /work/bin -cf /work/main.tar -T /work/bin.list
+      xz -9 -T1 -c /work/main.tar > "/work/${PKG}_${uver}.orig.tar.xz"
+      rm -r /work/main.tar /work/bin /work/bin.list
+      mkdir "/work/$PKG" && tar xf "/work/${PKG}_${uver}.orig.tar.xz" -C "/work/$PKG" --strip-components=1
+      cp -a "/src/packages/$PKG/debian" "/work/$PKG/debian"
+      cd "/work/$PKG"
+      apt-get build-dep -y -qq ./ >/dev/null
+    elif [ "$KIND" = components ] || [ "$KIND" = component ]; then
       # The main tarball is ours: the files listed on the host (git, without debian/), in that sorted
       # order, packed here so that the same files always give the same bytes (one GNU tar; owners
       # and modes fixed, every time that of the first entry of the version).
@@ -263,7 +339,7 @@ docker run --rm -v "$root:/src:ro" -v "$out:/out" -e PKG="$pkg" -e KIND="$kind" 
       cp -a "/src/packages/$PKG/debian" "/work/$PKG/debian"
       cd "/work/$PKG"
       apt-get build-dep -y -qq ./ >/dev/null
-    else
+    elif [ "$KIND" = patched ]; then
       apt-get install -y -qq --no-install-recommends dpkg-dev >/dev/null
       apt-get source -qq "$PKG" >/dev/null
       cd "$(find /work -mindepth 1 -maxdepth 1 -type d | head -n1)"

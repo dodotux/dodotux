@@ -33,7 +33,12 @@ without `debian/` (stage them before a build), packed with the time of the first
 the version. The revision is always `-1`: any change is a new version of the component, because the
 archive refuses other bytes under an orig name it already has. A directory with `upstream` and `debian/` packages a
 project that is not in Debian: `upstream` names the release tarball and its sha256, `build.sh` fetches
-it on the host, refuses it if the sum differs, and builds it with our `debian/` on top. A directory with `series` is a Debian package rebuilt
+it on the host, refuses it if the sum differs, and builds it with our `debian/` on top. A directory with `binary` and
+`debian/` ships the program files a release publishes, one per architecture: `binary` lists
+`<arch> <url> <sha256>` for exactly the architectures of `debian/control`, each url naming the
+version as a directory; `build.sh` fetches and checks them on the host and packs them alone into the
+orig tarball as `<arch>/<package>`, with the time of the first changelog entry of the version, so
+every architecture builds the same source and a new Debian revision keeps it. A directory with `series` is a Debian package rebuilt
 with our patches: `build.sh` fetches the source from the archive, adds the patches listed in `series`
 (from `patches/`, each with a header saying why) to its quilt stack, and appends `+dodotux<N>` to the
 version, N from `revision`. What reaches users, and why every new Debian revision has to be rebuilt,
