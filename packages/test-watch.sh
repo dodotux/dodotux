@@ -243,6 +243,8 @@ mk "$r/packages/rel/binary" "$(printf '%s\n' "$rel_binary" | sed '/^arm64/s,/v1\
 check "binary: more than a tag and a file name in the path: refused" upstream 2 ""
 mk "$r/packages/rel/binary" "$(printf '%s\n' "$rel_binary" | sed '/^arm64/s,/rel-aarch64 ,/ ,')"
 check "binary: a release path with an empty file name: refused" upstream 2 ""
+printf '%s' "$(printf '%s\n' "$rel_binary" | sed '/^arm64/s,/v1\.0/,/v0.9/,')" >"$r/packages/rel/binary"
+check "binary: a last line without its newline is read: two tags refused" upstream 2 ""
 mk "$r/packages/rel/binary" "# no file"
 check "binary: no file listed: refused" upstream 2 ""
 mk "$r/packages/rel/binary" "$rel_binary"

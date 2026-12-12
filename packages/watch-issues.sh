@@ -58,7 +58,7 @@ body() { # <kind> <package> <ours> <theirs>, then the lines of the title on stdi
 			"(was $2 removed from forky? was ours never released?)." ;;
 	upstream)
 		printf '%s\n' "$2: upstream released $4; we build $3." "" \
-			"For packages/${2%%:*}/upstream or components: raise the version there and release it." \
+			"For packages/${2%%:*}/upstream, components or binary: raise the version there and release it." \
 			"For a Debian package we rebuild (packages/${2%%:*}/watch): the build follows Debian, which has not" \
 			"packaged $4 yet; carry our patches to it meanwhile, and the rebuild comes with Debian's version." ;;
 	unreadable)

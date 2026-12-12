@@ -429,13 +429,13 @@ watch_upstream() {
 		case $k in
 		upstream)
 			url=$(sed -n 's/^url //p' "$root/packages/$p/upstream")
-			r=$(from_url "$url") || die "packages/$p/upstream: '$url' is not a GitHub release tarball: cannot watch it"
+			r=$(from_url "$url") || die "packages/$p/upstream: '$url' is neither a GitHub release tarball nor a file of a release: cannot watch it"
 			newer "$p" "${r% *}" "${r#* }"
 			;;
 		binary)
 			# The files of one release: every line names the same repository and tag.
 			one=
-			while read -r arch url _; do
+			while read -r arch url _ || [ -n "$arch" ]; do
 				case $arch in '' | '#'*) continue ;; esac
 				r=$(from_url "$url") || die "packages/$p/binary: '$url' is not a file of a GitHub release: cannot watch it"
 				[ -z "$one" ] || [ "$r" = "$one" ] || die "packages/$p/binary: '$url' is of $r, another line of $one: one release, one tag"
@@ -458,7 +458,7 @@ watch_upstream() {
 					;;
 				*)
 					r=$(from_url "$url") ||
-						die "packages/$p/components: '$url' is not a GitHub release tarball and packages/$p/watch names no other way: cannot watch it"
+						die "packages/$p/components: '$url' is neither a GitHub release tarball nor a file of a release, and packages/$p/watch names no other way: cannot watch it"
 					newer "$p:$name" "${r% *}" "${r#* }"
 					;;
 				esac
