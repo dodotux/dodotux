@@ -1,0 +1,5 @@
+# ~/.zshrc, put here once by the Dodo session. The line below reads the shared settings of Dodotux
+# (/usr/share/dodo/zsh/zshrc), which come with the system and are kept up to date by apt. Your own
+# settings go below it and win over them; remove the line to go without them.
+[[ -r /usr/share/dodo/zsh/zshrc ]] && source /usr/share/dodo/zsh/zshrc
+

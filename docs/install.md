@@ -68,6 +68,16 @@ boot menu says Debian GNU/Linux. It never touches disks or swap partitions.
 
 Each of these is optional.
 
+**zsh as your shell.** Dodotux sets zsh up (its shared settings, the starship prompt, suggestions as
+you type): at the first login to Dodo a `~/.zshrc` that reads them is put in a home that has no zsh
+files. The login shell stays bash until you change it:
+
+```sh
+chsh -s /usr/bin/zsh
+```
+
+It takes effect at the next login.
+
 **Snapshots before every `apt`** (`/` on Btrfs):
 
 ```sh

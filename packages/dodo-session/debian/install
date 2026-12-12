@@ -1,5 +1,8 @@
 bin/dodo-session                    usr/bin/
 share/common.sh                         usr/share/dodo-session/
+zsh/zshrc                               usr/share/dodo/zsh/
+zsh/zshrc-stub                          usr/share/dodo/zsh/
+herdr/config.toml                       usr/share/dodo/herdr/
 libexec/power                           usr/libexec/dodo-session/
 libexec/lock                            usr/libexec/dodo-session/
 libexec/screenshot                      usr/libexec/dodo-session/

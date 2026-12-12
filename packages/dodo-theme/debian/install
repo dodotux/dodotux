@@ -7,3 +7,4 @@ xfce4-terminal/xfce4-terminal.xml  usr/share/dodo/xdg/xfce4/xfconf/xfce-perchann
 mc/chamarel.ini                    usr/share/mc/skins/
 ghostty/Chamarel-Night             usr/share/ghostty/themes/
 ghostty/chamarel-night.css         usr/share/dodo/ghostty/
+starship/chamarel-night.toml       usr/share/dodo/starship/

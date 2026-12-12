@@ -10,8 +10,10 @@
 #     so no pair of mc's own blue panels comes back;
 #   - mc loads it: run in a pseudo-terminal it draws its panels. A skin mc cannot load puts an
 #     error dialog over them, so the panels are not drawn: a skin that does not exist shows that the
-#     check can see it.
-apt-get install -y -qq --no-install-recommends mc >/dev/null
+#     check can see it;
+#   - starship reads our prompt with no warning (an unknown key or a broken value is one), and a
+#     key that does not exist shows that the check can see a warning.
+apt-get install -y -qq --no-install-recommends mc starship >/dev/null
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -60,4 +62,19 @@ mc_run /nonexistent/skin "$work/mc-missing"
 grep -aq 'Unable to' "$work/mc-missing" || { echo "mc ran without its error for a missing skin: the check is blind"; exit 2; }
 mc_run chamarel "$work/mc-ours"
 grep -aq 'Left' "$work/mc-ours" || { echo "mc did not draw its panels with the chamarel skin: $(grep -a 'Unable to' "$work/mc-ours")"; exit 1; }
+echo "starship"
+# One line per check, PASS or FAIL; a failed check ends the test.
+# <label> <command…>: the check passes when the command does.
+pf() { l=$1; shift; if "$@"; then echo "PASS starship: $l"; else echo "FAIL starship: $l"; exit 1; fi; }
+toml=/usr/share/dodo/starship/chamarel-night.toml
+pf "our config is installed" [ -s "$toml" ]
+# starship warns (an unknown key) or errs (a file it cannot parse) on stderr and still draws: its
+# silence is the check, and a copy with an unknown key proves it speaks.
+warned() { env -i HOME="$work" PATH=/usr/bin:/bin TERM=xterm-256color STARSHIP_CONFIG="$1" starship prompt 2>&1 >/dev/null | grep -cE 'WARN|ERROR' || true; }
+{ echo 'no_such_key = 1'; cat "$toml"; } > "$work/bad.toml"
+pf "the check sees a warning" [ "$(warned "$work/bad.toml")" -gt 0 ]
+n=$(warned "$toml")
+[ "$n" = 0 ] || env -i HOME="$work" PATH=/usr/bin:/bin STARSHIP_CONFIG="$toml" starship prompt >/dev/null
+pf "our config draws with no warning" [ "$n" = 0 ]
+
 echo "dodo-theme test: ok"

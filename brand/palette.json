@@ -171,7 +171,13 @@
       ["ansi-black", "ansi-red", "text"], ["ansi-black", "ansi-green", "text"], ["ansi-black", "ansi-yellow", "text"],
       ["ansi-black", "ansi-blue", "text"], ["ansi-black", "ansi-magenta", "text"], ["ansi-black", "ansi-cyan", "text"],
       ["login-fg", "login-bg", "text"], ["login-line", "login-bg", "text"], ["login-accent", "login-bg", "text"],
-      ["login-bg", "login-fg", "text"]
+      ["login-bg", "login-fg", "text"],
+      ["text", "sel", "text"],
+      ["title-btn", "sel", "text"],
+      ["ansi-bright-white", "term-sel", "text"],
+      ["title-btn", "term-bg/E6 over #FFFFFF", "text"],
+      ["muted", "term-bg/E6 over #FFFFFF", "text"],
+      ["primary", "term-bg/E6 over #FFFFFF", "graphic"]
     ]
   },
   "targets": [
@@ -207,6 +213,9 @@
     { "template": "packages/chamarel-icon-theme/icons-src/actions/symbolic/go-home-symbolic.svg.in", "output": "packages/chamarel-icon-theme/icons/actions/symbolic/go-home-symbolic.svg", "variant": "light", "comment": "<!--" },
     { "template": "packages/chamarel-icon-theme/icons-src/places/scalable/user-trash.svg.in", "output": "packages/chamarel-icon-theme/icons/places/scalable/user-trash.svg", "variant": "light", "comment": "<!--" },
     { "template": "packages/chamarel-icon-theme/icons-src/places/scalable/user-trash-full.svg.in", "output": "packages/chamarel-icon-theme/icons/places/scalable/user-trash-full.svg", "variant": "light", "comment": "<!--" },
-    { "template": "packages/dodotux-nest/greetd/greeter.in", "output": "packages/dodotux-nest/greetd/greeter", "variant": "night", "comment": "#" }
+    { "template": "packages/dodotux-nest/greetd/greeter.in", "output": "packages/dodotux-nest/greetd/greeter", "variant": "night", "comment": "#" },
+    { "template": "packages/dodo-theme/starship/chamarel-night.toml.in", "output": "packages/dodo-theme/starship/chamarel-night.toml", "variant": "night", "comment": "#" },
+    { "template": "packages/dodo-session/zsh/zshrc.in", "output": "packages/dodo-session/zsh/zshrc", "variant": "night", "comment": "#" },
+    { "template": "packages/dodo-session/herdr/config.toml.in", "output": "packages/dodo-session/herdr/config.toml", "variant": "night", "comment": "#" }
   ]
 }

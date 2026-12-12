@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+# The starship prompt of Dodotux in Chamarel Night, the colours of the Dodo terminal. Read through
+# STARSHIP_CONFIG, which the shared zshrc (/usr/share/dodo/zsh/zshrc) sets only for a user without a
+# ~/.config/starship.toml of their own. Two lines: the frame, the system, the folder, git and how long
+# the last command took; then the clock. Nerd Fonts glyphs (fonts-nerd-symbols) are written as \u
+# escapes.
+"$schema" = 'https://starship.rs/config-schema.json'
+# No empty line above the first prompt; the shared zshrc puts one above every later prompt.
+add_newline = false
+
+format = """
+[╭─](frame) $os$directory$git_branch$git_status$cmd_duration
+[╰────](frame)$time$character"""
+
+palette = "chamarel_night"
+
+[os]
+disabled = false
+style = "bold text"
+
+[os.symbols]
+# The Debian swirl is missing from the fonts in Debian; Font Awesome's Linux penguin is there.
+# Dodotux Nest says ID=dodotux in os-release, which starship does not know: it says Linux.
+Debian = " "
+Linux = " "
+
+[time]
+disabled = false
+format = "[ $time ](bold bg:badge fg:text)[](fg:badge)"
+time_format = "%H:%M"
+
+[directory]
+style = "bold lagoon"
+truncation_length = 3
+truncate_to_repo = true
+read_only = " "
+read_only_style = "bold error"
+
+[git_branch]
+style = "bold branch"
+
+[git_status]
+style = "bold change"
+untracked = '?${count}'
+modified = '!${count}'
+staged = '+${count}'
+deleted = '✘${count}'
+renamed = '»${count}'
+conflicted = '=${count}'
+stashed = '$${count}'
+ahead = '⇡${count}'
+behind = '⇣${count}'
+diverged = '⇕⇡${ahead_count}⇣${behind_count}'
+
+[cmd_duration]
+min_time = 2000
+style = "bold recede"
+
+[nodejs]
+symbol = " "
+style = "bold green"
+
+[python]
+symbol = " "
+style = "bold bright_cyan"
+
+[character]
+success_symbol = ""
+error_symbol = " [✗](bold error)"
+
+[palettes.chamarel_night]
+text = "@@ansi-bright-white@@"         # ansi-bright-white
+badge = "@@term-sel@@"        # term-sel (sea): the clock badge, as the terminal's selection
+lagoon = "@@ansi-cyan@@"       # ansi-cyan: the folder
+branch = "@@ansi-bright-green@@"       # ansi-bright-green: the branch, lighter than the folder
+change = "@@ansi-yellow@@"       # ansi-yellow: changes
+error = "@@ansi-red@@"        # ansi-red
+recede = "@@muted@@"       # muted: how long a command took
+frame = "@@ansi-bright-black@@"        # ansi-bright-black: the frame
+green = "@@ansi-green@@"        # ansi-green
+bright_cyan = "@@ansi-bright-cyan@@"  # ansi-bright-cyan

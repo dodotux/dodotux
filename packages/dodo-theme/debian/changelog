@@ -1,3 +1,12 @@
+dodo-theme (0.8.0) unstable; urgency=medium
+
+  * starship: Chamarel Night, in /usr/share/dodo/starship/chamarel-night.toml,
+    for the prompt of the shared zsh settings: two lines with the frame,
+    the system, the folder, git and the time the last command took, then
+    the clock; no empty line above the first prompt.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sat, 12 Dec 2026 16:30:00 +0400
+
 dodo-theme (0.7.1) unstable; urgency=medium
 
   * Ghostty's title bar: a window with one tab shows no close button on its
