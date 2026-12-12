@@ -38,37 +38,15 @@ fi
 (( $+commands[zoxide] )) && eval "$(zoxide init zsh)"
 setopt AUTO_PUSHD PUSHD_IGNORE_DUPS PUSHD_SILENT
 
-# ls through eza, with icons: ll long with git status, la long with hidden files, lt a tree. eza
-# given no path reads names from its input when that is not a terminal, so "." is added when no
-# path is given; the options that take a value are skipped when looking for one.
+# eza, the file lister with git status and icons, where it adds most: ll lists in long form with git
+# status, la with hidden files, lt as a tree; ls stays ls, whose options people know by heart (eza's
+# own -t, -F and --color differ). Icons only where the terminal can draw them, not on the Linux
+# console. Defined with "function", which an alias of the same name in the user's settings does not
+# break when the file is read again.
 if (( $+commands[eza] )); then
-  ls() {
-    local arg skip=0 endopts=0 operand=0
-    local -a value_opts=(
-      --level --width --ignore-glob --sort --time --time-style --color-scale-mode
-      --classify --absolute --color --colour --color-scale --colour-scale
-      --icons --hyperlink --code --loc
-    )
-    for arg in "$@"; do
-      if (( endopts )); then operand=1; break; fi
-      if (( skip )); then skip=0; continue; fi
-      case $arg in
-        (--)     endopts=1 ;;
-        (--*=*)  ;;
-        (--*)    (( ${value_opts[(Ie)$arg]} )) && skip=1 ;;
-        (-?*)    [[ ${arg[-1]} == [LwIstF] ]] && skip=1 ;;
-        (*)      operand=1; break ;;
-      esac
-    done
-    if (( operand )); then
-      eza --icons=auto "$@"
-    else
-      eza --icons=auto "$@" .
-    fi
-  }
-  ll() { ls -la --git "$@" }
-  la() { ls -la "$@" }
-  lt() { ls --tree "$@" }
+  function ll { eza -la --git ${${TERM:#linux}:+--icons=auto} "$@" }
+  function la { eza -la ${${TERM:#linux}:+--icons=auto} "$@" }
+  function lt { eza --tree ${${TERM:#linux}:+--icons=auto} "$@" }
 fi
 
 # Debian names bat "batcat" and fd "fdfind" (the short names were taken): the short names, unless
@@ -89,8 +67,9 @@ zle_highlight=('paste:bg=#256657' 'region:bg=#256657')
   source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
 
 # The prompt: starship in Chamarel Night, unless the user has a starship config of their own. Not on
-# the Linux console, which cannot draw its symbols.
-if (( $+commands[starship] )) && [[ $TERM != linux ]]; then
+# the Linux console, which cannot draw its symbols, nor on a dumb terminal (an editor's shell, such
+# as Emacs's TRAMP, looks for a plain prompt).
+if (( $+commands[starship] )) && [[ $TERM != (linux|dumb) ]]; then
   if [[ -z ${STARSHIP_CONFIG-} && ! -e $HOME/.config/starship.toml && -r /usr/share/dodo/starship/chamarel-night.toml ]]; then
     export STARSHIP_CONFIG=/usr/share/dodo/starship/chamarel-night.toml
   fi

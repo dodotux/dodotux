@@ -4,8 +4,8 @@
 # The starship prompt of Dodotux in Chamarel Night, the colours of the Dodo terminal. Read through
 # STARSHIP_CONFIG, which the shared zshrc (/usr/share/dodo/zsh/zshrc) sets only for a user without a
 # ~/.config/starship.toml of their own. Two lines: the frame, the system, the folder, git and how long
-# the last command took; then the clock. Nerd Fonts glyphs (fonts-nerd-symbols) are written as \u
-# escapes.
+# the last command took; then the clock. Its symbols, from Font Awesome and Nerd Fonts
+# (fonts-nerd-symbols), are written as \u escapes, which no editor drops.
 "$schema" = 'https://starship.rs/config-schema.json'
 # No empty line above the first prompt; the shared zshrc puts one above every later prompt.
 add_newline = false
@@ -23,19 +23,19 @@ style = "bold text"
 [os.symbols]
 # The Debian swirl is missing from the fonts in Debian; Font Awesome's Linux penguin is there.
 # Dodotux Nest says ID=dodotux in os-release, which starship does not know: it says Linux.
-Debian = " "
-Linux = " "
+Debian = "\uf17c "
+Linux = "\uf17c "
 
 [time]
 disabled = false
-format = "[ $time ](bold bg:badge fg:text)[](fg:badge)"
+format = "[ $time ](bold bg:badge fg:text)[\ue0b0](fg:badge)"
 time_format = "%H:%M"
 
 [directory]
 style = "bold lagoon"
 truncation_length = 3
 truncate_to_repo = true
-read_only = " "
+read_only = " \uf023"
 read_only_style = "bold error"
 
 [git_branch]
@@ -59,11 +59,11 @@ min_time = 2000
 style = "bold recede"
 
 [nodejs]
-symbol = " "
+symbol = "\ue718 "
 style = "bold green"
 
 [python]
-symbol = " "
+symbol = "\ue73c "
 style = "bold bright_cyan"
 
 [character]

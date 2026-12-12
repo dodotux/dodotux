@@ -84,10 +84,10 @@ Description: classic desktop on Wayland, the Dodotux desktop as a whole
  expect: pkexec, pactl and brightnessctl, and for video: the mpv player
  (with mpv-mpris for the media keys), codecs for GStreamer, VA-API
  drivers for Intel graphics (Mesa brings the others) and vainfo.
- In the terminal: zsh with suggestions and colours as you type, the
- starship prompt, and the command-line tools its shared settings use: eza,
- bat, fzf, zoxide, ripgrep, fd, delta, tldr (tealdeer), btop, duf, ncdu
- and tree. It suggests lazygit and glow, and Herdr, a terminal workspace
- manager for coding agents.
+ In the terminal: zsh with suggestions and colours as you type and the
+ starship prompt, set up by dodo-session's shared settings with fzf,
+ zoxide, eza and bat, and more command-line tools: ripgrep, fd, delta,
+ tldr (tealdeer), btop, duf, ncdu and tree. It suggests lazygit and glow,
+ and Herdr, a terminal workspace manager for coding agents.
  .
  The login screen is left to the system; dodotux-nest brings one.

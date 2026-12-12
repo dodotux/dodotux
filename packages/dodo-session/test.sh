@@ -154,15 +154,19 @@ grep -q '^version_check = false$' "$herdr_want" \
 # line and that | none | other: anything else at that path> mark=<yes|no>" and, when the set-up made them, "files=<entries in the
 # folder of the config>" for $HOME/files (no temporary file left), "mode=<the config's mode>" for
 # $HOME/mode, "said=<yes|no>" for $HOME/said (it printed that it could not write) and "unread=<yes|no>"
-# for $HOME/unread (it printed that it could not read the package's config). A case that fails
+# for $HOME/unread (it printed that it could not read the package's config); src_dir=1 puts a folder
+# where the package's config is. A case that fails
 # stops the test (FAIL, exit 1), as every check of this test does.
 herdr_case() {
 	got=$(
 		set +e
-		h=$(mktemp -d -p "$cases"); HOME=$h; unset XDG_CONFIG_HOME XDG_STATE_HOME HERDR_CONFIG_PATH
-		herdr=yes as_nobody='' src_gone=''
+		h=$(mktemp -d -p "$cases")
+		# shellcheck disable=SC2030 # each case has a home of its own, in its own subshell
+		HOME=$h; unset XDG_CONFIG_HOME XDG_STATE_HOME HERDR_CONFIG_PATH
+		herdr=yes as_nobody='' src_gone='' src_dir=''
 		eval "$3"
 		[ -z "$src_gone" ] || mv /usr/share/dodo/herdr/config.toml /usr/share/dodo/herdr/config.toml.away
+		[ -z "$src_dir" ] || { mv /usr/share/dodo/herdr/config.toml /usr/share/dodo/herdr/config.toml.away && mkdir /usr/share/dodo/herdr/config.toml; }
 		rm -f /usr/bin/herdr
 		[ "$herdr" != yes ] || { printf '#!/bin/sh\n' > /usr/bin/herdr && chmod 755 /usr/bin/herdr; }
 		if [ -n "$as_nobody" ]; then
@@ -175,6 +179,7 @@ herdr_case() {
 		fi
 		rm -f /usr/bin/herdr
 		[ -z "$src_gone" ] || mv /usr/share/dodo/herdr/config.toml.away /usr/share/dodo/herdr/config.toml
+		[ -z "$src_dir" ] || { rmdir /usr/share/dodo/herdr/config.toml && mv /usr/share/dodo/herdr/config.toml.away /usr/share/dodo/herdr/config.toml; }
 		cfg=${XDG_CONFIG_HOME:-$HOME/.config}/herdr/config.toml
 		if [ -L "$cfg" ]; then c=other
 		elif [ ! -e "$cfg" ]; then c=none
@@ -196,6 +201,8 @@ herdr_case "no Herdr installed: nothing written" 'config=none mark=no' 'herdr=no
 # shellcheck disable=SC2016 # the set-ups are evaluated in the case; $HOME must stay literal
 {
 herdr_case "Herdr and no config: the check turned off, marked" 'config=written mark=yes files=1' 'touch "$HOME/files"'
+herdr_case "a new config is the user's alone: mode 600" 'config=written mark=yes mode=600' 'touch "$HOME/mode"'
+herdr_case "the package's config cannot be read (a folder): nothing written, said so" 'config=none mark=no said=yes' 'src_dir=1; touch "$HOME/said"'
 herdr_case "a config of the user's: untouched, marked" 'config=other mark=yes' 'mkdir -p "$HOME/.config/herdr"; printf "[ui]\n" > "$HOME/.config/herdr/config.toml"'
 herdr_case "Herdr's first run left only its onboarding line: completed, mode kept, marked" 'config=completed mark=yes files=1 mode=640' 'touch "$HOME/files" "$HOME/mode"; mkdir -p "$HOME/.config/herdr"; printf "onboarding = false\n" > "$HOME/.config/herdr/config.toml"; chmod 640 "$HOME/.config/herdr/config.toml"'
 herdr_case "the onboarding line and more: the user's" 'config=other mark=yes' 'mkdir -p "$HOME/.config/herdr"; printf "onboarding = false\ntheme = \"x\"\n" > "$HOME/.config/herdr/config.toml"'
@@ -214,6 +221,19 @@ herdr_case "a marker that cannot be written: said so" 'config=written mark=no sa
 # shellcheck disable=SC2016 # the set-up is evaluated in the case; $HOME must stay literal
 herdr_case "the package's config missing: nothing written, tried again" 'config=none mark=no unread=yes' 'src_gone=1; touch "$HOME/unread"'
 
+echo "put_new"
+# put_new links its file into place: never over a file or into a folder already there (one that came
+# after the caller looked), and it says so. Run as the session runs it, in a subshell of its own.
+pn=$(mktemp -d -p "$cases")
+printf 'ours\n' > "$pn/src"; printf 'mine\n' > "$pn/file"; mkdir "$pn/dir"
+pn_try() { ( set +e; . /usr/share/dodo-session/common.sh; put_new "$1" "$pn/src" ) 2>/dev/null && echo written || echo refused; }
+if [ "$(pn_try "$pn/file")" = refused ] && [ "$(cat "$pn/file")" = mine ]; then echo "PASS put_new: never over a file"
+else echo "FAIL put_new: never over a file"; exit 1; fi
+if [ "$(pn_try "$pn/dir")" = refused ] && [ -z "$(find "$pn/dir" -mindepth 1)" ]; then echo "PASS put_new: never into a folder"
+else echo "FAIL put_new: never into a folder"; exit 1; fi
+if [ "$(pn_try "$pn/new")" = written ] && [ "$(cat "$pn/new")" = ours ] && [ "$(find "$pn" -mindepth 1 -maxdepth 1 | wc -l)" = 4 ]; then echo "PASS put_new: a new file, nothing left beside it"
+else echo "FAIL put_new: a new file, nothing left beside it"; exit 1; fi
+
 echo "zsh stub"
 # <label> <wanted state> <shell set-up>: zsh_stub_once as the session runs it, with a stand-in
 # /usr/bin/zsh unless the set-up says zsh=no; the state is "zshrc=<stub: exactly the package's stub |
@@ -221,7 +241,8 @@ echo "zsh stub"
 # them, "files=<entries in the home but the case's own markers>" for $HOME/files (no temporary file
 # left), "kept=<yes|no>" for $HOME/kept (the start file the set-up wrote still holds "mine" and no
 # stub was put beside it), "said=<yes|no>" for $HOME/said (it printed that it could not write) and
-# "unread=<yes|no>" for $HOME/unread (it printed that it could not read the package's stub). The
+# "unread=<yes|no>" for $HOME/unread (it printed that it could not read the package's stub) and
+# "mode=<the stub's mode>" for $HOME/mode; src_dir=1 puts a folder where the package's stub is. The
 # stand-in zsh is put back as the package test found it.
 had_zsh=$([ -e /usr/bin/zsh ] && echo yes || echo no)
 [ "$had_zsh" = no ] || mv /usr/bin/zsh /usr/bin/zsh.test-away
@@ -229,11 +250,12 @@ zsh_case() {
 	got=$(
 		set +e
 		h=$(mktemp -d -p "$cases"); HOME=$h; unset XDG_STATE_HOME ZDOTDIR
-		zsh=yes as_nobody='' src_gone='' start=''
+		zsh=yes as_nobody='' src_gone='' src_dir='' start=''
 		eval "$3"
 		rm -f /usr/bin/zsh
 		[ "$zsh" != yes ] || { printf '#!/bin/sh\n' > /usr/bin/zsh && chmod 755 /usr/bin/zsh; }
 		[ -z "$src_gone" ] || mv /usr/share/dodo/zsh/zshrc-stub /usr/share/dodo/zsh/zshrc-stub.away
+		[ -z "$src_dir" ] || { mv /usr/share/dodo/zsh/zshrc-stub /usr/share/dodo/zsh/zshrc-stub.away && mkdir /usr/share/dodo/zsh/zshrc-stub; }
 		if [ -n "$as_nobody" ]; then
 			chown -R nobody "$h"
 			setpriv --reuid=nobody --regid=nogroup --clear-groups env HOME="$h" \
@@ -244,6 +266,7 @@ zsh_case() {
 		fi
 		rm -f /usr/bin/zsh
 		[ -z "$src_gone" ] || mv /usr/share/dodo/zsh/zshrc-stub.away /usr/share/dodo/zsh/zshrc-stub
+		[ -z "$src_dir" ] || { rmdir /usr/share/dodo/zsh/zshrc-stub && mv /usr/share/dodo/zsh/zshrc-stub.away /usr/share/dodo/zsh/zshrc-stub; }
 		rc=$HOME/.zshrc
 		if [ -L "$rc" ]; then z='link'
 		elif [ ! -e "$rc" ]; then z=none
@@ -255,6 +278,7 @@ zsh_case() {
 		[ ! -e "$HOME/kept" ] || state="$state kept=$([ "$(cat "$HOME/$start")" = mine ] && ! cmp -s "$rc" /usr/share/dodo/zsh/zshrc-stub && echo yes || echo no)"
 		[ ! -e "$HOME/said" ] || state="$state said=$(grep -q '^zsh: cannot write ' "$h.out" && echo yes || echo no)"
 		[ ! -e "$HOME/unread" ] || state="$state unread=$(grep -q '^zsh: cannot read ' "$h.out" && echo yes || echo no)"
+		[ ! -e "$HOME/mode" ] || state="$state mode=$(stat -c %a "$rc")"
 		echo "$state"
 	)
 	if [ "$got" = "$2" ]; then echo "PASS zsh stub: $1"
@@ -264,6 +288,8 @@ zsh_case "no zsh installed: nothing written" 'zshrc=none mark=no' 'zsh=no'
 # shellcheck disable=SC2016 # the set-ups are evaluated in the case; $HOME must stay literal
 {
 zsh_case "zsh and no start file: the stub, marked, nothing else left" 'zshrc=stub mark=yes files=1' 'touch "$HOME/files"'
+zsh_case "the stub is the user's alone: mode 600" 'zshrc=stub mark=yes mode=600' 'touch "$HOME/mode"'
+zsh_case "the package's stub cannot be read (a folder): nothing written, said so" 'zshrc=none mark=no said=yes' 'src_dir=1; touch "$HOME/said"'
 zsh_case "a .zshrc of the user's: untouched, marked" 'zshrc=other mark=yes kept=yes' 'touch "$HOME/kept"; start=.zshrc; echo mine > "$HOME/.zshrc"'
 zsh_case "only a .zshenv: no .zshrc beside it, marked" 'zshrc=none mark=yes kept=yes' 'touch "$HOME/kept"; start=.zshenv; echo mine > "$HOME/.zshenv"'
 zsh_case "only a .zprofile: no .zshrc beside it, marked" 'zshrc=none mark=yes kept=yes' 'touch "$HOME/kept"; start=.zprofile; echo mine > "$HOME/.zprofile"'
@@ -306,11 +332,19 @@ stand_in() {
 # nologin) by a user (it never runs for root):
 # the probe must see it in a home without start files, or its silence with the stub would prove
 # nothing.
+# A zsh that hangs or a script that fails is a failed check, never "no menu".
 newuser_menu() {
 	chown -R nobody "$1"
+	rc=0
 	echo q | timeout 20 setpriv --reuid=nobody --regid=nogroup --clear-groups \
-		env -i HOME="$1" PATH=/usr/bin:/bin TERM=xterm SHELL=/bin/sh script -qec "zsh -i -c true" /dev/null 2>&1 \
-		| grep -c 'zsh-newuser-install' || true
+		env -i HOME="$1" PATH=/usr/bin:/bin TERM=xterm SHELL=/bin/sh script -qec "zsh -i -c true" /dev/null \
+		> "$1.menu" 2>&1 || rc=$?
+	case $rc in
+	0) ;;
+	124) echo "FAIL shared zshrc: zsh did not answer in 20 s" >&2; exit 1 ;;
+	*) echo "FAIL shared zshrc: script exited with $rc" >&2; exit 1 ;;
+	esac
+	grep -c 'zsh-newuser-install' "$1.menu" || true
 }
 # shellcheck disable=SC2016 # the code is zsh's, expanded by the zsh it runs in
 {
@@ -323,8 +357,8 @@ zis "history: 10 000 in memory and file, shared, no duplicates, extended, space 
 	"$(zrun "$h" xterm-256color 'print -r -- $HISTSIZE $SAVEHIST $options[sharehistory] $options[histignorealldups] $options[extendedhistory] $options[histignorespace] $options[incappendhistory]')" \
 	"10000 10000 on on on on off"
 zis "completion started" "$(zrun "$h" xterm-256color '(( $+functions[compdef] )) && echo yes')" "yes"
-zis "without eza, batcat, fdfind, lazygit: no ls function, no aliases" \
-	"$(zrun "$h" xterm-256color 'print -r -- $+functions[ls] $+aliases[bat] $+aliases[fd] $+aliases[lg]')" "0 0 0 0"
+zis "without eza, batcat, fdfind, lazygit: no ll, no aliases" \
+	"$(zrun "$h" xterm-256color 'print -r -- $+functions[ll] $+aliases[bat] $+aliases[fd] $+aliases[lg]')" "0 0 0 0"
 mkdir -p "$h/.local/bin"
 # Put first when PATH lacks it, and not twice when PATH has it already.
 zis "the user's .local/bin first in path, once" \
@@ -332,12 +366,17 @@ zis "the user's .local/bin first in path, once" \
 	"$h/.local/bin 1"
 h=$(zhome)
 for c in eza batcat fdfind lazygit; do stand_in "$h" "$c"; done
-zis "with eza, batcat, fdfind, lazygit: ls ll la lt, bat, fd, lg; bat in the terminal's colours" \
-	"$(zrun "$h" xterm-256color 'print -r -- $+functions[ls] $+functions[ll] $+functions[la] $+functions[lt] $aliases[bat] $aliases[fd] $aliases[lg] $BAT_THEME')" \
-	"1 1 1 1 batcat fdfind lazygit ansi"
-zis "ls through eza: '.' added without a path, not with one, not for an option's value" \
-	"$(zrun "$h" xterm-256color 'ls; ls -l foo; ls --level 2')" \
-	"$(printf 'eza --icons=auto .\neza --icons=auto -l foo\neza --icons=auto --level 2 .')"
+zis "with eza, batcat, fdfind, lazygit: ll la lt, ls stays ls, bat, fd, lg; bat in the terminal's colours" \
+	"$(zrun "$h" xterm-256color 'print -r -- $+functions[ll] $+functions[la] $+functions[lt] $+functions[ls] $+aliases[ls] $aliases[bat] $aliases[fd] $aliases[lg] $BAT_THEME')" \
+	"1 1 1 0 0 batcat fdfind lazygit ansi"
+zis "ll la lt through eza with icons, the arguments passed on" \
+	"$(zrun "$h" xterm-256color 'll x; la; lt y z')" \
+	"$(printf 'eza -la --git --icons=auto x\neza -la --icons=auto\neza --tree --icons=auto y z')"
+zis "ll la lt on the Linux console: no icons" "$(zrun "$h" linux 'll; la; lt')" \
+	"$(printf 'eza -la --git\neza -la\neza --tree')"
+# A user's alias of the same name below the stub, and the settings read again (source ~/.zshrc).
+printf "alias ll='ls -lh'\n" >> "$h/.zshrc"
+zis "a user's alias ll, read again: no error, the alias wins" "$(zrun "$h" xterm-256color 'source ~/.zshrc; whence -w ll' 2>&1)" "ll: alias"
 stand_in "$h" bat
 zis "a program named bat installed: no alias over it" "$(zrun "$h" xterm-256color 'print -r -- $+aliases[bat]')" "0"
 
@@ -356,6 +395,7 @@ zis "starship with our colours when the user has no config" \
 	"$(zrun "$h" xterm-256color 'print -r -- $STARSHIP_CONFIG; [[ $PROMPT == *starship* ]] && echo starship')" \
 	"$(printf '/usr/share/dodo/starship/chamarel-night.toml\nstarship')"
 zis "the Linux console: no starship" "$(zrun "$h" linux '[[ $PROMPT == *starship* ]] && echo starship || echo plain')" "plain"
+zis "a dumb terminal (an editor's shell): no starship" "$(zrun "$h" dumb '[[ $PROMPT == *starship* ]] && echo starship || echo plain')" "plain"
 zis "an empty line above every prompt but the first, one only" \
 	"$(zrun "$h" xterm-256color 'p0=$PROMPT; for i in 1 2 3; do for f in $precmd_functions; do $f; done; p[i]=$PROMPT; done
 		[[ $p[1] == $p0 ]] && echo first; [[ $p[2] == $'"'"'\n'"'"'$p0 ]] && echo second; [[ $p[3] == $p[2] ]] && echo third')" \

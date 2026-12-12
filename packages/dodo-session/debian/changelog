@@ -2,7 +2,8 @@ dodo-session (0.17.0) unstable; urgency=medium
 
   * zsh: the shared settings of Dodotux in /usr/share/dodo/zsh/zshrc
     (history of 10 000 commands shared between shells, completion, fzf,
-    zoxide, ls through eza, the Debian names of bat and fd, suggestions and
+    zoxide, ll, la and lt through eza (ls stays ls), the Debian names of bat
+    and fd, suggestions and
     colours for the command line, the starship prompt in Chamarel Night),
     each program used only when installed. At login, when zsh is installed
     and the user has none of its start files, the session puts a ~/.zshrc,
