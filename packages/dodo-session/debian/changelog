@@ -1,3 +1,13 @@
+dodo-session (0.16.2) unstable; urgency=medium
+
+  * Herdr from our archive is updated through apt: at login, when
+    /usr/bin/herdr is installed and the user has no Herdr config, the
+    session writes one, once, that turns Herdr's own update check off, so
+    Herdr does not offer "herdr update", which cannot replace a file the
+    package owns. A config of the user's is never touched.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sat, 12 Dec 2026 12:53:26 +0400
+
 dodo-session (0.16.1) unstable; urgency=medium
 
   * The session starts the polkit authentication agent: dodo-polkit.service

@@ -57,6 +57,10 @@
 #     own default, keeping every other line; it keeps a skin the user chose, edits a linked ini in
 #     place, never touches the ini again once its marker is there, and leaves an ini it cannot read
 #     (or a link to nothing) alone without the marker, to try again; the session run gets the skin;
+#   - Herdr: with /usr/bin/herdr installed, the session writes once a config that turns Herdr's own
+#     update check off, only where the user has none (anything at that path is theirs), honouring
+#     XDG_CONFIG_HOME, XDG_STATE_HOME and HERDR_CONFIG_PATH; it marks it done, and tries again when
+#     it could not write;
 #   - the lock script: it leaves an existing lock alone, locks over a stale marker, waits for a
 #     gtklock that has not locked yet,
 #     returns only once gtklock has locked, and
@@ -124,6 +128,57 @@ mc_case "an ini the user cannot write" 'skin=none mark=no' 'as_nobody=1; mkdir -
 mc_case "an ini that links to nothing" 'skin=none mark=no link=yes' 'touch "$HOME/link"; mkdir -p "$HOME/.config/mc"; ln -s "$HOME/gone" "$HOME/.config/mc/ini"'
 mc_case "an ini that is a link, its mode kept" 'skin=chamarel mark=yes link=yes mode=644' 'touch "$HOME/link" "$HOME/mode"; mkdir -p "$HOME/.config/mc" "$HOME/dots"; printf "[Midnight-Commander]\n" > "$HOME/dots/ini"; chmod 644 "$HOME/dots/ini"; ln -s "$HOME/dots/ini" "$HOME/.config/mc/ini"'
 }
+
+echo "herdr config"
+# <label> <wanted state> <shell set-up>: herdr_config_once as the session runs it, with a stand-in
+# /usr/bin/herdr unless the set-up says herdr=no; the state is "config=<written: exactly the
+# session's two lines | none | other: anything else at that path> mark=<yes|no>" and, when the
+# set-up made $HOME/files, "files=<entries in the folder of the config>" (no temporary file left). A case that fails
+# stops the test (FAIL, exit 1), as every check of this test does.
+herdr_case() {
+	got=$(
+		set +e
+		h=$(mktemp -d -p "$cases"); HOME=$h; unset XDG_CONFIG_HOME XDG_STATE_HOME HERDR_CONFIG_PATH
+		herdr=yes as_nobody=
+		eval "$3"
+		rm -f /usr/bin/herdr
+		[ "$herdr" != yes ] || { printf '#!/bin/sh\n' > /usr/bin/herdr && chmod 755 /usr/bin/herdr; }
+		if [ -n "$as_nobody" ]; then
+			chown -R nobody "$h"
+			setpriv --reuid=nobody --regid=nogroup --clear-groups env HOME="$h" \
+				sh -c '. /usr/share/dodo-session/common.sh; herdr_config_once' >/dev/null 2>&1
+		else
+			. /usr/share/dodo-session/common.sh
+			herdr_config_once >/dev/null
+		fi
+		rm -f /usr/bin/herdr
+		cfg=${XDG_CONFIG_HOME:-$HOME/.config}/herdr/config.toml
+		if [ -L "$cfg" ]; then c=other
+		elif [ ! -e "$cfg" ]; then c=none
+		elif [ -f "$cfg" ] && [ "$(cat "$cfg")" = "$(printf '[update]\nversion_check = false')" ]; then c=written
+		else c=other
+		fi
+		state="config=$c mark=$([ -e "${XDG_STATE_HOME:-$HOME/.local/state}/dodo/herdr-config" ] && echo yes || echo no)"
+		[ ! -e "$HOME/files" ] || state="$state files=$(find "${cfg%/*}" -mindepth 1 -maxdepth 1 | wc -l)"
+		echo "$state"
+	)
+	if [ "$got" = "$2" ]; then echo "PASS herdr config: $1"
+	else echo "FAIL herdr config: $1: got '$got', wanted '$2'"; exit 1; fi
+}
+herdr_case "no Herdr installed: nothing written" 'config=none mark=no' 'herdr=no'
+# shellcheck disable=SC2016 # the set-ups are evaluated in the case; $HOME must stay literal
+{
+herdr_case "Herdr and no config: the check turned off, marked" 'config=written mark=yes files=1' 'touch "$HOME/files"'
+herdr_case "a config of the user's: untouched, marked" 'config=other mark=yes' 'mkdir -p "$HOME/.config/herdr"; printf "[ui]\n" > "$HOME/.config/herdr/config.toml"'
+herdr_case "a config that links to nothing: the user's" 'config=other mark=yes' 'mkdir -p "$HOME/.config/herdr"; ln -s "$HOME/gone" "$HOME/.config/herdr/config.toml"'
+herdr_case "the marker is there: never again" 'config=none mark=yes' 'mkdir -p "$HOME/.local/state/dodo"; touch "$HOME/.local/state/dodo/herdr-config"'
+herdr_case "the marker under XDG_STATE_HOME: never again" 'config=none mark=yes' 'export XDG_STATE_HOME="$HOME/st"; mkdir -p "$HOME/st/dodo"; touch "$HOME/st/dodo/herdr-config"'
+herdr_case "XDG_CONFIG_HOME elsewhere: written there" 'config=written mark=yes' 'export XDG_CONFIG_HOME="$HOME/cfg"'
+herdr_case "HERDR_CONFIG_PATH: Herdr reads another file, left alone" 'config=none mark=no' 'export HERDR_CONFIG_PATH="$HOME/elsewhere.toml"'
+herdr_case "a folder the user cannot write: tried again later" 'config=none mark=no' 'as_nobody=1; mkdir -p "$HOME/.config"; chmod 555 "$HOME/.config"'
+}
+herdr_case "run as the user: written, marked" 'config=written mark=yes' 'as_nobody=1'
+
 names=$(dpkg -L dodo-session | while read -r f; do [ -f "$f" ] && grep -lE "Virtual-[0-9]|DP-[0-9]|HDMI-[A-Z]-[0-9]" "$f"; done || true)
 [ -z "$names" ] || { echo "monitor names in: $names"; exit 1; }
 
@@ -178,6 +233,8 @@ printf '#!/bin/sh\ncase " $* " in *" libxfce4ui-2-0 "*) echo 4.20.2-2 ;; *" xfde
 chmod +x "$run/stub/"*
 
 echo "session"
+# Herdr installed (a stand-in) for the session run, so the run is seen to turn its update check off.
+printf '#!/bin/sh\n' > /usr/bin/herdr && chmod 755 /usr/bin/herdr
 rc=0
 env -i HOME="$run/home" PATH="$run/stub:/usr/bin:/bin" XDG_RUNTIME_DIR="$run/xdg" LANG=C.UTF-8 \
 	WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=2 WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1 \
@@ -202,6 +259,11 @@ awk '/^activation --systemd .*XFCE_SPAWN_SCOPE/ { given = NR } /^systemctl .*uns
 grep -qx 'skin=chamarel' "$run/home/.config/mc/ini" 2>/dev/null \
 	|| { echo "the session did not give mc the chamarel skin"; exit 1; }
 grep -q "mc skin: chamarel in " "$log" || { echo "the session log does not say it set mc's skin"; exit 1; }
+# The session run (Herdr installed, no Herdr config in this home) turns Herdr's update check off and says so.
+rm -f /usr/bin/herdr
+if grep -qx 'version_check = false' "$run/home/.config/herdr/config.toml" 2>/dev/null &&
+	grep -q "herdr: its update check turned off in " "$log"; then echo "PASS herdr config: the session run turns the check off"
+else echo "FAIL herdr config: the session run turns the check off"; exit 1; fi
 grep -q "warning: libxfce4ui-2-0 4.20.2-2 is not a Dodotux build" "$log" \
 	|| { echo "no warning when Debian's libxfce4ui replaces ours"; exit 1; }
 # our builds carry +dodotux, and +dodobian before the rename: neither is warned about

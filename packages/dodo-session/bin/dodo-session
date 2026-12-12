@@ -30,6 +30,9 @@ export XFCE_SPAWN_SCOPE=1
 # Midnight Commander in the terminal's colours: its skin set once, at the first Dodo login.
 mc=$(mc_skin_once)
 [ -z "$mc" ] || say "$mc"
+# Herdr from our archive, updated through apt: its own update check turned off once.
+herdr=$(herdr_config_once)
+[ -z "$herdr" ] || say "$herdr"
 
 # session.conf: primary= (desktop icons, one name or a comma-separated list; spaces around the
 # commas and empty names are dropped).

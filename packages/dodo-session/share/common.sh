@@ -88,3 +88,37 @@ mc_skin_once() (
 	fi
 	echo "mc skin: $(awk "$section"' in_mc && /^[[:space:]]*skin[[:space:]]*=/ { sub(/^[^=]*=[[:space:]]*/, ""); print; exit }' "$ini") in $ini"
 )
+
+# Herdr from our archive is updated through apt, while its own update check offers "herdr update",
+# which cannot replace the file the package owns. Once, when /usr/bin/herdr is installed and the
+# user has no Herdr config, the session writes one that turns the check off, and a marker keeps it
+# from writing again, so a config deleted later stays deleted. Anything already at that path (a
+# file, a link, even to nothing) is the user's: marked and never touched. HERDR_CONFIG_PATH (Herdr
+# then reads another file) and a config that cannot be written are left alone and tried again at the
+# next login. The file is linked into place from a temporary one beside it, so it appears whole or
+# not at all, and never over a file that came meanwhile. Prints what it did, for the log.
+herdr_config_once() (
+	mark=${XDG_STATE_HOME:-$HOME/.local/state}/dodo/herdr-config
+	cfg=${XDG_CONFIG_HOME:-$HOME/.config}/herdr/config.toml
+	[ ! -e "$mark" ] || exit 0
+	[ -x /usr/bin/herdr ] || exit 0
+	if [ -n "${HERDR_CONFIG_PATH:-}" ]; then
+		echo "herdr: HERDR_CONFIG_PATH is set, Herdr reads its config there: left alone"; exit 0
+	fi
+	if [ -e "$cfg" ] || [ -L "$cfg" ]; then
+		said="herdr: $cfg is the user's: left alone"
+	else
+		tmp=
+		trap '[ -z "$tmp" ] || rm -f -- "$tmp"' EXIT
+		trap 'exit 1' INT TERM HUP
+		if ! { mkdir -p "${cfg%/*}" && tmp=$(mktemp "${cfg%/*}/.config.toml.dodo.XXXXXX") &&
+			printf '[update]\nversion_check = false\n' > "$tmp" && ln -- "$tmp" "$cfg"; }; then
+			echo "herdr: cannot write $cfg: left alone"; exit 0
+		fi
+		said="herdr: its update check turned off in $cfg"
+	fi
+	if ! { mkdir -p "${mark%/*}" && : > "$mark"; }; then
+		echo "herdr: cannot write $mark"; exit 0
+	fi
+	echo "$said"
+)
