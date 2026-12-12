@@ -132,8 +132,10 @@ mc_case "an ini that is a link, its mode kept" 'skin=chamarel mark=yes link=yes 
 echo "herdr config"
 # <label> <wanted state> <shell set-up>: herdr_config_once as the session runs it, with a stand-in
 # /usr/bin/herdr unless the set-up says herdr=no; the state is "config=<written: exactly the
-# session's two lines | none | other: anything else at that path> mark=<yes|no>" and, when the
-# set-up made $HOME/files, "files=<entries in the folder of the config>" (no temporary file left). A case that fails
+# session's two lines | completed: Herdr's first-run line and the session's two | none | other:
+# anything else at that path> mark=<yes|no>" and, when the set-up made them, "files=<entries in the
+# folder of the config>" for $HOME/files (no temporary file left), "mode=<the config's mode>" for
+# $HOME/mode, and "said=<yes|no>" for $HOME/said (it printed that it could not write). A case that fails
 # stops the test (FAIL, exit 1), as every check of this test does.
 herdr_case() {
 	got=$(
@@ -146,20 +148,23 @@ herdr_case() {
 		if [ -n "$as_nobody" ]; then
 			chown -R nobody "$h"
 			setpriv --reuid=nobody --regid=nogroup --clear-groups env HOME="$h" \
-				sh -c '. /usr/share/dodo-session/common.sh; herdr_config_once' >/dev/null 2>&1
+				sh -c '. /usr/share/dodo-session/common.sh; herdr_config_once' >"$h.out" 2>/dev/null
 		else
 			. /usr/share/dodo-session/common.sh
-			herdr_config_once >/dev/null
+			herdr_config_once >"$h.out" 2>/dev/null
 		fi
 		rm -f /usr/bin/herdr
 		cfg=${XDG_CONFIG_HOME:-$HOME/.config}/herdr/config.toml
 		if [ -L "$cfg" ]; then c=other
 		elif [ ! -e "$cfg" ]; then c=none
 		elif [ -f "$cfg" ] && [ "$(cat "$cfg")" = "$(printf '[update]\nversion_check = false')" ]; then c=written
+		elif [ -f "$cfg" ] && [ "$(cat "$cfg")" = "$(printf 'onboarding = false\n[update]\nversion_check = false')" ]; then c=completed
 		else c=other
 		fi
 		state="config=$c mark=$([ -e "${XDG_STATE_HOME:-$HOME/.local/state}/dodo/herdr-config" ] && echo yes || echo no)"
 		[ ! -e "$HOME/files" ] || state="$state files=$(find "${cfg%/*}" -mindepth 1 -maxdepth 1 | wc -l)"
+		[ ! -e "$HOME/mode" ] || state="$state mode=$(stat -c %a "$cfg")"
+		[ ! -e "$HOME/said" ] || state="$state said=$(grep -q '^herdr: cannot write ' "$h.out" && echo yes || echo no)"
 		echo "$state"
 	)
 	if [ "$got" = "$2" ]; then echo "PASS herdr config: $1"
@@ -170,6 +175,9 @@ herdr_case "no Herdr installed: nothing written" 'config=none mark=no' 'herdr=no
 {
 herdr_case "Herdr and no config: the check turned off, marked" 'config=written mark=yes files=1' 'touch "$HOME/files"'
 herdr_case "a config of the user's: untouched, marked" 'config=other mark=yes' 'mkdir -p "$HOME/.config/herdr"; printf "[ui]\n" > "$HOME/.config/herdr/config.toml"'
+herdr_case "Herdr's first run left only its onboarding line: completed, mode kept, marked" 'config=completed mark=yes files=1 mode=640' 'touch "$HOME/files" "$HOME/mode"; mkdir -p "$HOME/.config/herdr"; printf "onboarding = false\n" > "$HOME/.config/herdr/config.toml"; chmod 640 "$HOME/.config/herdr/config.toml"'
+herdr_case "the onboarding line and more: the user's" 'config=other mark=yes' 'mkdir -p "$HOME/.config/herdr"; printf "onboarding = false\ntheme = \"x\"\n" > "$HOME/.config/herdr/config.toml"'
+herdr_case "a link to a file of the onboarding line alone: the user's, still a link" 'config=other mark=yes' 'mkdir -p "$HOME/.config/herdr" "$HOME/dots"; printf "onboarding = false\n" > "$HOME/dots/c"; ln -s "$HOME/dots/c" "$HOME/.config/herdr/config.toml"'
 herdr_case "a config that links to nothing: the user's" 'config=other mark=yes' 'mkdir -p "$HOME/.config/herdr"; ln -s "$HOME/gone" "$HOME/.config/herdr/config.toml"'
 herdr_case "the marker is there: never again" 'config=none mark=yes' 'mkdir -p "$HOME/.local/state/dodo"; touch "$HOME/.local/state/dodo/herdr-config"'
 herdr_case "the marker under XDG_STATE_HOME: never again" 'config=none mark=yes' 'export XDG_STATE_HOME="$HOME/st"; mkdir -p "$HOME/st/dodo"; touch "$HOME/st/dodo/herdr-config"'
@@ -178,6 +186,9 @@ herdr_case "HERDR_CONFIG_PATH: Herdr reads another file, left alone" 'config=non
 herdr_case "a folder the user cannot write: tried again later" 'config=none mark=no' 'as_nobody=1; mkdir -p "$HOME/.config"; chmod 555 "$HOME/.config"'
 }
 herdr_case "run as the user: written, marked" 'config=written mark=yes' 'as_nobody=1'
+# After the case above: a write that works only for root fails this one too, and it must fail first there.
+# shellcheck disable=SC2016 # the set-up is evaluated in the case; $HOME must stay literal
+herdr_case "a marker that cannot be written: said so" 'config=written mark=no said=yes' 'as_nobody=1; touch "$HOME/said"; mkdir -p "$HOME/.local/state/dodo"; chmod 555 "$HOME/.local/state/dodo"'
 
 names=$(dpkg -L dodo-session | while read -r f; do [ -f "$f" ] && grep -lE "Virtual-[0-9]|DP-[0-9]|HDMI-[A-Z]-[0-9]" "$f"; done || true)
 [ -z "$names" ] || { echo "monitor names in: $names"; exit 1; }

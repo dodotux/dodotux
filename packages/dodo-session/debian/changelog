@@ -4,7 +4,9 @@ dodo-session (0.16.2) unstable; urgency=medium
     /usr/bin/herdr is installed and the user has no Herdr config, the
     session writes one, once, that turns Herdr's own update check off, so
     Herdr does not offer "herdr update", which cannot replace a file the
-    package owns. A config of the user's is never touched.
+    package owns. The file Herdr's first run leaves (its setup done, one
+    line) is completed the same way; any other config of the user's is
+    never touched.
 
  -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sat, 12 Dec 2026 12:53:26 +0400
 

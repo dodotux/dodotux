@@ -90,13 +90,15 @@ mc_skin_once() (
 )
 
 # Herdr from our archive is updated through apt, while its own update check offers "herdr update",
-# which cannot replace the file the package owns. Once, when /usr/bin/herdr is installed and the
-# user has no Herdr config, the session writes one that turns the check off, and a marker keeps it
-# from writing again, so a config deleted later stays deleted. Anything already at that path (a
-# file, a link, even to nothing) is the user's: marked and never touched. HERDR_CONFIG_PATH (Herdr
-# then reads another file) and a config that cannot be written are left alone and tried again at the
-# next login. The file is linked into place from a temporary one beside it, so it appears whole or
-# not at all, and never over a file that came meanwhile. Prints what it did, for the log.
+# which cannot replace the file the package owns. Once, when /usr/bin/herdr is installed, the session
+# writes a config that turns the check off where the user has none, and a marker keeps it from
+# writing again, so a config deleted later stays deleted. Herdr's own first run writes a config of
+# one line, "onboarding = false" (its setup done): such a file is completed with the check, its mode
+# kept. Anything else at that path (a file, a link, even to nothing) is the user's: marked and never
+# touched. HERDR_CONFIG_PATH (Herdr then reads another file) and a config that cannot be written are
+# left alone and tried again at the next login. The file is put in place from a temporary one beside
+# it, so it appears whole or not at all: a new one is linked, never over a file or into a folder that
+# came meanwhile; Herdr's first-run file is replaced. Prints what it did, for the log.
 herdr_config_once() (
 	mark=${XDG_STATE_HOME:-$HOME/.local/state}/dodo/herdr-config
 	cfg=${XDG_CONFIG_HOME:-$HOME/.config}/herdr/config.toml
@@ -105,19 +107,31 @@ herdr_config_once() (
 	if [ -n "${HERDR_CONFIG_PATH:-}" ]; then
 		echo "herdr: HERDR_CONFIG_PATH is set, Herdr reads its config there: left alone"; exit 0
 	fi
-	if [ -e "$cfg" ] || [ -L "$cfg" ]; then
+	body='[update]\nversion_check = false\n'
+	if [ -L "$cfg" ]; then put=
+	elif [ -f "$cfg" ] && [ "$(cat -- "$cfg" 2>/dev/null)" = 'onboarding = false' ]; then
+		put=first body="onboarding = false\\n$body"
+	elif [ -e "$cfg" ]; then put=
+	else put=new
+	fi
+	if [ -z "$put" ]; then
 		said="herdr: $cfg is the user's: left alone"
 	else
 		tmp=
 		trap '[ -z "$tmp" ] || rm -f -- "$tmp"' EXIT
 		trap 'exit 1' INT TERM HUP
 		if ! { mkdir -p "${cfg%/*}" && tmp=$(mktemp "${cfg%/*}/.config.toml.dodo.XXXXXX") &&
-			printf '[update]\nversion_check = false\n' > "$tmp" && ln -- "$tmp" "$cfg"; }; then
+			printf '%b' "$body" > "$tmp" && {
+				if [ "$put" = first ]; then chmod --reference="$cfg" -- "$tmp" && mv -fT -- "$tmp" "$cfg"
+				else ln -T -- "$tmp" "$cfg"
+				fi
+			}; }; then
 			echo "herdr: cannot write $cfg: left alone"; exit 0
 		fi
 		said="herdr: its update check turned off in $cfg"
 	fi
-	if ! { mkdir -p "${mark%/*}" && : > "$mark"; }; then
+	# true, not ":": a redirection that fails on a special builtin ends the shell in dash.
+	if ! { mkdir -p "${mark%/*}" && true > "$mark"; }; then
 		echo "herdr: cannot write $mark"; exit 0
 	fi
 	echo "$said"

@@ -16,5 +16,6 @@ To stop Herdr looking for new releases, set in ~/.config/herdr/config.toml:
   [update]
   version_check = false
 
-The Dodo desktop writes that file once at login when /usr/bin/herdr is
-installed and the user has no config.toml of their own.
+The Dodo desktop writes that once at login when /usr/bin/herdr is
+installed and the user has no config.toml of their own, or only the one line
+"onboarding = false" that Herdr writes when its first-run setup is done.
