@@ -1,3 +1,13 @@
+ghostty (1.4.0+dodotux3-1) unstable; urgency=medium
+
+  * Ghostty reports its release, 1.4.0, on the stable channel: the build is
+    given the version from the tarball's VERSION. Without it the build asks
+    git, finds no repository and calls itself 1.4.0-dev+0000000 on the tip
+    channel. No change to Ghostty: still ghostty 1.4.0, built with zigamd64
+    0.17.1 and zigarm64 0.17.1.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sat, 12 Dec 2026 11:00:00 +0400
+
 ghostty (1.4.0+dodotux2-1) unstable; urgency=medium
 
   * The package test checks dodo-theme's title bar of tabs: one tab has no

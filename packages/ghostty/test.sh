@@ -3,8 +3,9 @@
 # shellcheck shell=sh
 #
 # Test of the ghostty package: run by packages/build.sh in the install-test container after it is
-# installed. What our packaging decides: terminfo (xterm-ghostty ours, ghostty left to ncurses-term),
-# the user unit shipped but not enabled; with dodo-theme (test-with), its theme Chamarel-Night found
+# installed. What our packaging decides: the version Ghostty reports (the release, on the stable
+# channel), terminfo (xterm-ghostty ours, ghostty left to ncurses-term), the user unit shipped but
+# not enabled; with dodo-theme (test-with), its theme Chamarel-Night found
 # from /usr/bin and giving the Dodo terminal's colours; zsh finding the completion; the notices of the
 # fetched dependencies. Then, headless under Debian's labwc with software GL: a window
 # opens, the shell in it has a working TERM, and Ghostty quits when its last window closes (no process
@@ -30,6 +31,20 @@ else ok "terminfo/g/ghostty is left to ncurses-term"; fi
 
 if grep -q 'libghostty-vt\|/usr/include' "$tmp/files"; then bad "no libghostty-vt in the package" "$(grep 'libghostty-vt\|/usr/include' "$tmp/files" | head -n 2 | tr '\n' ' ')"
 else ok "no libghostty-vt in the package"; fi
+
+# The version Ghostty reports is the release it is built from, on the stable channel: without
+# -Dversion-string its build asks git, finds no repository and calls itself <version>-dev+0000000 on
+# the tip channel. The release is the package's upstream version without our +dodotux<N>.
+pkgver=$(dpkg-query -W -f '${Version}' ghostty) || { echo "test: no version of ghostty" >&2; exit 2; }
+release=${pkgver%%+dodotux*}
+case $release in '' | "$pkgver") echo "test: no +dodotux in the version $pkgver" >&2; exit 2 ;; esac
+ghostty +version >"$tmp/version" 2>&1 || { head -c 300 "$tmp/version" >&2; echo "test: ghostty +version failed" >&2; exit 2; }
+got=$(sed -n 's/^  - version: //p' "$tmp/version")
+if [ "$got" = "$release" ]; then ok "Ghostty reports the release it is built from"
+else bad "Ghostty reports the release it is built from" "got '$got', want '$release'"; fi
+got=$(sed -n 's/^  - channel: //p' "$tmp/version")
+if [ "$got" = stable ]; then ok "Ghostty reports the stable channel"
+else bad "Ghostty reports the stable channel" "got '$got'"; fi
 
 unit=/usr/lib/systemd/user/app-com.mitchellh.ghostty.service
 if [ ! -f "$unit" ]; then bad "the user unit is shipped and not enabled" "no $unit"

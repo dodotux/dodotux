@@ -25,9 +25,15 @@ override_dh_auto_build:
 	cd ghostty && ./nix/build-support/fetch-zig-cache.sh
 	sh debian/zig-cache-dirs.sh $(CACHE)/p
 
+# The version is told: without -Dversion-string the build asks git for it, and from a release tarball
+# (no repository) it makes <version>-dev+0000000, which Ghostty reports on its tip channel. The
+# tarball's VERSION holds the release; with no pre-release part Ghostty's channel is stable. Our
+# +dodotux<N> is not added: Ghostty takes what follows a "+" for an upstream commit and links to it.
 override_dh_auto_install:
+	test -s ghostty/VERSION || { echo "no ghostty/VERSION: the build would call itself a dev build" >&2; exit 1; }
 	cd ghostty && DESTDIR=$(CURDIR)/debian/ghostty zig build --prefix /usr --system $(CACHE)/p \
 		-Doptimize=ReleaseFast -Dcpu=baseline -Dinstalled-exe-path=/usr/bin/ghostty \
+		-Dversion-string="$$(cat VERSION)" \
 		-fno-sys=glslang -fno-sys=spirv-cross -fno-sys=simdutf
 	# ncurses-term ships terminfo/g/ghostty; xterm-ghostty is ours alone. The build leaves g/ empty
 	# (the alias is not installed), but the directory would still be ours. x/xterm-ghostty must stay:
