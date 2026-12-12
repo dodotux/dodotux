@@ -30,7 +30,7 @@ override_dh_auto_build:
 # tarball's VERSION holds the release; with no pre-release part Ghostty's channel is stable. Our
 # +dodotux<N> is not added: Ghostty takes what follows a "+" for an upstream commit and links to it.
 override_dh_auto_install:
-	test -s ghostty/VERSION || { echo "no ghostty/VERSION: the build would call itself a dev build" >&2; exit 1; }
+	test -s ghostty/VERSION || { echo "no ghostty/VERSION: the release this build is of is unknown" >&2; exit 1; }
 	cd ghostty && DESTDIR=$(CURDIR)/debian/ghostty zig build --prefix /usr --system $(CACHE)/p \
 		-Doptimize=ReleaseFast -Dcpu=baseline -Dinstalled-exe-path=/usr/bin/ghostty \
 		-Dversion-string="$$(cat VERSION)" \

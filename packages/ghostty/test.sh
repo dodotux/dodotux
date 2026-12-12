@@ -38,13 +38,20 @@ else ok "no libghostty-vt in the package"; fi
 pkgver=$(dpkg-query -W -f '${Version}' ghostty) || { echo "test: no version of ghostty" >&2; exit 2; }
 release=${pkgver%%+dodotux*}
 case $release in '' | "$pkgver") echo "test: no +dodotux in the version $pkgver" >&2; exit 2 ;; esac
-ghostty +version >"$tmp/version" 2>&1 || { head -c 300 "$tmp/version" >&2; echo "test: ghostty +version failed" >&2; exit 2; }
-got=$(sed -n 's/^  - version: //p' "$tmp/version")
-if [ "$got" = "$release" ]; then ok "Ghostty reports the release it is built from"
-else bad "Ghostty reports the release it is built from" "got '$got', want '$release'"; fi
-got=$(sed -n 's/^  - channel: //p' "$tmp/version")
-if [ "$got" = stable ]; then ok "Ghostty reports the stable channel"
-else bad "Ghostty reports the stable channel" "got '$got'"; fi
+# A +version that fails is the package's fault: both checks fail, and the test goes on.
+ghostty +version >"$tmp/version" 2>"$tmp/version.err" && rc=0 || rc=$?
+if [ "$rc" != 0 ]; then
+	why="ghostty +version exited $rc: $(head -c 200 "$tmp/version.err")"
+	bad "Ghostty reports the release it is built from" "$why"
+	bad "Ghostty reports the stable channel" "$why"
+else
+	got=$(sed -n 's/^  - version: //p' "$tmp/version")
+	if [ "$got" = "$release" ]; then ok "Ghostty reports the release it is built from"
+	else bad "Ghostty reports the release it is built from" "got '$got', want '$release'"; fi
+	got=$(sed -n 's/^  - channel: //p' "$tmp/version")
+	if [ "$got" = stable ]; then ok "Ghostty reports the stable channel"
+	else bad "Ghostty reports the stable channel" "got '$got'"; fi
+fi
 
 unit=/usr/lib/systemd/user/app-com.mitchellh.ghostty.service
 if [ ! -f "$unit" ]; then bad "the user unit is shipped and not enabled" "no $unit"
