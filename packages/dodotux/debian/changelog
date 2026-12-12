@@ -1,3 +1,13 @@
+dodotux (0.5.0) unstable; urgency=medium
+
+  * Recommend zsh and the programs of its shared settings: zsh-autosuggestions,
+    zsh-syntax-highlighting, starship, eza, bat, fzf, zoxide, ripgrep,
+    fd-find, git-delta, tealdeer, btop, duf, ncdu and tree; suggest lazygit
+    and glow, the larger two.
+  * Recommend xfce4-notifyd in place of mako: notifications with buttons.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sat, 12 Dec 2026 16:30:00 +0400
+
 dodotux (0.4.2) unstable; urgency=medium
 
   * Suggest herdr, the terminal workspace manager for coding agents, now

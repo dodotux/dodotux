@@ -12,7 +12,7 @@ Rules-Requires-Root: no
 Package: dodotux
 Architecture: all
 Depends: ${misc:Depends},
- dodo-session (>= 0.16.1),
+ dodo-session (>= 0.17.0),
  gvfs,
  network-manager,
  pipewire-audio,
@@ -23,34 +23,52 @@ Depends: ${misc:Depends},
  xdg-utils,
  xwayland,
 Recommends: accountsservice,
+ bat,
  blueman,
  brightnessctl,
+ btop,
+ duf,
+ eza,
+ fd-find,
  firefox-esr | x-www-browser,
  fonts-noto-color-emoji,
+ fzf,
  galculator,
+ git-delta,
  gnome-keyring,
  gstreamer1.0-libav,
  gvfs-backends,
  kanshi,
- mako-notifier,
  mousepad,
  mpv,
  mpv-mpris,
+ ncdu,
  network-manager-applet,
  nm-connection-editor,
  pavucontrol,
  pkexec,
  pulseaudio-utils,
+ ripgrep,
  ristretto,
+ starship,
+ tealdeer,
  thunar-archive-plugin,
  thunar-volman,
+ tree,
  va-driver-all,
  vainfo,
  wdisplays,
  xarchiver,
+ xfce4-notifyd,
  xfce4-taskmanager,
  xfce4-terminal,
-Suggests: herdr,
+ zoxide,
+ zsh,
+ zsh-autosuggestions,
+ zsh-syntax-highlighting,
+Suggests: glow,
+ herdr,
+ lazygit,
 Description: classic desktop on Wayland, the Dodotux desktop as a whole
  Dodotux is a classic desktop on Wayland: labwc with desktops of their own
  on every monitor, xfce4-panel panels with the windows of each monitor, a
@@ -66,6 +84,10 @@ Description: classic desktop on Wayland, the Dodotux desktop as a whole
  expect: pkexec, pactl and brightnessctl, and for video: the mpv player
  (with mpv-mpris for the media keys), codecs for GStreamer, VA-API
  drivers for Intel graphics (Mesa brings the others) and vainfo.
- It suggests Herdr, a terminal workspace manager for coding agents.
+ In the terminal: zsh with suggestions and colours as you type, the
+ starship prompt, and the command-line tools its shared settings use: eza,
+ bat, fzf, zoxide, ripgrep, fd, delta, tldr (tealdeer), btop, duf, ncdu
+ and tree. It suggests lazygit and glow, and Herdr, a terminal workspace
+ manager for coding agents.
  .
  The login screen is left to the system; dodotux-nest brings one.
