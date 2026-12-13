@@ -72,10 +72,22 @@ maintainer scripts never touch `$HOME`. A user's own `~/.config` always wins.
 
 ## CI
 
-`.github/workflows/packages.yml` runs `build.sh` for every package on each push to `dev` and each pull
-request: architecture `all` packages on amd64, the others on amd64 and arm64. The results (`.deb`,
-`.dsc`, `lintian.txt`) are kept as run artifacts for 14 days. CI signs and publishes nothing. A new
-package is one more line in the `build` job's matrix. The metapackages (`dodo-session`, `dodotux`,
+`.github/workflows/packages.yml` runs `build.sh` on each push to `dev` and each pull request:
+architecture `all` packages on amd64, the others on amd64 and arm64. The results (`.deb`, `.dsc`,
+`lintian.txt`) are kept as run artifacts for 14 days. CI signs and publishes nothing. A new package is
+one more line in the `build` job's matrix.
+
+A push builds only what changed. Its first job, `plan` (`ci-plan.sh`), finds the base: the newest
+green push or manual run of the last 7 days whose commit is in the history of the one pushed. A
+package builds when its directory changed since then, or a file a link in it leads to, or a file of
+`brand/` its `brand.list` names, or a package its `test-with` names builds; every other package's job
+takes its artifact from the base run, checks it against its `.changes` (`ci-check-taken.sh`) and
+uploads it as its own, so `apt/release.sh` finds every package in one run. Every package builds when
+`build.sh`, a `ci-*.sh` script, the workflow, the palette or the theme tool changed, when a changed
+path is one `ci-plan.sh` does not know (a new top-level directory goes into its lists), when no base
+is found or GitHub cannot be asked, and on any event but a push: the watch's rebuilds (every day for a
+new Debian version, every Monday for all) and a manual start. A package whose artifact cannot be
+taken is built. The metapackages (`dodo-session`, `dodotux`,
 `dodotux-nest`) run in a second job, `meta`, after the others, and install the packages of their
 `test-with` from the run's artifacts; a new metapackage goes into that job's matrix and its `META`.
 

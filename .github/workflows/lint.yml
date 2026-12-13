@@ -61,6 +61,8 @@ jobs:
         run: packages/test-watch.sh
       - name: Tests of taking a run's packages for the metapackages
         run: packages/test-ci-take-artifacts.sh
+      - name: Tests of building only what changed
+        run: packages/test-ci-plan.sh
       - name: Tests of the needle runner
         run: tools/test-needles.sh
       - name: Tests of the file-kind check

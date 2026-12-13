@@ -45,7 +45,7 @@ so an unwired hook is caught there.
 ## How a change reaches users
 
 ```
-commit (hooks) --> push to dev --> CI builds and tests every package --> release --> main
+commit (hooks) --> push to dev --> CI builds and tests what changed --> release --> main
                                     (amd64 + arm64, clean containers)     (apt/release.sh, signed)
 ```
 
@@ -59,14 +59,16 @@ commit (hooks) --> push to dev --> CI builds and tests every package --> release
 
 1. **Before a commit**, build and test the package you changed: `packages/build.sh <package>` runs
    its lintian checks and its own `test.sh` in clean containers. The hooks check each commit.
-2. **Push to `dev`.** CI (`.github/workflows/packages.yml`) builds and tests every package on amd64
-   and arm64; `lint.yml` and `apt.yml` run too, and a release takes only a commit all three passed.
-   A red run is fixed by a new commit on `dev`.
+2. **Push to `dev`.** CI (`.github/workflows/packages.yml`) builds and tests on amd64 and arm64 every
+   package whose inputs changed since the last green run, and the packages that install it in their
+   test; the others it takes from that run, so every run holds every package. `lint.yml` and
+   `apt.yml` run too, and a release takes only a commit all three passed. A red run is fixed by a new
+   commit on `dev`.
 3. **The watch** (`.github/workflows/watch.yml`, every day) follows what moves outside the
    repository: a new Debian version of a package we rebuild starts `packages.yml` on `dev`, which
-   rebuilds it with our patches; a new upstream release or a package of ours that Debian can no longer
-   install becomes an issue labelled `watch-debian` or `watch-upstream`
-   ([packages/README.md](packages/README.md)).
+   rebuilds it with our patches, and on Mondays it starts a rebuild of every package; a new upstream
+   release or a package of ours that Debian can no longer install becomes an issue labelled
+   `watch-debian` or `watch-upstream` ([packages/README.md](packages/README.md)).
 4. **Release** a green `dev` commit with `apt/release.sh`: it takes that run's packages (built once,
    in CI), signs the archive with the maintainer's subkey, checks it, uploads it, and moves `main` to
    that commit. Nothing reaches the archive or `main` any other way.
