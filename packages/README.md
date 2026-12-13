@@ -88,8 +88,11 @@ packages already in `build/<package>`): a change of the theme builds the theme a
 it does not build Ghostty. Every package builds when
 `build.sh`, a `ci-*.sh` script, the workflow, the palette or the theme tool changed, when a changed
 path is one `ci-plan.sh` does not know (a new top-level directory goes into its lists), when no base
-is found or GitHub cannot be asked, and on any event but a push: the watch's rebuilds (every day for a
-new Debian version, every Monday for all) and a manual start. A package whose artifact cannot be
+is found or GitHub cannot be asked, while a manual run started after the base is not green (a rebuild
+of the watch that failed, was cancelled or is still going: what it rebuilds may be old in the base
+run), and on any event but a push: the watch's rebuilds (every day for a new Debian version, every
+Monday for all) and a manual start. A push never cancels a manual run: they have concurrency groups
+of their own. A package whose artifact cannot be
 taken is built. The metapackages (`dodo-session`, `dodotux`,
 `dodotux-nest`) run in a second job, `meta`, after the others, and install the packages of their
 `test-with` from the run's artifacts; a new metapackage goes into that job's matrix and its `META`.

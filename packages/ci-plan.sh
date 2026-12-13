@@ -9,8 +9,9 @@
 # package and apt/release.sh, which releases the packages of one run, works as before.
 # The inputs of a package, which build it again:
 #   - its directory packages/<package>/, and wherever a link in it leads (packages/labwc/patches is
-#     labwc/patches);
-#   - the files of brand/ that its brand.list names.
+#     labwc/patches; the path still counts as itself too: a link to brand/palette.json builds
+#     everything);
+#   - the files of brand/ that its brand.list names, written as plain paths.
 # A package that does not build but whose test-with names a package that builds, or is tested again,
 # however deep, is tested again: its bytes are taken as above and only its install test runs
 # (packages/build.sh --test-only), with the new bytes of the others it is installed with.
@@ -20,7 +21,10 @@
 # does not know. Every package builds too on any event but a push (the watch's daily and weekly
 # rebuilds and a manual start are workflow_dispatch runs; a pull request), and whenever the base
 # cannot be had: no green push or manual run of the last 7 days (half of the 14 days an artifact is
-# kept) whose commit is in the history of the commit built, gh missing, failing or not answering.
+# kept) whose commit is in the history of the commit built, gh missing, failing or not answering;
+# and while a manual run (the watch's rebuilds) started after the base is not green - red, cancelled
+# or still going - so the bytes of a Debian source that has moved on are never carried past a rebuild
+# that failed. A link that leads to the top of the repository builds everything too.
 # Doubt builds; it never skips.
 #
 # Usage: packages/ci-plan.sh <event> <commit>
@@ -84,37 +88,64 @@ for t in timeout gtimeout; do
 done
 [ -n "$limit" ] || say "no timeout or gtimeout here: asking GitHub without a time limit"
 command -v gh >/dev/null 2>&1 || everything "gh is missing: no green run could be asked for"
-# Green push and manual runs of the last 7 days, newest first: "<id> <commit>" a line. GitHub does
-# not document the order of the list, so it is sorted here.
-# shellcheck disable=SC2086 # $limit is empty or a command and its seconds
-runs=$($limit gh run list -R "$repo" --workflow packages.yml --branch dev --status success --limit 100 \
-	--json databaseId,event,headSha,createdAt -q '[.[] | select((.event == "push" or .event == "workflow_dispatch")
-	and ((.createdAt | fromdateiso8601) > (now - 604800)))] | sort_by(.createdAt) | reverse | .[]
-	| "\(.databaseId) \(.headSha)"') && rc=0 || rc=$?
+# One answer, two kinds of line: "B <id> <commit> <time>" for each green push or manual run of the
+# last 7 days, newest first (GitHub does not document the order of the list, so it is sorted here),
+# and "W <id> <time> <state>" for each manual run (the watch's rebuilds) that is not green: red,
+# cancelled or still going. Times are seconds since 1970.
+# shellcheck disable=SC2086,SC2016 # $limit is empty or a command and its seconds; $r is jq's
+runs=$($limit gh run list -R "$repo" --workflow packages.yml --branch dev --limit 100 \
+	--json databaseId,event,headSha,createdAt,status,conclusion -q '[.[]
+	| select(.event == "push" or .event == "workflow_dispatch") | . + {t: (.createdAt | fromdateiso8601)}] as $r
+	| ([$r[] | select(.status == "completed" and .conclusion == "success" and .t > (now - 604800))]
+	| sort_by(.t) | reverse | .[] | "B \(.databaseId) \(.headSha) \(.t)"),
+	($r[] | select(.event == "workflow_dispatch" and (.status != "completed" or .conclusion != "success"))
+	| "W \(.databaseId) \(.t) \(if .status == "completed" then .conclusion else .status end)")') && rc=0 || rc=$?
 case $rc in
 0) ;;
-124) everything "GitHub did not answer about the green runs in ${DODOTUX_GH_TIMEOUT:-60} s" ;;
-*) everything "cannot read the green runs from GitHub (gh exit $rc)" ;;
+124) everything "GitHub did not answer about the runs in ${DODOTUX_GH_TIMEOUT:-60} s" ;;
+*) everything "cannot read the runs from GitHub (gh exit $rc)" ;;
 esac
 # Every line is checked before any is used: an answer that is not runs is not read at all.
+notone() { everything "GitHub answered a run that is not one: '$(shown "$1")'"; }
 while IFS= read -r line; do
 	[ -n "$line" ] || continue
-	id=${line%% *} sha=${line#* }
-	case $id in '' | *[!0-9]*) everything "GitHub answered a run that is not one: '$(shown "$line")'" ;; esac
-	case $sha in *[!0-9a-f]*) everything "GitHub answered a run that is not one: '$(shown "$line")'" ;; esac
-	[ "${#sha}" = 40 ] || everything "GitHub answered a run that is not one: '$(shown "$line")'"
+	set -f
+	# shellcheck disable=SC2086 # split into words on purpose (no globbing: set -f)
+	set -- $line
+	set +f
+	[ "$#" = 4 ] || notone "$line"
+	case $2 in '' | *[!0-9]*) notone "$line" ;; esac
+	case $1 in
+	B)
+		case $3 in *[!0-9a-f]*) notone "$line" ;; esac
+		[ "${#3}" = 40 ] || notone "$line"
+		case $4 in '' | *[!0-9]*) notone "$line" ;; esac ;;
+	W)
+		case $3 in '' | *[!0-9]*) notone "$line" ;; esac
+		case $4 in '' | *[!a-z_]*) notone "$line" ;; esac ;;
+	*) notone "$line" ;;
+	esac
 done <<EOF
 $runs
 EOF
-base='' bsha=''
-while IFS= read -r line; do
-	id=${line%% *} sha=${line#* }
+base='' bsha='' btime=''
+while IFS=' ' read -r kind id sha t; do
+	[ "$kind" = B ] || continue
 	# Not in the history (another branch, a rewritten dev) or not here at all: passed over.
-	if git merge-base --is-ancestor "$sha" "$head" 2>/dev/null; then base=$id bsha=$sha; break; fi
+	if git merge-base --is-ancestor "$sha" "$head" 2>/dev/null; then base=$id bsha=$sha btime=$t; break; fi
 done <<EOF
 $runs
 EOF
 [ -n "$base" ] || everything "no green push or manual packages run of the last 7 days on the history of $head"
+# A rebuild by the watch (a new Debian version of a package we rebuild, or the weekly one) that did
+# not end green after the base: what it was to build anew may be old in the base run, and taking it
+# would carry it on. Everything builds until a manual run is green again.
+while IFS=' ' read -r kind id t state; do
+	[ "$kind" = W ] || continue
+	[ "$t" -le "$btime" ] || everything "manual run $id, after the base run $base, is $state: a rebuild of the watch did not end green"
+done <<EOF
+$runs
+EOF
 
 changed=$(git -c core.quotePath=true diff --no-renames --name-only "$bsha" "$head") ||
 	everything "cannot compare $bsha (run $base) with $head"
@@ -150,6 +181,7 @@ while IFS= read -r line; do
 	to=$(git cat-file blob "$obj") || die "cannot read the link $path"
 	case $to in /*) everything "the link $path leads out of the repository, to $to" ;; esac
 	to=$(norm "$(dirname "$path")/$to") || everything "the link $path leads out of the repository"
+	[ -n "$to" ] || everything "the link $path leads to the top of the repository"
 	leads="$leads$p $to
 "
 done <<EOF
@@ -161,6 +193,7 @@ add() { case " $build " in *" $1 "*) ;; *) build="$build $1" ;; esac; }
 while IFS= read -r f; do
 	[ -n "$f" ] || continue
 	case $f in \"*) everything "a changed path git had to quote: $f" ;; esac
+	# A package a link of which leads to the path builds; the path counts as itself all the same.
 	hit=
 	while IFS=' ' read -r p to; do
 		# The list ends with a newline: its empty last line names no package.
@@ -169,7 +202,6 @@ while IFS= read -r f; do
 	done <<-EOF
 	$leads
 	EOF
-	[ -z "$hit" ] || continue
 	case $f in
 	# Into every build.
 	packages/build.sh | packages/ci-*.sh | .github/workflows/packages.yml | brand/palette.json | brand/tools/*)
@@ -184,6 +216,8 @@ while IFS= read -r f; do
 		for p in $all; do
 			[ -f "packages/$p/brand.list" ] || continue
 			while IFS= read -r l || [ -n "$l" ]; do
+				# packages/build.sh copies what cp finds; this matches words: only the plain form.
+				case $l in ./* | */./* | *//* | ../* | */../* | /* | */) everything "packages/$p/brand.list names $l: write it as a plain path under brand/" ;; esac
 				[ "brand/$l" != "$f" ] || add "$p"
 			done <"packages/$p/brand.list"
 		done ;;
@@ -191,7 +225,8 @@ while IFS= read -r f; do
 	# hooks, the labwc tools, the other workflows, the files at the top.
 	site/* | docs/* | apt/* | tools/* | .githooks/* | labwc/tools/* | .github/workflows/*) ;;
 	README.md | CONTRIBUTING.md | AUTHORS | LICENSE | .gitignore | .shellcheckrc) ;;
-	*) everything "$f changed, and this script does not know what it goes into" ;;
+	# Known only as where a link leads (labwc/patches): that package, nothing else.
+	*) [ -n "$hit" ] || everything "$f changed, and this script does not know what it goes into" ;;
 	esac
 done <<EOF
 $changed

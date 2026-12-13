@@ -16,7 +16,7 @@
 set -eu
 export LC_ALL=C
 # The scripts read these: the cases set them, never the caller's environment.
-unset GITHUB_REPOSITORY GITHUB_OUTPUT GITHUB_ACTIONS DODOTUX_GH_TIMEOUT GH_FAIL GH_SLEEP
+unset GITHUB_REPOSITORY GITHUB_OUTPUT GITHUB_ACTIONS DODOTUX_GH_TIMEOUT GH_FAIL GH_SLEEP GH_RAW
 for t in git jq sha256sum; do
 	command -v "$t" >/dev/null 2>&1 || { echo "test-ci-plan: $t is missing: nothing tested" >&2; exit 2; }
 done
@@ -29,8 +29,8 @@ ok() { echo "PASS $*"; }
 bad() { echo "FAIL $*"; failures=$((failures + 1)); }
 sh=$(command -v sh)
 
-# The stand-in gh: records its arguments, answers the runs in $GH_RUNS through the -q query; with
-# GH_FAIL it answers them and fails all the same.
+# The stand-in gh: records its arguments, answers the runs in $GH_RUNS through the -q query (GH_RAW:
+# the lines of that file as they are); with GH_FAIL it answers them and fails all the same.
 mkdir -p "$work/bin"
 cat >"$work/bin/gh" <<'EOF'
 #!/bin/sh
@@ -38,7 +38,7 @@ printf '%s\n' "$*" >>"$GH_LOG"
 [ -z "${GH_SLEEP:-}" ] || sleep "$GH_SLEEP"
 q=.
 while [ "$#" -gt 0 ]; do case $1 in -q) q=$2; shift 2 ;; *) shift ;; esac; done
-jq -r "$q" "$GH_RUNS" || exit 1
+if [ -n "${GH_RAW:-}" ]; then cat "$GH_RAW"; else jq -r "$q" "$GH_RUNS" || exit 1; fi
 [ -z "${GH_FAIL:-}" ] || { echo "gh: HTTP 502" >&2; exit 1; }
 EOF
 chmod +x "$work/bin/gh"
@@ -77,14 +77,17 @@ change() {
 	for c in "$@"; do mkdir -p "$(dirname "$r/$c")" && echo y >>"$r/$c"; done
 	g add -A && g commit -q -m change
 }
-# <id> <commit> <event> <age in days>...: the green runs gh answers, in the order given.
+# <id> <commit> <event> <age in days> <success|failure|cancelled|in_progress>...: the runs gh answers,
+# in the order given.
 runs() {
 	printf '[]\n' >"$work/runs"
-	while [ "$#" -ge 4 ]; do
-		jq --argjson id "$1" --arg sha "$2" --arg ev "$3" --argjson age "$4" \
-			'. + [{databaseId: $id, headSha: $sha, event: $ev, createdAt: (now - $age * 86400 | floor | todate)}]' \
+	while [ "$#" -ge 5 ]; do
+		jq --argjson id "$1" --arg sha "$2" --arg ev "$3" --argjson age "$4" --arg st "$5" \
+			'. + [{databaseId: $id, headSha: $sha, event: $ev, createdAt: (now - $age * 86400 | floor | todate),
+			status: (if $st == "in_progress" then $st else "completed" end),
+			conclusion: (if $st == "in_progress" then "" else $st end)}]' \
 			"$work/runs" >"$work/runs.new" && mv "$work/runs.new" "$work/runs"
-		shift 4
+		shift 5
 	done
 }
 # <label> <event> <want base> <want build: packages between spaces, or "all"> <want retest>
@@ -118,59 +121,89 @@ ago() { jq -nr --argjson d "$1" 'now - $d * 86400 | floor | todate'; }
 echo "== what changed builds; the rest is taken from the base run"
 fresh
 change packages/mm/f
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "a change in a package nothing depends on builds it alone" push 7 " mm " " "
 plan "... and says where the rest come from" push 7 " mm " " " "take from run 7: aa bb cc dd ll"
 if grep -qF -- "--workflow packages.yml" "$work/ghlog" && grep -qF -- "--branch dev" "$work/ghlog" &&
-	grep -qF -- "--status success" "$work/ghlog" && grep -qF -- "-R owner/name" "$work/ghlog"; then
-	ok "... asking for the green packages runs on dev of this repository"
-else bad "... asking for the green packages runs on dev of this repository: $(cat "$work/ghlog")"; fi
+	grep -qF -- "-R owner/name" "$work/ghlog"; then
+	ok "... asking for the packages runs on dev of this repository"
+else bad "... asking for the packages runs on dev of this repository: $(cat "$work/ghlog")"; fi
 fresh
 change packages/cc/f
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "a change in a package builds it and tests again every package whose test-with leads to it, however deep" push 7 " cc " " aa bb "
 plan "... and says which are tested again" push 7 " cc " " aa bb " "of those, test again: aa bb"
 fresh
 change packages/cc/f packages/aa/f
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "a package that builds is not tested again besides" push 7 " aa cc " " bb "
 fresh
 change packages/bb/f
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "a test-with whose last line has no newline is read to the end" push 7 " bb " " aa "
 fresh
 change packages/bb/test-with
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "a change of a test-with list is a change of its package" push 7 " bb " " aa "
 fresh
 change ll-src/patches/0001.patch
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "a change where a link of a package leads builds that package" push 7 " ll " " "
+# <link> <target>: a link in the base commit; base0 is that commit.
+linkbase() { ln -s "$2" "$r/$1" && g add -A && g commit -q -m link && base0=$(g rev-parse HEAD); }
+fresh
+linkbase packages/mm/cc ../cc
+change packages/cc/f
+runs 7 "$base0" push 1 success
+plan "a link to another package: a change there builds both" push 7 " cc mm " " aa bb "
+fresh
+linkbase packages/mm/x.svg ../../brand/svg/x.svg
+change brand/svg/x.svg
+runs 7 "$base0" push 1 success
+plan "a link to a brand file another package lists: a change there builds both" push 7 " dd mm " " "
+fresh
+linkbase packages/mm/p.json ../../brand/palette.json
+change brand/palette.json
+runs 7 "$base0" push 1 success
+plan "a link to the palette: a change of it still builds everything" push "" all " "
+fresh
+linkbase packages/mm/root ../..
+change site/index.html
+runs 7 "$base0" push 1 success
+plan "a link to the top of the repository: every package builds, and says why" push "" all " " "leads to the top of the repository"
+# Each form build.sh's cp would find but a plain match would not.
+for e in ./svg/x.svg svg/./x.svg svg//x.svg ../brand/svg/x.svg svg/../svg/x.svg /svg/x.svg svg/; do
+	fresh
+	printf '%s\n' "$e" >"$r/packages/dd/brand.list" && g add -A && g commit -q -m list && base0=$(g rev-parse HEAD)
+	change brand/svg/x.svg
+	runs 7 "$base0" push 1 success
+	plan "a brand.list entry $e: every package builds, and says why" push "" all " " "write it as a plain path"
+done
 fresh
 change brand/svg/x.svg
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "a brand file a brand.list names builds that package" push 7 " dd " " "
 fresh
 change brand/png/y.png
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "a brand file no brand.list names builds nothing" push 7 " " " "
 fresh
 change site/index.html docs/d.md apt/release.sh tools/t.sh .githooks/pre-commit labwc/tools/probe.c \
 	.github/workflows/lint.yml README.md CONTRIBUTING.md AUTHORS LICENSE .gitignore .shellcheckrc \
 	packages/README.md packages/file-kinds packages/watch.sh packages/watch-build.sh packages/test-zz.sh
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "paths that reach no package build nothing: every package from the base run" push 7 " " " " "build: nothing"
 fresh
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "no change since the base run builds nothing" push 7 " " " "
 fresh
 g mv packages/aa/f packages/mm/g && g commit -q -m move
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "a file moved from one package to another builds both" push 7 " aa mm " " "
 fresh
 change packages/cc/f
 change packages/dd/f
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "every commit since the base run counts, not only the last" push 7 " cc dd " " aa bb "
 
 echo "== which run is the base"
@@ -178,25 +211,53 @@ fresh
 change packages/aa/f
 mid=$(g rev-parse HEAD)
 change packages/mm/f
-runs 5 "$base0" push 2 8 "$mid" workflow_dispatch 1
+runs 5 "$base0" push 2 success 8 "$mid" workflow_dispatch 1 success
 plan "the newest green run in the history is the base, in whatever order GitHub lists them" push 8 " mm " " "
 fresh
 g checkout -q -b side && change packages/dd/f && side=$(g rev-parse HEAD) && g checkout -q dev
 change packages/mm/f
-runs 9 "$side" push 0 5 "$base0" push 2
+runs 9 "$side" push 0 success 5 "$base0" push 2 success
 plan "a newer green run whose commit is not in the history is passed over" push 5 " mm " " "
 fresh
 change packages/mm/f
-runs 9 0123456789abcdef0123456789abcdef01234567 push 0 5 "$base0" push 2
+runs 9 0123456789abcdef0123456789abcdef01234567 push 0 success 5 "$base0" push 2 success
 plan "a run of a commit this repository does not have is passed over" push 5 " mm " " "
 fresh
 change packages/mm/f
-runs 9 "$base0" pull_request 0 6 "$base0" schedule 0 5 "$base0" push 2
+runs 9 "$base0" pull_request 0 success 6 "$base0" schedule 0 success 5 "$base0" push 2 success
 plan "only push and manual runs can be the base" push 5 " mm " " "
+fresh
+change packages/mm/f
+runs 9 "$base0" push 0 failure 8 "$base0" push 0.1 in_progress 5 "$base0" push 2 success
+plan "a red or running run is never the base" push 5 " mm " " "
+for st in failure cancelled in_progress; do
+	fresh
+	change packages/aa/f
+	mid=$(g rev-parse HEAD)
+	change packages/mm/f
+	runs 8 "$mid" workflow_dispatch 0.5 "$st" 7 "$base0" push 1 success
+	plan "a manual run after the base that is $st: every package builds, and says why" push "" all " " "manual run 8, after the base run 7, is $st"
+done
+fresh
+change packages/mm/f
+runs 7 "$base0" push 1 success 6 "$base0" workflow_dispatch 2 failure
+plan "a red manual run before the base does not count" push 7 " mm " " "
+fresh
+change packages/aa/f
+mid=$(g rev-parse HEAD)
+change packages/mm/f
+runs 8 "$mid" push 0.5 failure 7 "$base0" push 1 success
+plan "a red push run after the base does not count" push 7 " aa mm " " "
+fresh
+change packages/aa/f
+mid=$(g rev-parse HEAD)
+change packages/mm/f
+runs 9 "$mid" workflow_dispatch 0.2 success 8 "$mid" workflow_dispatch 0.5 failure 7 "$base0" push 1 success
+plan "a green manual run after a red one is the base again" push 9 " mm " " "
 fresh
 g checkout -q -b side && change packages/dd/f && side=$(g rev-parse HEAD) && g checkout -q dev
 change packages/mm/f
-runs 5 "$side" push 6 9 "$base0" push 8
+runs 5 "$side" push 6 success 9 "$base0" push 8 success
 plan "a run older than 7 days cannot be the base, even the only one in the history: every package builds, and says why" push "" all " " "no green push or manual packages run of the last 7 days"
 
 echo "== every package builds"
@@ -205,46 +266,46 @@ for into in packages/build.sh packages/ci-take-artifacts.sh packages/ci-plan.sh 
 	brand/palette.json brand/tools/theme.py; do
 	fresh
 	change "$into"
-	runs 7 "$base0" push 1
+	runs 7 "$base0" push 1 success
 	plan "$into changed: every package builds, as a path that goes into every build" push "" all " " "$into changed: it goes into every build"
 done
 fresh
 change newdir/f
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "a path this script does not know: every package builds, and it is named" push "" all " " "newdir/f changed, and this script does not know"
 fresh
 change NEWS
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "a file at the top it does not know: every package builds" push "" all " "
 fresh
 change labwc/README
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "a file of labwc/ outside its tools: every package builds" push "" all " "
 fresh
 change packages/newscript.sh
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "a new file at the top of packages/: every package builds" push "" all " "
 fresh
 g rm -q -r packages/dd && g commit -q -m gone
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "a package that is gone: every package there is builds" push "" " aa bb cc ll mm " " "
 fresh
 printf 'x\n' >"$r/packages/mm/a
 b" && g add -A && g commit -q -m odd
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "a changed path git quotes: every package builds, and says why" push "" all " " "git had to quote"
 fresh
 g config core.quotePath false
 printf 'x\n' >"$r/packages/mm/$(printf 'n\303\251')" && g add -A && g commit -q -m accent
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "a changed path with bytes beyond ASCII: every package builds, whatever core.quotePath says" push "" all " "
 fresh
 ln -s /etc "$r/packages/mm/out" && g add -A && g commit -q -m out
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "a link of a package to an absolute path: every package builds" push "" all " "
 fresh
 ln -s ../../../elsewhere "$r/packages/mm/up" && g add -A && g commit -q -m up
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "a link of a package that climbs out of the repository: every package builds" push "" all " "
 # The link is there before the base run, so only its name, not a changed path, can say so.
 fresh
@@ -252,18 +313,18 @@ ln -s ../../ll-src "$r/packages/mm/a
 b" && g add -A && g commit -q -m oddlink
 base1=$(g rev-parse HEAD)
 change packages/mm/f
-runs 7 "$base1" push 1
+runs 7 "$base1" push 1 success
 plan "a link whose name git quotes: every package builds" push "" all " "
 fresh
 change packages/mm/f
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "a manual start (the watch's rebuilds): every package builds" workflow_dispatch "" all " "
 plan "a pull request: every package builds" pull_request "" all " "
 fresh
 change packages/mm/f
 plan "no green run at all: every package builds, and says why" push "" all " " "no green push or manual packages run"
-runs 7 "$base0" push 1
-GH_FAIL=1 plan "gh fails after an answer: every package builds, and says gh failed" push "" all " " "cannot read the green runs"
+runs 7 "$base0" push 1 success
+GH_FAIL=1 plan "gh fails after an answer: every package builds, and says gh failed" push "" all " " "cannot read the runs"
 GH_SLEEP=3 DODOTUX_GH_TIMEOUT=1 plan "gh does not answer in time: every package builds, and says so" push "" all " " "did not answer"
 only "$work/nogh" git basename dirname tr head timeout
 : >"$work/ghout"
@@ -275,8 +336,8 @@ else bad "gh missing: every package builds, and says so: exit $rc; $(tail -n 1 "
 # A bad run first, a good older run after it: the whole answer is refused, not only that line.
 badrun() { # <databaseId as JSON> <headSha>
 	jq -n --argjson id "$1" --arg sha "$2" --arg good "$base0" --arg t0 "$(ago 0)" --arg t1 "$(ago 1)" \
-		'[{databaseId: $id, headSha: $sha, event: "push", createdAt: $t0},
-		  {databaseId: 5, headSha: $good, event: "push", createdAt: $t1}]' >"$work/runs"
+		'[{databaseId: $id, headSha: $sha, event: "push", createdAt: $t0, status: "completed", conclusion: "success"},
+		  {databaseId: 5, headSha: $good, event: "push", createdAt: $t1, status: "completed", conclusion: "success"}]' >"$work/runs"
 }
 badrun '"7x"' "$base0"
 plan "a run id that is not a number: every package builds" push "" all " "
@@ -287,14 +348,31 @@ plan "a commit of 39 digits: every package builds" push "" all " "
 badrun 7 "$(printf '\033[31m')$base0"
 plan "an answer with control characters: every package builds" push "" all " "
 if grep -q "$(printf '\033')" "$work/out"; then bad "... and none of them is printed"; else ok "... and none of them is printed"; fi
+# Lines as they are, a good run after each bad one: the whole answer is refused, not only that line.
+good="B 5 $base0 $(jq -nr 'now - 86400 | floor')"
+answer() { printf '%s\n%s\n' "$1" "$good" >"$work/raw"; }
+answer "B 7 $base0 12x"
+GH_RAW="$work/raw" plan "a run time that is not a number: every package builds" push "" all " "
+answer "W 8 1 Failure"
+GH_RAW="$work/raw" plan "a run state that is not a word: every package builds" push "" all " "
+answer "W 8 1x failure"
+GH_RAW="$work/raw" plan "a manual run time that is not a number: every package builds" push "" all " "
+answer "W 8x 1 failure"
+GH_RAW="$work/raw" plan "a manual run id that is not a number: every package builds" push "" all " "
+answer "X 7 $base0 1"
+GH_RAW="$work/raw" plan "a line of another kind: every package builds" push "" all " "
+answer "B 7 $base0 1 more"
+GH_RAW="$work/raw" plan "a line of five words: every package builds" push "" all " "
+answer ""
+GH_RAW="$work/raw" plan "the raw answer of a good run is read" push 5 " mm " " "
 fresh
 change packages/aa/f packages/bb/f packages/cc/f packages/dd/f packages/ll/f packages/mm/f
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 plan "every package changed: every package builds, no base" push "" all " "
 
 echo "== bad calls"
 fresh
-runs 7 "$base0" push 1
+runs 7 "$base0" push 1 success
 raw "a wrong call: could not" 2 "usage:" push HEAD more
 raw "not a commit: could not" 2 "is not a commit" push nosuchcommit
 repo='' raw "GITHUB_REPOSITORY empty: could not" 2 "GITHUB_REPOSITORY is empty" push HEAD
@@ -371,6 +449,15 @@ check "a sum that is not hexadecimal: refused" 1 "not a sha256" aa all "$t"
 taken "source all"
 edit 's|^ [0-9a-f]\([0-9a-f]* [0-9]* aa_1.dsc\)$| \1|'
 check "a sum of 63 digits: refused" 1 "not a sha256" aa all "$t"
+taken "source all"
+rm "$t/aa_1.dsc" && edit '/ aa_1.dsc$/d'
+check "an artifact with no .dsc: taken" 0 "took aa (all)" aa all "$t"
+taken "source all"
+echo extra >"$t/zz_9_all.deb"
+check "a .deb the .changes does not name: refused" 1 "zz_9_all.deb is in" aa all "$t"
+taken "source all"
+echo extra >"$t/zz_9.dsc"
+check "a .dsc the .changes does not name: refused" 1 "zz_9.dsc is in" aa all "$t"
 taken "source all"
 edit '/^Checksums-Sha256:/,/^Files:/{/^ /d;}'
 check "a .changes naming no files: refused" 1 "no files in" aa all "$t"

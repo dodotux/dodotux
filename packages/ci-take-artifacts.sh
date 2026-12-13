@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 The Dodotux authors
 #
-# For the meta job of .github/workflows/packages.yml: puts the packages this CI run built into
-# build/<package>/, where packages/build.sh looks for a package it installs alongside, so a
-# metapackage's install test takes the bytes built in their own jobs instead of building them again.
+# For the meta job of .github/workflows/packages.yml: puts the packages of this CI run (built in their
+# own jobs, or taken by them from an earlier run) into build/<package>/, where packages/build.sh looks
+# for a package it installs alongside, so a metapackage's install test takes those bytes instead of
+# building them again.
 # A package is taken even when its own job failed its checks: that run is red, and is never released.
 # Each artifact is a directory <package>-<arch> under <artifacts>; only amd64 and all ones are taken
 # (the metapackages test on amd64), and never a metapackage: they run side by side, so one may or may

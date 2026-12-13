@@ -149,5 +149,28 @@ mkdir -p "$work/t/build/m2" && : >"$work/t/build/m2/m2_1_test.deb"
 run "a build without --test-only" 2 "" sh packages/build.sh m2
 if [ -e "$work/t/build/m2/m2_1_test.deb" ]; then bad "... empties build/<package> first"; else ok "... empties build/<package> first"; fi
 
+# With a theme check that passes and a docker that only writes down what it is asked (and leaves
+# nothing), build.sh runs as far as docker: --test-only must ask for no build, only the install test.
+fakedocker() {
+	mkdir -p "$work/t/brand/tools" "$work/fake"
+	printf 'raise SystemExit(0)\n' >"$work/t/brand/tools/theme.py"
+	printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/docker.log"\n' "$work" >"$work/fake/docker"
+	chmod +x "$work/fake/docker"
+	: >"$work/docker.log"
+}
+fresh
+fakedocker
+mkdir -p "$work/t/build/m1" "$work/t/build/yy" "$work/t/build/m2"
+: >"$work/t/build/m1/m1_1_test.deb" && : >"$work/t/build/yy/yy_1_test.deb" && : >"$work/t/build/m2/m2_1_test.deb"
+run "--test-only, docker standing in: the install test runs" 0 "" env PATH="$work/fake:$PATH" sh packages/build.sh --test-only m2
+if grep -q dpkg-buildpackage "$work/docker.log"; then bad "... and no build is asked for"; else ok "... and no build is asked for"; fi
+if grep -q "installed, removed and purged" "$work/docker.log"; then ok "... only the install test"; else bad "... only the install test: $(head -c 300 "$work/docker.log")"; fi
+fresh
+fakedocker
+mkdir -p "$work/t/build/m1" "$work/t/build/yy"
+: >"$work/t/build/m1/m1_1_test.deb" && : >"$work/t/build/yy/yy_1_test.deb"
+run "a build, docker standing in: stops where the build left nothing" 1 "" env PATH="$work/fake:$PATH" sh packages/build.sh m2
+if grep -q dpkg-buildpackage "$work/docker.log"; then ok "... after asking for the build"; else bad "... after asking for the build"; fi
+
 echo "== $failures failed"
 [ "$failures" = 0 ]
