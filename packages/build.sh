@@ -5,6 +5,10 @@
 # Build one of our Debian packages in a clean debian:forky container, check it, and test that it
 # installs and purges cleanly in a second clean container.
 # Usage: packages/build.sh <package>        e.g. packages/build.sh dodo-theme
+#        packages/build.sh --test-only <package>
+#                               only the install test, of the packages already in build/<package>
+#                               (CI: taken from an earlier run, when only a package of its test-with
+#                               changed: the bytes are the same, what they are installed with is not)
 # Output: build/<package>/ (.deb, .dsc and source tarballs, .changes, .buildinfo, lintian.txt,
 #         test/ with what the package test leaves to look at).
 # Needs docker; installs nothing on the host. Any failed check fails the build.
@@ -62,7 +66,9 @@
 # all of them named at once, before this package is built. A package built in place checks its own
 # list when its build starts, which is after this package has been built: that refusal comes later.
 set -eu
-pkg=${1:?usage: packages/build.sh <package>}
+test_only=
+if [ "${1:-}" = --test-only ]; then test_only=1; shift; fi
+pkg=${1:?usage: packages/build.sh [--test-only] <package>}
 root=$(cd "$(dirname "$0")/.." && pwd)
 dir="$root/packages/$pkg"
 if [ -f "$dir/components" ]; then kind=components
@@ -113,275 +119,284 @@ if [ -n "${DODOTUX_BUILD_IN_PLACE+set}" ]; then
   fi
 fi
 out="$root/build/$pkg"
-rm -rf "$out" && mkdir -p "$out"
+if [ -n "$test_only" ]; then
+  built "$pkg" || { echo "build.sh: --test-only: no package of $pkg in build/$pkg to test: build it, or take it from a run" >&2; exit 1; }
+  # What an earlier test left to look at is not this test's.
+  rm -rf "$out/test"
+else
+  rm -rf "$out" && mkdir -p "$out"
+fi
 # Pinned to a multi-arch index digest (amd64 and arm64), so every build starts from the same image.
 # Refresh: docker buildx imagetools inspect debian:forky
 image=${DODOTUX_BUILD_IMAGE:-debian:forky@sha256:f3671d5a279b1ae356c7318ce6cdb84c600c2063d708ee97d3cce607bebfb85a}
 
 # Theme files are generated from brand/palette.json: refuse to build from stale or hand-edited ones.
 python3 "$root/brand/tools/theme.py" --check
-if [ "$kind" = upstream ]; then
-  echo "--- fetch"
-  for t in curl sha256sum; do
-    command -v "$t" >/dev/null || { echo "build.sh: $t is missing: could not fetch and check the upstream release" >&2; exit 2; }
-  done
-  # Exactly one url and one sha256 line: a second url left behind on a release bump must not pass.
-  for k in url sha256; do
-    rc=0; n=$(grep -c "^$k " "$dir/upstream") || rc=$?
-    [ "$rc" -le 1 ] || { echo "build.sh: could not read $dir/upstream" >&2; exit 2; }
-    [ "$n" = 1 ] || { echo "$dir/upstream: needs exactly one '$k' line, has $n" >&2; exit 1; }
-  done
-  url=$(sed -n 's/^url //p' "$dir/upstream")
-  sum=$(sed -n 's/^sha256 //p' "$dir/upstream")
-  case $url in https://*) ;; *) echo "$dir/upstream: url must start with https://, is: $url" >&2; exit 1 ;; esac
-  case $sum in *[!0-9a-f]* | '') echo "$dir/upstream: sha256 must be 64 hex digits" >&2; exit 1 ;; esac
-  [ ${#sum} = 64 ] || { echo "$dir/upstream: sha256 must be 64 hex digits" >&2; exit 1; }
-  ver=$(sed -n '1s/^[^ ]* (\([^)]*\)).*/\1/p' "$dir/debian/changelog")
-  uver=${ver%-*}
-  case $uver in '' | *[!0-9A-Za-z.+~]*) echo "$dir/debian/changelog: no upstream version in '$ver'" >&2; exit 1 ;; esac
-  # The url names the release the changelog names: a url bumped without a changelog entry would
-  # build new content under the old version, the same file name in the archive with other bytes.
-  case $url in *"$uver"*) ;; *) echo "$dir/upstream: url does not name version $uver of debian/changelog" >&2; exit 1 ;; esac
-  case $url in *.tar.gz) ext=gz ;; *.tar.xz) ext=xz ;; *) echo "$dir/upstream: url is not a .tar.gz or .tar.xz" >&2; exit 1 ;; esac
-  orig="$out/${pkg}_${uver}.orig.tar.$ext"
-  curl -fsSL --proto '=https' --max-time 300 -o "$orig" "$url"
-  echo "$sum  $orig" | sha256sum -c --quiet - || { echo "$url: sha256 differs from $dir/upstream" >&2; rm -f "$orig"; exit 1; }
-fi
-if [ "$kind" = binary ]; then
-  echo "--- fetch"
-  for t in curl sha256sum; do
-    command -v "$t" >/dev/null || { echo "build.sh: $t is missing: could not fetch and check the release files" >&2; exit 2; }
-  done
-  ver=$(sed -n '1s/^[^ ]* (\([^)]*\)).*/\1/p' "$dir/debian/changelog")
-  uver=${ver%-*}
-  case $uver in '' | *[!0-9A-Za-z.+~]*) echo "$dir/debian/changelog: no upstream version in '$ver'" >&2; exit 1 ;; esac
-  # The architectures of the one binary package: a file for each, and none for any other.
-  rc=0; archs=$(sed -n 's/^Architecture: *//p' "$dir/debian/control") || rc=$?
-  [ "$rc" = 0 ] || { echo "build.sh: could not read $dir/debian/control" >&2; exit 2; }
-  case $archs in
-  # No wildcard (any, all, linux-any, any-amd64): each word is an architecture a file is for.
-  '' | *[!a-z0-9\ -]* | *any* | *all*)
-    echo "$dir/debian/control: needs one binary package whose Architecture names architectures, has '$archs'" >&2; exit 1 ;;
-  esac
-  rm -rf "$out/.bin" && mkdir "$out/.bin"
-  seen=
-  sums=
-  # A last line without its newline is still a line.
-  while read -r arch url sum extra || [ -n "$arch" ]; do
-    case $arch in '' | '#'*) continue ;; esac
-    [ -z "$extra" ] && [ -n "$sum" ] || { echo "$dir/binary: '$arch' needs exactly: arch url sha256" >&2; exit 1; }
-    case " $archs " in *" $arch "*) ;; *) echo "$dir/binary: $arch is not an architecture of debian/control ($archs)" >&2; exit 1 ;; esac
-    case " $seen " in *" $arch "*) echo "$dir/binary: $arch is listed twice" >&2; exit 1 ;; esac
-    seen="$seen $arch"
-    case $url in https://*) ;; *) echo "$dir/binary: $arch: url must start with https://, is: $url" >&2; exit 1 ;; esac
-    case $sum in *[!0-9a-f]*) echo "$dir/binary: $arch: sha256 must be 64 hex digits" >&2; exit 1 ;; esac
-    [ ${#sum} = 64 ] || { echo "$dir/binary: $arch: sha256 must be 64 hex digits" >&2; exit 1; }
-    # One file for one architecture: a line copied from another architecture would ship its program.
-    case " $sums " in *" $sum "*) echo "$dir/binary: $arch has the sha256 of another line: each architecture has a file of its own" >&2; exit 1 ;; esac
-    sums="$sums $sum"
-    # The url names the release the changelog names, as a whole directory ("0.9.5" is not found in
-    # "0.9.50"): a url bumped without a changelog entry would put other bytes under the old orig name.
-    case $url in */"$uver"/* | */v"$uver"/*) ;; *) echo "$dir/binary: $arch: url does not name version $uver of debian/changelog as a directory" >&2; exit 1 ;; esac
-    f="$out/.bin/$arch"
-    curl -fsSL --proto '=https' --max-time 300 -o "$f" "$url" || { echo "$url: could not fetch it" >&2; rm -f "$f"; exit 1; }
-    echo "$sum  $f" | sha256sum -c --quiet - || { echo "$url: sha256 differs from $dir/binary" >&2; rm -f "$f"; exit 1; }
-  done < "$dir/binary"
-  # shellcheck disable=SC2086 # $archs holds architecture names separated by spaces, split on purpose
-  for a in $archs; do
-    case " $seen " in *" $a "*) ;; *) echo "$dir/binary: no line for $a, an architecture of debian/control" >&2; exit 1 ;; esac
-  done
-fi
-# The main tarball: the files git knows in this package directory, without debian/. Nothing
-# untracked (notes, a release unpacked to try assemble.sh) goes into the published source.
-# NUL-separated and relative to the package directory, as tar reads it (--null --no-recursion).
-main_files() {
-  rc=0; git -C "$dir" ls-files -z -- . ':!debian' > "$out/.main" || rc=$?
-  [ "$rc" = 0 ] || { echo "build.sh: git ls-files failed in $dir: could not list the files of $pkg" >&2; exit 2; }
-  [ -s "$out/.main" ] || { echo "build.sh: git knows no files of packages/$pkg besides debian/" >&2; exit 1; }
-}
-if [ "$kind" = component ]; then
-  command -v git >/dev/null || { echo "build.sh: git is missing: could not list the files of $pkg" >&2; exit 2; }
-  ver=$(sed -n '1s/^[^ ]* (\([^)]*\)).*/\1/p' "$dir/debian/changelog")
-  case $ver in *-1) ;; *) echo "$dir/debian/changelog: '$ver': an own component is always revision -1 (its orig holds every file but debian/); change the component's version" >&2; exit 1 ;; esac
-  main_files
-fi
-if [ "$kind" = components ]; then
-  echo "--- fetch"
-  for t in curl sha256sum git; do
-    command -v "$t" >/dev/null || { echo "build.sh: $t is missing: could not fetch and check the component releases" >&2; exit 2; }
-  done
-  ver=$(sed -n '1s/^[^ ]* (\([^)]*\)).*/\1/p' "$dir/debian/changelog")
-  uver=${ver%-*}
-  case $uver in '' | *[!0-9A-Za-z.+~]*) echo "$dir/debian/changelog: no upstream version in '$ver'" >&2; exit 1 ;; esac
-  # The orig tarballs are named by the upstream version alone, and the main one holds our own files:
-  # any change, ours or a component's, needs a new upstream version, never a new Debian revision,
-  # or the archive would get other bytes under a file name it already has.
-  case $ver in *-1) ;; *) echo "$dir/debian/changelog: '$ver': a package of components is always revision -1; change the upstream version" >&2; exit 1 ;; esac
-  # The latest changelog entry, up to the next one: it names every component release it builds.
-  # Words only, so that "kora 2.0.6" is not found inside "kora 2.0.60".
-  entry=$(awk 'NR > 1 && /^[^ ]/ { exit } { print }' "$dir/debian/changelog" | tr -c '0-9A-Za-z.+~-' ' ' | tr -s ' ')
-  entry=" $(printf '%s' "$entry" | sed 's/\. / /g; s/\.$//') "
-  main_files
-  tr '\0' '\n' < "$out/.main" > "$out/.main-lines"
-  # Each component: "<name> <version> <url> <sha256>", unpacked into <name>/ of the source.
-  names=
-  while read -r name cver url sum extra; do
-    case $name in '' | '#'*) continue ;; esac
-    [ -z "$extra" ] && [ -n "$sum" ] || { echo "$dir/components: '$name' needs exactly: name version url sha256" >&2; exit 1; }
-    case $name in *[!a-z0-9]*) echo "$dir/components: component name '$name' is not [a-z0-9]+" >&2; exit 1 ;; esac
-    case " $names " in *" $name "*) echo "$dir/components: $name is listed twice" >&2; exit 1 ;; esac
-    names="$names $name"
-    case $url in https://*) ;; *) echo "$dir/components: $name: url must start with https://, is: $url" >&2; exit 1 ;; esac
-    case $sum in *[!0-9a-f]*) echo "$dir/components: $name: sha256 must be 64 hex digits" >&2; exit 1 ;; esac
-    [ ${#sum} = 64 ] || { echo "$dir/components: $name: sha256 must be 64 hex digits" >&2; exit 1; }
-    case $cver in *[!0-9A-Za-z.+~-]*) echo "$dir/components: $name: bad version '$cver'" >&2; exit 1 ;; esac
-    # The url names the version, and the latest changelog entry names the release: a bumped line
-    # without an entry would build other bytes under a file name the archive already has.
-    case $url in */"$cver".tar.* | */v"$cver".tar.* | *-"$cver".tar.*) ;; *) echo "$dir/components: $name: url does not name version $cver" >&2; exit 1 ;; esac
-    case $entry in *" $name $cver "*) ;; *) echo "$dir/debian/changelog: the latest entry does not name $name $cver" >&2; exit 1 ;; esac
-    if grep -q "^$name/" "$out/.main-lines"; then echo "packages/$pkg/$name/ is in git: it would clash with the $name component" >&2; exit 1; fi
-    case $url in *.tar.gz) ext=gz ;; *.tar.xz) ext=xz ;; *) echo "$dir/components: $name: url is not a .tar.gz or .tar.xz" >&2; exit 1 ;; esac
-    f="$out/${pkg}_${uver}.orig-$name.tar.$ext"
-    curl -fsSL --proto '=https' --max-time 300 -o "$f" "$url"
-    echo "$sum  $f" | sha256sum -c --quiet - || { echo "$url: sha256 differs from $dir/components" >&2; rm -f "$f"; exit 1; }
-  done < "$dir/components"
-  [ -n "$names" ] || { echo "$dir/components: no component listed" >&2; exit 1; }
-  rm "$out/.main-lines"
-fi
-echo "--- build"
-docker run --rm -v "$root:/src:ro" -v "$out:/out" -e PKG="$pkg" -e KIND="$kind" \
-  -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" "$image" sh -euc '
-    export DEBIAN_FRONTEND=noninteractive
-    if [ "$KIND" = patched ]; then
-      sed -i "s/^Types: deb$/Types: deb deb-src/" /etc/apt/sources.list.d/debian.sources
-    fi
-    apt-get update -qq
-    apt-get install -y -qq --no-install-recommends build-essential debhelper lintian \
-      libxml2-utils jq >/dev/null
-    mkdir -p /work && cd /work
-    if [ "$KIND" = own ]; then
-      cp -a "/src/packages/$PKG" "/work/$PKG"
-      cd "/work/$PKG"
-      if [ -f brand.list ]; then
-        mkdir -p brand
-        grep -v "^#" brand.list | while read -r f; do [ -n "$f" ] && cp "/src/brand/$f" brand/; done
+# With --test-only nothing is fetched or built: the packages in build/<package> are tested as they are.
+if [ -z "$test_only" ]; then
+  if [ "$kind" = upstream ]; then
+    echo "--- fetch"
+    for t in curl sha256sum; do
+      command -v "$t" >/dev/null || { echo "build.sh: $t is missing: could not fetch and check the upstream release" >&2; exit 2; }
+    done
+    # Exactly one url and one sha256 line: a second url left behind on a release bump must not pass.
+    for k in url sha256; do
+      rc=0; n=$(grep -c "^$k " "$dir/upstream") || rc=$?
+      [ "$rc" -le 1 ] || { echo "build.sh: could not read $dir/upstream" >&2; exit 2; }
+      [ "$n" = 1 ] || { echo "$dir/upstream: needs exactly one '$k' line, has $n" >&2; exit 1; }
+    done
+    url=$(sed -n 's/^url //p' "$dir/upstream")
+    sum=$(sed -n 's/^sha256 //p' "$dir/upstream")
+    case $url in https://*) ;; *) echo "$dir/upstream: url must start with https://, is: $url" >&2; exit 1 ;; esac
+    case $sum in *[!0-9a-f]* | '') echo "$dir/upstream: sha256 must be 64 hex digits" >&2; exit 1 ;; esac
+    [ ${#sum} = 64 ] || { echo "$dir/upstream: sha256 must be 64 hex digits" >&2; exit 1; }
+    ver=$(sed -n '1s/^[^ ]* (\([^)]*\)).*/\1/p' "$dir/debian/changelog")
+    uver=${ver%-*}
+    case $uver in '' | *[!0-9A-Za-z.+~]*) echo "$dir/debian/changelog: no upstream version in '$ver'" >&2; exit 1 ;; esac
+    # The url names the release the changelog names: a url bumped without a changelog entry would
+    # build new content under the old version, the same file name in the archive with other bytes.
+    case $url in *"$uver"*) ;; *) echo "$dir/upstream: url does not name version $uver of debian/changelog" >&2; exit 1 ;; esac
+    case $url in *.tar.gz) ext=gz ;; *.tar.xz) ext=xz ;; *) echo "$dir/upstream: url is not a .tar.gz or .tar.xz" >&2; exit 1 ;; esac
+    orig="$out/${pkg}_${uver}.orig.tar.$ext"
+    curl -fsSL --proto '=https' --max-time 300 -o "$orig" "$url"
+    echo "$sum  $orig" | sha256sum -c --quiet - || { echo "$url: sha256 differs from $dir/upstream" >&2; rm -f "$orig"; exit 1; }
+  fi
+  if [ "$kind" = binary ]; then
+    echo "--- fetch"
+    for t in curl sha256sum; do
+      command -v "$t" >/dev/null || { echo "build.sh: $t is missing: could not fetch and check the release files" >&2; exit 2; }
+    done
+    ver=$(sed -n '1s/^[^ ]* (\([^)]*\)).*/\1/p' "$dir/debian/changelog")
+    uver=${ver%-*}
+    case $uver in '' | *[!0-9A-Za-z.+~]*) echo "$dir/debian/changelog: no upstream version in '$ver'" >&2; exit 1 ;; esac
+    # The architectures of the one binary package: a file for each, and none for any other.
+    rc=0; archs=$(sed -n 's/^Architecture: *//p' "$dir/debian/control") || rc=$?
+    [ "$rc" = 0 ] || { echo "build.sh: could not read $dir/debian/control" >&2; exit 2; }
+    case $archs in
+    # No wildcard (any, all, linux-any, any-amd64): each word is an architecture a file is for.
+    '' | *[!a-z0-9\ -]* | *any* | *all*)
+      echo "$dir/debian/control: needs one binary package whose Architecture names architectures, has '$archs'" >&2; exit 1 ;;
+    esac
+    rm -rf "$out/.bin" && mkdir "$out/.bin"
+    seen=
+    sums=
+    # A last line without its newline is still a line.
+    while read -r arch url sum extra || [ -n "$arch" ]; do
+      case $arch in '' | '#'*) continue ;; esac
+      [ -z "$extra" ] && [ -n "$sum" ] || { echo "$dir/binary: '$arch' needs exactly: arch url sha256" >&2; exit 1; }
+      case " $archs " in *" $arch "*) ;; *) echo "$dir/binary: $arch is not an architecture of debian/control ($archs)" >&2; exit 1 ;; esac
+      case " $seen " in *" $arch "*) echo "$dir/binary: $arch is listed twice" >&2; exit 1 ;; esac
+      seen="$seen $arch"
+      case $url in https://*) ;; *) echo "$dir/binary: $arch: url must start with https://, is: $url" >&2; exit 1 ;; esac
+      case $sum in *[!0-9a-f]*) echo "$dir/binary: $arch: sha256 must be 64 hex digits" >&2; exit 1 ;; esac
+      [ ${#sum} = 64 ] || { echo "$dir/binary: $arch: sha256 must be 64 hex digits" >&2; exit 1; }
+      # One file for one architecture: a line copied from another architecture would ship its program.
+      case " $sums " in *" $sum "*) echo "$dir/binary: $arch has the sha256 of another line: each architecture has a file of its own" >&2; exit 1 ;; esac
+      sums="$sums $sum"
+      # The url names the release the changelog names, as a whole directory ("0.9.5" is not found in
+      # "0.9.50"): a url bumped without a changelog entry would put other bytes under the old orig name.
+      case $url in */"$uver"/* | */v"$uver"/*) ;; *) echo "$dir/binary: $arch: url does not name version $uver of debian/changelog as a directory" >&2; exit 1 ;; esac
+      f="$out/.bin/$arch"
+      curl -fsSL --proto '=https' --max-time 300 -o "$f" "$url" || { echo "$url: could not fetch it" >&2; rm -f "$f"; exit 1; }
+      echo "$sum  $f" | sha256sum -c --quiet - || { echo "$url: sha256 differs from $dir/binary" >&2; rm -f "$f"; exit 1; }
+    done < "$dir/binary"
+    # shellcheck disable=SC2086 # $archs holds architecture names separated by spaces, split on purpose
+    for a in $archs; do
+      case " $seen " in *" $a "*) ;; *) echo "$dir/binary: no line for $a, an architecture of debian/control" >&2; exit 1 ;; esac
+    done
+  fi
+  # The main tarball: the files git knows in this package directory, without debian/. Nothing
+  # untracked (notes, a release unpacked to try assemble.sh) goes into the published source.
+  # NUL-separated and relative to the package directory, as tar reads it (--null --no-recursion).
+  main_files() {
+    rc=0; git -C "$dir" ls-files -z -- . ':!debian' > "$out/.main" || rc=$?
+    [ "$rc" = 0 ] || { echo "build.sh: git ls-files failed in $dir: could not list the files of $pkg" >&2; exit 2; }
+    [ -s "$out/.main" ] || { echo "build.sh: git knows no files of packages/$pkg besides debian/" >&2; exit 1; }
+  }
+  if [ "$kind" = component ]; then
+    command -v git >/dev/null || { echo "build.sh: git is missing: could not list the files of $pkg" >&2; exit 2; }
+    ver=$(sed -n '1s/^[^ ]* (\([^)]*\)).*/\1/p' "$dir/debian/changelog")
+    case $ver in *-1) ;; *) echo "$dir/debian/changelog: '$ver': an own component is always revision -1 (its orig holds every file but debian/); change the component's version" >&2; exit 1 ;; esac
+    main_files
+  fi
+  if [ "$kind" = components ]; then
+    echo "--- fetch"
+    for t in curl sha256sum git; do
+      command -v "$t" >/dev/null || { echo "build.sh: $t is missing: could not fetch and check the component releases" >&2; exit 2; }
+    done
+    ver=$(sed -n '1s/^[^ ]* (\([^)]*\)).*/\1/p' "$dir/debian/changelog")
+    uver=${ver%-*}
+    case $uver in '' | *[!0-9A-Za-z.+~]*) echo "$dir/debian/changelog: no upstream version in '$ver'" >&2; exit 1 ;; esac
+    # The orig tarballs are named by the upstream version alone, and the main one holds our own files:
+    # any change, ours or a component's, needs a new upstream version, never a new Debian revision,
+    # or the archive would get other bytes under a file name it already has.
+    case $ver in *-1) ;; *) echo "$dir/debian/changelog: '$ver': a package of components is always revision -1; change the upstream version" >&2; exit 1 ;; esac
+    # The latest changelog entry, up to the next one: it names every component release it builds.
+    # Words only, so that "kora 2.0.6" is not found inside "kora 2.0.60".
+    entry=$(awk 'NR > 1 && /^[^ ]/ { exit } { print }' "$dir/debian/changelog" | tr -c '0-9A-Za-z.+~-' ' ' | tr -s ' ')
+    entry=" $(printf '%s' "$entry" | sed 's/\. / /g; s/\.$//') "
+    main_files
+    tr '\0' '\n' < "$out/.main" > "$out/.main-lines"
+    # Each component: "<name> <version> <url> <sha256>", unpacked into <name>/ of the source.
+    names=
+    while read -r name cver url sum extra; do
+      case $name in '' | '#'*) continue ;; esac
+      [ -z "$extra" ] && [ -n "$sum" ] || { echo "$dir/components: '$name' needs exactly: name version url sha256" >&2; exit 1; }
+      case $name in *[!a-z0-9]*) echo "$dir/components: component name '$name' is not [a-z0-9]+" >&2; exit 1 ;; esac
+      case " $names " in *" $name "*) echo "$dir/components: $name is listed twice" >&2; exit 1 ;; esac
+      names="$names $name"
+      case $url in https://*) ;; *) echo "$dir/components: $name: url must start with https://, is: $url" >&2; exit 1 ;; esac
+      case $sum in *[!0-9a-f]*) echo "$dir/components: $name: sha256 must be 64 hex digits" >&2; exit 1 ;; esac
+      [ ${#sum} = 64 ] || { echo "$dir/components: $name: sha256 must be 64 hex digits" >&2; exit 1; }
+      case $cver in *[!0-9A-Za-z.+~-]*) echo "$dir/components: $name: bad version '$cver'" >&2; exit 1 ;; esac
+      # The url names the version, and the latest changelog entry names the release: a bumped line
+      # without an entry would build other bytes under a file name the archive already has.
+      case $url in */"$cver".tar.* | */v"$cver".tar.* | *-"$cver".tar.*) ;; *) echo "$dir/components: $name: url does not name version $cver" >&2; exit 1 ;; esac
+      case $entry in *" $name $cver "*) ;; *) echo "$dir/debian/changelog: the latest entry does not name $name $cver" >&2; exit 1 ;; esac
+      if grep -q "^$name/" "$out/.main-lines"; then echo "packages/$pkg/$name/ is in git: it would clash with the $name component" >&2; exit 1; fi
+      case $url in *.tar.gz) ext=gz ;; *.tar.xz) ext=xz ;; *) echo "$dir/components: $name: url is not a .tar.gz or .tar.xz" >&2; exit 1 ;; esac
+      f="$out/${pkg}_${uver}.orig-$name.tar.$ext"
+      curl -fsSL --proto '=https' --max-time 300 -o "$f" "$url"
+      echo "$sum  $f" | sha256sum -c --quiet - || { echo "$url: sha256 differs from $dir/components" >&2; rm -f "$f"; exit 1; }
+    done < "$dir/components"
+    [ -n "$names" ] || { echo "$dir/components: no component listed" >&2; exit 1; }
+    rm "$out/.main-lines"
+  fi
+  echo "--- build"
+  docker run --rm -v "$root:/src:ro" -v "$out:/out" -e PKG="$pkg" -e KIND="$kind" \
+    -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" "$image" sh -euc '
+      export DEBIAN_FRONTEND=noninteractive
+      if [ "$KIND" = patched ]; then
+        sed -i "s/^Types: deb$/Types: deb deb-src/" /etc/apt/sources.list.d/debian.sources
       fi
-      # A broken config starts silently at login, so it must not build.
-      bad=0
-      for f in $(find . -name "*.xml" -not -path "./debian/*" | sort); do
-        xmllint --noout "$f" || { echo "invalid XML: $f" >&2; bad=1; }
-      done
-      for f in $(find . -name "*.json" -not -path "./debian/*" | sort); do
-        jq empty "$f" || { echo "invalid JSON: $f" >&2; bad=1; }
-      done
-      [ "$bad" = 0 ]
-      # Most of our packages need only debhelper, but one may build something (dodo-theme: Pillow).
-      apt-get build-dep -y -qq ./ >/dev/null
-    elif [ "$KIND" = upstream ]; then
-      apt-get install -y -qq --no-install-recommends dpkg-dev >/dev/null
-      cp /out/*.orig.tar.* /work/
-      mkdir "/work/$PKG" && tar xf /work/*.orig.tar.* -C "/work/$PKG" --strip-components=1
-      # Our packaging only: an upstream that ships its own debian/ would quietly win over ours.
-      [ ! -e "/work/$PKG/debian" ] || { echo "the upstream release has its own debian/: refusing to mix it with ours" >&2; exit 1; }
-      cp -a "/src/packages/$PKG/debian" "/work/$PKG/debian"
-      cd "/work/$PKG"
-      apt-get build-dep -y -qq ./ >/dev/null
-    elif [ "$KIND" = components ] || [ "$KIND" = component ] || [ "$KIND" = binary ]; then
-      apt-get install -y -qq --no-install-recommends dpkg-dev xz-utils >/dev/null
-      log="/src/packages/$PKG/debian/changelog"
-      ver=$(dpkg-parsechangelog -l "$log" -S Version)
-      uver=${ver%-*}
-      # The time of the first changelog entry of this upstream version (components are always
-      # revision -1, so it is the time of that entry; a binary package keeps it across revisions).
-      when=$(dpkg-parsechangelog -l "$log" --all --format rfc822 | awk -v v="$uver" "
-        /^Version: / { ours = index(\$2, v \"-\") == 1 }
-        /^Timestamp: / && ours { t = \$2 }
-        END { print t }")
-      [ -n "$when" ] || { echo "$log: no entry of version $uver" >&2; exit 1; }
-    fi
-    if [ "$KIND" = binary ]; then
-      # The release files alone, <arch>/<package>, mode 0755, in a sorted list, packed so that the same
-      # files give the same bytes on every architecture: the archive takes the source of one build and
-      # refuses other bytes under an orig name it already has.
-      top="/work/bin/$PKG-$uver"
-      mkdir -p "$top"
-      for f in /out/.bin/*; do
-        a=${f##*/}
-        mkdir -m 0755 "$top/$a" && cp "$f" "$top/$a/$PKG" && chmod 0755 "$top/$a/$PKG"
-      done
-      chmod 0755 "$top"
-      rm -r /out/.bin
-      (cd /work/bin && find "$PKG-$uver" -print0 | LC_ALL=C sort -z) > /work/bin.list
-      tar --mtime="@$when" --owner=0 --group=0 --numeric-owner --null --no-recursion \
-        -C /work/bin -cf /work/main.tar -T /work/bin.list
-      xz -9 -T1 -c /work/main.tar > "/work/${PKG}_${uver}.orig.tar.xz"
-      rm -r /work/main.tar /work/bin /work/bin.list
-      mkdir "/work/$PKG" && tar xf "/work/${PKG}_${uver}.orig.tar.xz" -C "/work/$PKG" --strip-components=1
-      cp -a "/src/packages/$PKG/debian" "/work/$PKG/debian"
-      cd "/work/$PKG"
-      apt-get build-dep -y -qq ./ >/dev/null
-    elif [ "$KIND" = components ] || [ "$KIND" = component ]; then
-      # The main tarball is ours: the files listed on the host (git, without debian/), in that sorted
-      # order, packed here so that the same files always give the same bytes (one GNU tar; owners
-      # and modes fixed, every time that of the first entry of the version).
-      tar --mtime="@$when" --owner=0 --group=0 --numeric-owner --mode=go-w --null --no-recursion \
-        --transform "s,^,$PKG-$uver/," -C "/src/packages/$PKG" -cf "/work/main.tar" -T /out/.main
-      rm /out/.main
-      xz -9 -T1 -c /work/main.tar > "/work/${PKG}_${uver}.orig.tar.xz"
-      rm /work/main.tar
-      mkdir "/work/$PKG" && tar xf "/work/${PKG}_${uver}.orig.tar.xz" -C "/work/$PKG" --strip-components=1
-      if [ "$KIND" = components ]; then
-        cp /out/*.orig-*.tar.* /work/
-        # Each component release unpacks into the directory of its name, as dpkg-source expects.
-        for t in /work/*.orig-*.tar.*; do
-          c=${t##*.orig-}; c=${c%%.tar.*}
-          mkdir "/work/$PKG/$c" && tar xf "$t" -C "/work/$PKG/$c" --strip-components=1
+      apt-get update -qq
+      apt-get install -y -qq --no-install-recommends build-essential debhelper lintian \
+        libxml2-utils jq >/dev/null
+      mkdir -p /work && cd /work
+      if [ "$KIND" = own ]; then
+        cp -a "/src/packages/$PKG" "/work/$PKG"
+        cd "/work/$PKG"
+        if [ -f brand.list ]; then
+          mkdir -p brand
+          grep -v "^#" brand.list | while read -r f; do [ -n "$f" ] && cp "/src/brand/$f" brand/; done
+        fi
+        # A broken config starts silently at login, so it must not build.
+        bad=0
+        for f in $(find . -name "*.xml" -not -path "./debian/*" | sort); do
+          xmllint --noout "$f" || { echo "invalid XML: $f" >&2; bad=1; }
         done
+        for f in $(find . -name "*.json" -not -path "./debian/*" | sort); do
+          jq empty "$f" || { echo "invalid JSON: $f" >&2; bad=1; }
+        done
+        [ "$bad" = 0 ]
+        # Most of our packages need only debhelper, but one may build something (dodo-theme: Pillow).
+        apt-get build-dep -y -qq ./ >/dev/null
+      elif [ "$KIND" = upstream ]; then
+        apt-get install -y -qq --no-install-recommends dpkg-dev >/dev/null
+        cp /out/*.orig.tar.* /work/
+        mkdir "/work/$PKG" && tar xf /work/*.orig.tar.* -C "/work/$PKG" --strip-components=1
+        # Our packaging only: an upstream that ships its own debian/ would quietly win over ours.
+        [ ! -e "/work/$PKG/debian" ] || { echo "the upstream release has its own debian/: refusing to mix it with ours" >&2; exit 1; }
+        cp -a "/src/packages/$PKG/debian" "/work/$PKG/debian"
+        cd "/work/$PKG"
+        apt-get build-dep -y -qq ./ >/dev/null
+      elif [ "$KIND" = components ] || [ "$KIND" = component ] || [ "$KIND" = binary ]; then
+        apt-get install -y -qq --no-install-recommends dpkg-dev xz-utils >/dev/null
+        log="/src/packages/$PKG/debian/changelog"
+        ver=$(dpkg-parsechangelog -l "$log" -S Version)
+        uver=${ver%-*}
+        # The time of the first changelog entry of this upstream version (components are always
+        # revision -1, so it is the time of that entry; a binary package keeps it across revisions).
+        when=$(dpkg-parsechangelog -l "$log" --all --format rfc822 | awk -v v="$uver" "
+          /^Version: / { ours = index(\$2, v \"-\") == 1 }
+          /^Timestamp: / && ours { t = \$2 }
+          END { print t }")
+        [ -n "$when" ] || { echo "$log: no entry of version $uver" >&2; exit 1; }
       fi
-      cp -a "/src/packages/$PKG/debian" "/work/$PKG/debian"
-      cd "/work/$PKG"
-      apt-get build-dep -y -qq ./ >/dev/null
-    elif [ "$KIND" = patched ]; then
-      apt-get install -y -qq --no-install-recommends dpkg-dev >/dev/null
-      apt-get source -qq "$PKG" >/dev/null
-      cd "$(find /work -mindepth 1 -maxdepth 1 -type d | head -n1)"
-      # Our patches may need more than the Debian package builds with.
-      if [ -f "/src/packages/$PKG/build-depends" ]; then
-        extra=$(grep -v -e "^#" -e "^$" "/src/packages/$PKG/build-depends" | paste -sd, -)
-        sed -i "0,/^Build-Depends:/s//Build-Depends: $extra,/" debian/control
+      if [ "$KIND" = binary ]; then
+        # The release files alone, <arch>/<package>, mode 0755, in a sorted list, packed so that the same
+        # files give the same bytes on every architecture: the archive takes the source of one build and
+        # refuses other bytes under an orig name it already has.
+        top="/work/bin/$PKG-$uver"
+        mkdir -p "$top"
+        for f in /out/.bin/*; do
+          a=${f##*/}
+          mkdir -m 0755 "$top/$a" && cp "$f" "$top/$a/$PKG" && chmod 0755 "$top/$a/$PKG"
+        done
+        chmod 0755 "$top"
+        rm -r /out/.bin
+        (cd /work/bin && find "$PKG-$uver" -print0 | LC_ALL=C sort -z) > /work/bin.list
+        tar --mtime="@$when" --owner=0 --group=0 --numeric-owner --null --no-recursion \
+          -C /work/bin -cf /work/main.tar -T /work/bin.list
+        xz -9 -T1 -c /work/main.tar > "/work/${PKG}_${uver}.orig.tar.xz"
+        rm -r /work/main.tar /work/bin /work/bin.list
+        mkdir "/work/$PKG" && tar xf "/work/${PKG}_${uver}.orig.tar.xz" -C "/work/$PKG" --strip-components=1
+        cp -a "/src/packages/$PKG/debian" "/work/$PKG/debian"
+        cd "/work/$PKG"
+        apt-get build-dep -y -qq ./ >/dev/null
+      elif [ "$KIND" = components ] || [ "$KIND" = component ]; then
+        # The main tarball is ours: the files listed on the host (git, without debian/), in that sorted
+        # order, packed here so that the same files always give the same bytes (one GNU tar; owners
+        # and modes fixed, every time that of the first entry of the version).
+        tar --mtime="@$when" --owner=0 --group=0 --numeric-owner --mode=go-w --null --no-recursion \
+          --transform "s,^,$PKG-$uver/," -C "/src/packages/$PKG" -cf "/work/main.tar" -T /out/.main
+        rm /out/.main
+        xz -9 -T1 -c /work/main.tar > "/work/${PKG}_${uver}.orig.tar.xz"
+        rm /work/main.tar
+        mkdir "/work/$PKG" && tar xf "/work/${PKG}_${uver}.orig.tar.xz" -C "/work/$PKG" --strip-components=1
+        if [ "$KIND" = components ]; then
+          cp /out/*.orig-*.tar.* /work/
+          # Each component release unpacks into the directory of its name, as dpkg-source expects.
+          for t in /work/*.orig-*.tar.*; do
+            c=${t##*.orig-}; c=${c%%.tar.*}
+            mkdir "/work/$PKG/$c" && tar xf "$t" -C "/work/$PKG/$c" --strip-components=1
+          done
+        fi
+        cp -a "/src/packages/$PKG/debian" "/work/$PKG/debian"
+        cd "/work/$PKG"
+        apt-get build-dep -y -qq ./ >/dev/null
+      elif [ "$KIND" = patched ]; then
+        apt-get install -y -qq --no-install-recommends dpkg-dev >/dev/null
+        apt-get source -qq "$PKG" >/dev/null
+        cd "$(find /work -mindepth 1 -maxdepth 1 -type d | head -n1)"
+        # Our patches may need more than the Debian package builds with.
+        if [ -f "/src/packages/$PKG/build-depends" ]; then
+          extra=$(grep -v -e "^#" -e "^$" "/src/packages/$PKG/build-depends" | paste -sd, -)
+          sed -i "0,/^Build-Depends:/s//Build-Depends: $extra,/" debian/control
+        fi
+        # From the local source, so the added Build-Depends count too.
+        apt-get build-dep -y -qq ./ >/dev/null
+        mkdir -p debian/patches && touch debian/patches/series
+        grep -v -e "^#" -e "^$" "/src/packages/$PKG/series" | while read -r p; do
+          cp "/src/packages/$PKG/patches/$p" debian/patches/
+          echo "$p" >> debian/patches/series
+        done
+        rev=$(cat "/src/packages/$PKG/revision" 2>/dev/null || echo 1)
+        src=$(dpkg-parsechangelog -S Source); ver=$(dpkg-parsechangelog -S Version)
+        { printf "%s (%s+dodotux%s) unstable; urgency=medium\n\n" "$src" "$ver" "$rev"
+          grep -v -e "^#" -e "^$" "/src/packages/$PKG/series" | sed "s/^/  * Dodotux patch: /"
+          printf "\n -- dmitrax <4255553+dmitrax@users.noreply.github.com>  %s\n\n" "$(date -R)"
+          cat debian/changelog; } > debian/changelog.new
+        mv debian/changelog.new debian/changelog
       fi
-      # From the local source, so the added Build-Depends count too.
-      apt-get build-dep -y -qq ./ >/dev/null
-      mkdir -p debian/patches && touch debian/patches/series
-      grep -v -e "^#" -e "^$" "/src/packages/$PKG/series" | while read -r p; do
-        cp "/src/packages/$PKG/patches/$p" debian/patches/
-        echo "$p" >> debian/patches/series
-      done
-      rev=$(cat "/src/packages/$PKG/revision" 2>/dev/null || echo 1)
-      src=$(dpkg-parsechangelog -S Source); ver=$(dpkg-parsechangelog -S Version)
-      { printf "%s (%s+dodotux%s) unstable; urgency=medium\n\n" "$src" "$ver" "$rev"
-        grep -v -e "^#" -e "^$" "/src/packages/$PKG/series" | sed "s/^/  * Dodotux patch: /"
-        printf "\n -- dmitrax <4255553+dmitrax@users.noreply.github.com>  %s\n\n" "$(date -R)"
-        cat debian/changelog; } > debian/changelog.new
-      mv debian/changelog.new debian/changelog
-    fi
-    # Source and binaries: a rebuilt GPL package has to ship the source of what we changed.
-    # -sa lists the upstream tarball in .changes even though the revision is not the first one.
-    dpkg-buildpackage -us -uc -sa
-    # Only what this build produced: the files listed in .changes (not the archive source it started from).
-    ch=$(ls /work/*.changes)
-    cp "$ch" /out/
-    sed -n "/^Files:/,/^[^ ]/{/^ /p}" "$ch" | awk "{print \$5}" | while read -r f; do cp "/work/$f" /out/; done
-    chmod -R a+rX /out
-    rc=0
-    setpriv --reuid=nobody --regid=nogroup --clear-groups \
-      lintian --info --display-info --pedantic --fail-on error /out/*.changes > /out/lintian.txt 2>&1 \
-      || rc=$?
-    chown -R "$HOST_UID:$HOST_GID" /out
-    exit "$rc"
-  ' || { rc=$?; [ -f "$out/lintian.txt" ] && { echo "--- lintian"; cat "$out/lintian.txt"; }; exit "$rc"; }
-ls -l "$out"
-echo "--- lintian"; cat "$out/lintian.txt"
+      # Source and binaries: a rebuilt GPL package has to ship the source of what we changed.
+      # -sa lists the upstream tarball in .changes even though the revision is not the first one.
+      dpkg-buildpackage -us -uc -sa
+      # Only what this build produced: the files listed in .changes (not the archive source it started from).
+      ch=$(ls /work/*.changes)
+      cp "$ch" /out/
+      sed -n "/^Files:/,/^[^ ]/{/^ /p}" "$ch" | awk "{print \$5}" | while read -r f; do cp "/work/$f" /out/; done
+      chmod -R a+rX /out
+      rc=0
+      setpriv --reuid=nobody --regid=nogroup --clear-groups \
+        lintian --info --display-info --pedantic --fail-on error /out/*.changes > /out/lintian.txt 2>&1 \
+        || rc=$?
+      chown -R "$HOST_UID:$HOST_GID" /out
+      exit "$rc"
+    ' || { rc=$?; [ -f "$out/lintian.txt" ] && { echo "--- lintian"; cat "$out/lintian.txt"; }; exit "$rc"; }
+  ls -l "$out"
+  echo "--- lintian"; cat "$out/lintian.txt"
+fi
 
 # Install, remove and purge in a clean container. Debug symbols are left out.
 # A package may bring its own test, packages/<package>/test.sh, run after install and before purge.

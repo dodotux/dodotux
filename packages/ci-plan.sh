@@ -7,11 +7,13 @@
 # history of the commit built (the base) is not built again: its job takes the base run's artifact,
 # checks it (packages/ci-check-taken.sh) and uploads it as its own, so the run still holds every
 # package and apt/release.sh, which releases the packages of one run, works as before.
-# The inputs of a package:
+# The inputs of a package, which build it again:
 #   - its directory packages/<package>/, and wherever a link in it leads (packages/labwc/patches is
 #     labwc/patches);
-#   - the files of brand/ that its brand.list names;
-#   - the packages its test-with names, when they build again: they go into its install test.
+#   - the files of brand/ that its brand.list names.
+# A package that does not build but whose test-with names a package that builds, or is tested again,
+# however deep, is tested again: its bytes are taken as above and only its install test runs
+# (packages/build.sh --test-only), with the new bytes of the others it is installed with.
 # A changed path that is none of these either reaches no package (the list under "reach no package"
 # below) or builds every package: packages/build.sh, the CI scripts, the workflow, the palette and
 # the theme tool (packages/build.sh checks the theme before any build), and any path this script
@@ -25,7 +27,8 @@
 #        GITHUB_REPOSITORY (environment): owner/name, whose runs gh is asked for (GH_TOKEN in CI).
 #        GITHUB_OUTPUT (environment, optional): gets the two lines below; without it they are printed.
 # Output: base=<run id>, empty when every package builds; build=<packages>, each between spaces
-#        (" aa bb "; " " for none), every package when base is empty.
+#        (" aa bb "; " " for none), every package when base is empty; retest=<packages> the same way,
+#        those taken from the base run and tested again.
 # Exit:  0 decided (every package building is a decision too); 2 could not: a bad call, not a
 #        commit, a directory under packages/ not named like a package, an output not written.
 set -eu
@@ -57,14 +60,14 @@ for d in packages/*/; do
 done
 [ -n "$all" ] || die "no packages under packages/"
 
-out() { # <base> <build>
+out() { # <base> <build> <retest>
 	if [ -n "${GITHUB_OUTPUT:-}" ]; then
-		printf 'base=%s\nbuild=%s\n' "$1" "$2" >>"$GITHUB_OUTPUT" || die "cannot write to $GITHUB_OUTPUT"
+		printf 'base=%s\nbuild=%s\nretest=%s\n' "$1" "$2" "$3" >>"$GITHUB_OUTPUT" || die "cannot write to $GITHUB_OUTPUT"
 	else
-		printf 'base=%s\nbuild=%s\n' "$1" "$2"
+		printf 'base=%s\nbuild=%s\nretest=%s\n' "$1" "$2" "$3"
 	fi
 }
-everything() { say "every package builds: $*"; out '' "$all "; exit 0; }
+everything() { say "every package builds: $*"; out '' "$all " ' '; exit 0; }
 
 [ "$event" = push ] || everything "a $event run builds everything"
 
@@ -194,12 +197,14 @@ done <<EOF
 $changed
 EOF
 
-# A package builds again when a package its test-with names does, however deep.
+# A package is tested again when a package its test-with names builds or is tested again, however
+# deep.
+again=
 more=1
 while [ -n "$more" ]; do
 	more=
 	for q in $all; do
-		case " $build " in *" $q "*) continue ;; esac
+		case " $again " in *" $q "*) continue ;; esac
 		[ -f "packages/$q/test-with" ] || continue
 		while IFS= read -r l || [ -n "$l" ]; do
 			case $l in '#'*) continue ;; esac
@@ -208,18 +213,21 @@ while [ -n "$more" ]; do
 			set -- $l
 			set +f
 			for w in "$@"; do
-				case " $build " in *" $w "*) add "$q"; more=1 ;; esac
+				case " $build $again " in *" $w "*) again="$again $q"; more=1 ;; esac
 			done
 		done <"packages/$q/test-with"
 	done
 done
 
-list='' take=''
+list='' test='' take=''
 for p in $all; do
-	case " $build " in *" $p "*) list="$list $p" ;; *) take="$take $p" ;; esac
+	case " $build " in *" $p "*) list="$list $p"; continue ;; esac
+	take="$take $p"
+	case " $again " in *" $p "*) test="$test $p" ;; esac
 done
 [ -n "$take" ] || everything "every package changed since run $base"
 say "base: run $base ($bsha)"
 say "build:${list:- nothing}"
 say "take from run $base:$take"
-out "$base" "$list "
+say "of those, test again:${test:- none}"
+out "$base" "$list " "$test "

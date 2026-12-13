@@ -133,5 +133,21 @@ chmod 644 "$work/t/packages/m2/test-with"
 fresh
 run "in GitHub Actions the refusal is an annotation" 1 "::error::build.sh: m2 needs yy" env GITHUB_ACTIONS=true DODOTUX_BUILD_IN_PLACE='m1 m2' sh packages/build.sh m2
 
+echo "== build.sh --test-only"
+# Past its own checks, build.sh goes on to the theme check, which this tree cannot pass: what is
+# looked at is what build/ holds by then.
+fresh
+run "--test-only with no package of it in build/: refused" 1 "no package of m2 in build/m2 to test" sh packages/build.sh --test-only m2
+fresh
+mkdir -p "$work/t/build/m2/test" && : >"$work/t/build/m2/m2_1_test.deb" && : >"$work/t/build/m2/test/old.png"
+run "--test-only goes on with the packages in build/" 2 "" sh packages/build.sh --test-only m2
+lacks "... not refused" "no package of m2"
+if [ -e "$work/t/build/m2/m2_1_test.deb" ]; then ok "... and keeps them"; else bad "... and keeps them: build/m2 was emptied"; fi
+if [ -e "$work/t/build/m2/test/old.png" ]; then bad "... but not what an earlier test left"; else ok "... but not what an earlier test left"; fi
+fresh
+mkdir -p "$work/t/build/m2" && : >"$work/t/build/m2/m2_1_test.deb"
+run "a build without --test-only" 2 "" sh packages/build.sh m2
+if [ -e "$work/t/build/m2/m2_1_test.deb" ]; then bad "... empties build/<package> first"; else ok "... empties build/<package> first"; fi
+
 echo "== $failures failed"
 [ "$failures" = 0 ]

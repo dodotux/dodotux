@@ -80,9 +80,12 @@ one more line in the `build` job's matrix.
 A push builds only what changed. Its first job, `plan` (`ci-plan.sh`), finds the base: the newest
 green push or manual run of the last 7 days whose commit is in the history of the one pushed. A
 package builds when its directory changed since then, or a file a link in it leads to, or a file of
-`brand/` its `brand.list` names, or a package its `test-with` names builds; every other package's job
-takes its artifact from the base run, checks it against its `.changes` (`ci-check-taken.sh`) and
-uploads it as its own, so `apt/release.sh` finds every package in one run. Every package builds when
+`brand/` its `brand.list` names; every other package's job takes its artifact from the base run,
+checks it against its `.changes` (`ci-check-taken.sh`) and uploads it as its own, so `apt/release.sh`
+finds every package in one run. A taken package whose `test-with` names a package that builds, or is
+tested again, is tested again with it (`build.sh --test-only`: the install test alone, of the
+packages already in `build/<package>`): a change of the theme builds the theme and tests Ghostty,
+it does not build Ghostty. Every package builds when
 `build.sh`, a `ci-*.sh` script, the workflow, the palette or the theme tool changed, when a changed
 path is one `ci-plan.sh` does not know (a new top-level directory goes into its lists), when no base
 is found or GitHub cannot be asked, and on any event but a push: the watch's rebuilds (every day for a
