@@ -90,7 +90,7 @@ if changes brand/ packages/; then theme=1; fi
 if changes .githooks/ tools/; then hooks=1; fi
 if changes tools/needles.py tools/test-needles.sh; then needles=1; fi
 if changes tools/check-file-kinds.sh tools/test-check-file-kinds.sh; then kinds=1; fi
-apt_paths="apt/ packages/build.sh packages/dodotux-archive-keyring/ .github/workflows/apt.yml" # as apt.yml's pull_request
+apt_paths="apt/ packages/build.sh packages/brand-list.sh packages/dodotux-archive-keyring/ .github/workflows/apt.yml" # as apt.yml's pull_request
 # shellcheck disable=SC2086 # paths without spaces
 if changes $apt_paths; then archive=1; fi
 if [ -n "$theme$hooks$archive$needles$kinds" ]; then

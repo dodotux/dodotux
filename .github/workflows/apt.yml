@@ -18,6 +18,8 @@ on:
     paths:
       - apt/**
       - packages/build.sh
+      # build.sh asks it for every package of its own, the keyring package among them.
+      - packages/brand-list.sh
       - packages/dodotux-archive-keyring/**
       - .github/workflows/apt.yml
   schedule:

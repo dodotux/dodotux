@@ -227,6 +227,9 @@ put packages/dodotux-archive-keyring/x "x"
 commit "the keyring package changed: the archive tests run (and fail)" fail "chore: touch the keyring package"
 put .github/workflows/apt.yml "x"
 commit "apt.yml changed: the archive tests run (and fail)" fail "ci: touch apt.yml"
+# A clean script, so shellcheck passes and only the archive tests can refuse it.
+printf '#!/bin/sh\n# brand-list\n' >packages/brand-list.sh && git add packages/brand-list.sh
+commit "brand-list.sh changed: the archive tests run (and fail)" fail "chore: touch brand-list.sh"
 # tools/fail is already committed (above), so the only staged path is the non-ASCII name.
 git cat-file -e HEAD:tools/fail 2>/dev/null || bad "setup: tools/fail is not in HEAD"
 put "tools/caf$(printf '\303\251').txt" "x"
