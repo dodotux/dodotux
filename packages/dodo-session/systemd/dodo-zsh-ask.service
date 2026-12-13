@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+# Asks once whether zsh should become the user's shell (zsh-ask). Started by dodo-session.target
+# after the panel; it waits for a click, and the end of the session stops it with no answer kept.
+[Unit]
+Description=Dodo question: make zsh the shell
+PartOf=graphical-session.target
+After=graphical-session.target dodo-panel.service
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/dodo-session/zsh-ask

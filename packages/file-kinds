@@ -135,6 +135,7 @@ packages/dodo-session/libexec/power                                             
 packages/dodo-session/libexec/screenshot                                                code
 packages/dodo-session/libexec/sound                                                     code
 packages/dodo-session/libexec/startup                                                   code
+packages/dodo-session/libexec/zsh-ask                                                   code
 packages/dodo-session/panel/dodo-screenshot.desktop                                     data
 packages/dodo-session/share/common.sh                                                   code
 packages/dodo-session/systemd/dodo-idle.service                                         config systemd
@@ -143,6 +144,7 @@ packages/dodo-session/systemd/dodo-panel.service                                
 packages/dodo-session/systemd/dodo-polkit.service                                       config systemd
 packages/dodo-session/systemd/dodo-session.target                                       config systemd
 packages/dodo-session/systemd/dodo-xfdesktop.service                                    config systemd
+packages/dodo-session/systemd/dodo-zsh-ask.service                                      config systemd
 packages/dodo-session/systemd/waybar.service.d/dodo.conf                                config systemd
 packages/dodo-session/test-with                                                         build
 packages/dodo-session/test.sh                                                           test

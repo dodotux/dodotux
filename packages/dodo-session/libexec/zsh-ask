@@ -1,0 +1,101 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+#
+# zsh-ask: on a Debian that had users before Dodotux came, ask once whether zsh should become the
+# user's shell. Run by dodo-zsh-ask.service at a Dodo login. When zsh is installed and listed in
+# /etc/shells and the account's shell is bash, a notification asks "Make zsh your shell?" with two
+# buttons. "Use zsh" changes the shell through AccountsService (SetShell, which runs usermod after
+# polkit asks for a password); "Keep bash" keeps it. Either answer is remembered by a marker in
+# ~/.local/state/dodo/, and so is a shell that is not bash at the first look: the question is never
+# asked again. A notification closed without an answer, not shown (do not disturb) or cut short by
+# the end of the session is no answer: the question comes back at the next login. So does a session
+# without a notification server that draws buttons, without AccountsService, or without zsh.
+# A second session of the same user asks nothing while the first one asks. Only the Desktop
+# Notifications specification is used (GetCapabilities, Notify, ActionInvoked), so any server that
+# draws actions will do. Prints what it did, for the log.
+set -u
+. /usr/share/dodo-session/common.sh
+
+zsh=/usr/bin/zsh
+mark=${XDG_STATE_HOME:-$HOME/.local/state}/dodo/zsh-ask
+
+# The answer is kept, so the question is not asked again.
+remember() {
+	# true, not ":": a redirection that fails on a special builtin ends the shell in dash.
+	if ! { mkdir -p "${mark%/*}" && true > "$mark"; }; then
+		say "cannot write $mark: the question may come again"
+	fi
+}
+
+[ ! -e "$mark" ] || exit 0
+
+rt=$(runtime_dir) || exit 0
+mkdir -p "$rt" || { say "cannot make $rt: not asked"; exit 0; }
+# "command": a redirection that fails on exec, a special builtin, would end the shell in dash.
+command exec 9>"$rt/zsh-ask.lock" || { say "cannot open $rt/zsh-ask.lock: not asked"; exit 0; }
+flock -n 9 || { say "another session asks already: not asked"; exit 0; }
+
+if [ ! -x "$zsh" ] || ! grep -qx "$zsh" /etc/shells; then
+	exit 0
+fi
+
+user=$(id -un) || { say "cannot tell who the user is: not asked"; exit 0; }
+shell=$(getent passwd "$user" | cut -d: -f7)
+case $shell in
+/bin/bash | /usr/bin/bash) ;;
+'') say "cannot read the shell of $user: not asked"; exit 0 ;;
+*) say "the shell of $user is $shell, not bash: nothing to ask"; remember; exit 0 ;;
+esac
+
+# A server that draws no buttons would show the question without a way to answer it.
+caps=$(LC_ALL=C busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications \
+	org.freedesktop.Notifications GetCapabilities 2>/dev/null) \
+	|| { say "no notification server answers: not asked"; exit 0; }
+case " $caps " in
+*' "actions" '*) ;;
+*) say "the notification server draws no buttons: not asked"; exit 0 ;;
+esac
+
+# The account's object in AccountsService, checked before it is used.
+found=$(LC_ALL=C busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts \
+	org.freedesktop.Accounts FindUserByName s "$user" 2>/dev/null) \
+	|| { say "AccountsService does not know $user: not asked"; exit 0; }
+path=${found#o \"}
+path=${path%\"}
+case $path in
+*[!A-Za-z0-9_/]*) path= ;;
+/org/freedesktop/Accounts/User?*) ;;
+*) path= ;;
+esac
+[ -n "$path" ] || { say "AccountsService gave an odd answer for $user: not asked"; exit 0; }
+
+answer=$(notify-send --app-name=Dodotux --icon=utilities-terminal --expire-time=0 \
+	--action=zsh='Use zsh' --action=bash='Keep bash' \
+	'Make zsh your shell?' \
+	'Dodotux sets zsh up with suggestions, highlighting and the starship prompt. Your bash files stay as they are.' \
+	2>/dev/null) || answer=
+case $answer in
+bash)
+	say "the user keeps bash"
+	remember
+	;;
+zsh)
+	# The password dialog may stay open for long: no timeout. The flag lets polkit ask for it.
+	if err=$(LC_ALL=C busctl --system --timeout=infinity --allow-interactive-authorization=yes \
+		call org.freedesktop.Accounts "$path" org.freedesktop.Accounts.User SetShell s "$zsh" 2>&1); then
+		say "the shell of $user is now $zsh"
+		notify-send --app-name=Dodotux --icon=utilities-terminal \
+			'zsh is your shell' 'It starts in new terminals after you log in again.' 2>/dev/null
+	else
+		say "the shell of $user was not changed: $err"
+		notify-send --app-name=Dodotux --icon=utilities-terminal \
+			'The shell was not changed' "To change it yourself, run: chsh -s $zsh" 2>/dev/null
+	fi
+	remember
+	;;
+*)
+	say "no answer: asked again at the next login"
+	;;
+esac
+exit 0
