@@ -25,7 +25,7 @@ bad() { echo "FAIL $*"; failures=$((failures + 1)); }
 # A fresh tree in $work/t: the two scripts, packages m1 and m2 with their test-with, and artifacts.
 fresh() {
 	rm -rf "$work/t" && mkdir -p "$work/t/packages/m1/debian" "$work/t/packages/m2/debian" "$work/t/art"
-	cp "$root/packages/ci-take-artifacts.sh" "$root/packages/build.sh" "$work/t/packages/"
+	cp "$root/packages/ci-take-artifacts.sh" "$root/packages/build.sh" "$root/packages/brand-list.sh" "$work/t/packages/"
 	printf '# what m1 installs alongside\n\nxx\n' >"$work/t/packages/m1/test-with"
 	printf 'm1\nyy\n' >"$work/t/packages/m2/test-with"
 	for a in xx-amd64 ww-amd64 yy-all vv-all zz-arm64 m1-all; do
@@ -154,7 +154,12 @@ if [ -e "$work/t/build/m2/m2_1_test.deb" ]; then bad "... empties build/<package
 fakedocker() {
 	mkdir -p "$work/t/brand/tools" "$work/fake"
 	printf 'raise SystemExit(0)\n' >"$work/t/brand/tools/theme.py"
-	printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/docker.log"\n' "$work" >"$work/fake/docker"
+	# It also writes down the list of brand files build.sh hands the build container in /out.
+	cat >"$work/fake/docker" <<EOF
+#!/bin/sh
+printf '%s\\n' "\$*" >>"$work/docker.log"
+for a in "\$@"; do case \$a in *:/out) cat "\${a%:/out}/.brand" >>"$work/docker.log" 2>/dev/null || : ;; esac; done
+EOF
 	chmod +x "$work/fake/docker"
 	: >"$work/docker.log"
 }
@@ -171,6 +176,21 @@ mkdir -p "$work/t/build/m1" "$work/t/build/yy"
 : >"$work/t/build/m1/m1_1_test.deb" && : >"$work/t/build/yy/yy_1_test.deb"
 run "a build, docker standing in: stops where the build left nothing" 1 "" env PATH="$work/fake:$PATH" sh packages/build.sh m2
 if grep -q dpkg-buildpackage "$work/docker.log"; then ok "... after asking for the build"; else bad "... after asking for the build"; fi
+fresh
+fakedocker
+mkdir -p "$work/t/build/m1" "$work/t/build/yy" "$work/t/brand/svg"
+: >"$work/t/build/m1/m1_1_test.deb" && : >"$work/t/build/yy/yy_1_test.deb" && : >"$work/t/brand/svg/x.svg"
+printf '# brand\nsvg/x.svg\n' >"$work/t/packages/m2/brand.list"
+run "a package with a brand.list: built as far as docker" 1 "" env PATH="$work/fake:$PATH" sh packages/build.sh m2
+if grep -qx brand/svg/x.svg "$work/docker.log"; then ok "... the build container is handed what brand-list.sh lists"; else bad "... the build container is handed what brand-list.sh lists"; fi
+if [ -e "$work/t/build/m2/.brand" ]; then bad "... and the list is not left in build/"; else ok "... and the list is not left in build/"; fi
+fresh
+fakedocker
+mkdir -p "$work/t/build/m1" "$work/t/build/yy" "$work/t/brand/svg"
+: >"$work/t/build/m1/m1_1_test.deb" && : >"$work/t/build/yy/yy_1_test.deb" && : >"$work/t/brand/svg/x.svg"
+printf 'svg/x.svg \n' >"$work/t/packages/m2/brand.list"
+run "a brand.list brand-list.sh refuses: no build" 1 "is not a plain path" env PATH="$work/fake:$PATH" sh packages/build.sh m2
+if grep -q dpkg-buildpackage "$work/docker.log"; then bad "... docker is not asked"; else ok "... docker is not asked"; fi
 
 echo "== $failures failed"
 [ "$failures" = 0 ]

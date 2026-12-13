@@ -11,7 +11,7 @@
 #   - its directory packages/<package>/, and wherever a link in it leads (packages/labwc/patches is
 #     labwc/patches; the path still counts as itself too: a link to brand/palette.json builds
 #     everything);
-#   - the files of brand/ that its brand.list names, written as plain paths.
+#   - the files of brand/ that its brand.list names (packages/brand-list.sh, as build.sh reads it).
 # A package that does not build but whose test-with names a package that builds, or is tested again,
 # however deep, is tested again: its bytes are taken as above and only its install test runs
 # (packages/build.sh --test-only), with the new bytes of the others it is installed with.
@@ -212,14 +212,15 @@ while IFS= read -r f; do
 		p=${f#packages/} p=${p%%/*}
 		case "$all " in *" $p "*) add "$p" ;; *) everything "$f changed, and packages/$p is no package now" ;; esac ;;
 	brand/*)
-		# Only a package whose brand.list names it takes a file of brand/ (packages/build.sh).
+		# Only a package whose brand.list names it takes a file of brand/, as packages/brand-list.sh
+		# reads the list for packages/build.sh too.
 		for p in $all; do
-			[ -f "packages/$p/brand.list" ] || continue
-			while IFS= read -r l || [ -n "$l" ]; do
-				# packages/build.sh copies what cp finds; this matches words: only the plain form.
-				case $l in ./* | */./* | *//* | ../* | */../* | /* | */) everything "packages/$p/brand.list names $l: write it as a plain path under brand/" ;; esac
-				[ "brand/$l" != "$f" ] || add "$p"
-			done <"packages/$p/brand.list"
+			names=$(sh packages/brand-list.sh "$p") || everything "packages/$p/brand.list is refused by packages/brand-list.sh"
+			while IFS= read -r l; do
+				[ "$l" != "$f" ] || add "$p"
+			done <<-NAMES
+			$names
+			NAMES
 		done ;;
 	# Reach no package: the site, the documents, the archive tooling, the repository's checks and
 	# hooks, the labwc tools, the other workflows, the files at the top.

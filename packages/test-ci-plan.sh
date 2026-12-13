@@ -53,7 +53,7 @@ fresh() {
 	rm -rf "$r" && mkdir -p "$r/packages"
 	g init -q -b dev
 	g config user.name test && g config user.email test@example.invalid && g config commit.gpgsign false
-	cp "$root/packages/ci-plan.sh" "$root/packages/ci-check-taken.sh" "$r/packages/"
+	cp "$root/packages/ci-plan.sh" "$root/packages/ci-check-taken.sh" "$root/packages/brand-list.sh" "$r/packages/"
 	for f in packages/build.sh packages/ci-take-artifacts.sh packages/README.md packages/file-kinds \
 		packages/watch.sh packages/watch-build.sh packages/test-zz.sh \
 		packages/aa/f packages/bb/f packages/cc/f packages/mm/f packages/dd/f packages/ll/f \
@@ -171,14 +171,15 @@ linkbase packages/mm/root ../..
 change site/index.html
 runs 7 "$base0" push 1 success
 plan "a link to the top of the repository: every package builds, and says why" push "" all " " "leads to the top of the repository"
-# Each form build.sh's cp would find but a plain match would not.
-for e in ./svg/x.svg svg/./x.svg svg//x.svg ../brand/svg/x.svg svg/../svg/x.svg /svg/x.svg svg/; do
-	fresh
-	printf '%s\n' "$e" >"$r/packages/dd/brand.list" && g add -A && g commit -q -m list && base0=$(g rev-parse HEAD)
-	change brand/svg/x.svg
-	runs 7 "$base0" push 1 success
-	plan "a brand.list entry $e: every package builds, and says why" push "" all " " "write it as a plain path"
-done
+fresh
+printf 'svg/x.svg \n' >"$r/packages/dd/brand.list" && g add -A && g commit -q -m list && base0=$(g rev-parse HEAD)
+change brand/svg/x.svg
+runs 7 "$base0" push 1 success
+plan "a brand.list brand-list.sh refuses: every package builds, and says why" push "" all " " "refused by packages/brand-list.sh"
+fresh
+g rm -q brand/svg/x.svg && g commit -q -m gone
+runs 7 "$base0" push 1 success
+plan "a listed brand file that is gone: every package builds" push "" all " "
 fresh
 change brand/svg/x.svg
 runs 7 "$base0" push 1 success
@@ -388,6 +389,43 @@ mkdir "$r/packages/Bad"
 raw "a directory under packages/ not named like a package: could not" 2 "not a package name" push HEAD
 rm -r "$r/packages/Bad" "$r/packages/aa" "$r/packages/bb" "$r/packages/cc" "$r/packages/dd" "$r/packages/ll" "$r/packages/mm"
 raw "no packages at all: could not" 2 "no packages under packages/" push HEAD
+
+echo "== brand-list.sh"
+fresh
+bl() { (cd "$r" && sh packages/brand-list.sh "$@") >"$work/out" 2>&1 && rc=0 || rc=$?; }
+printf '# a comment\n\nsvg/x.svg\npng/y.png' >"$r/packages/dd/brand.list"
+bl dd
+if [ "$rc" = 0 ] && [ "$(cat "$work/out")" = "$(printf 'brand/svg/x.svg\nbrand/png/y.png')" ]; then
+	ok "the files a brand.list names, from the top of the repository, comments and empty lines left out, the last line read"
+else bad "the files a brand.list names, from the top of the repository, comments and empty lines left out, the last line read: exit $rc; $(tr '\n' '|' <"$work/out")"; fi
+(cd "$r/packages" && sh ./brand-list.sh dd) >"$work/out" 2>&1 && rc=0 || rc=$?
+if [ "$rc" = 0 ] && grep -qx brand/svg/x.svg "$work/out"; then ok "... from any directory"; else bad "... from any directory: exit $rc; $(tail -n 1 "$work/out")"; fi
+bl aa
+if [ "$rc" = 0 ] && [ ! -s "$work/out" ]; then ok "no brand.list: nothing"; else bad "no brand.list: nothing: exit $rc"; fi
+mkdir -p "$r/brand/svg/sub" && put brand/svg/sub/z.svg && put brand/a+b_c-1.0.png
+printf 'svg/sub/z.svg\na+b_c-1.0.png\n' >"$r/packages/dd/brand.list"
+bl dd
+if [ "$rc" = 0 ] && grep -qx brand/svg/sub/z.svg "$work/out" && grep -qx brand/a+b_c-1.0.png "$work/out"; then ok "deeper paths and every character a plain path has"
+else bad "deeper paths and every character a plain path has: exit $rc; $(tail -n 1 "$work/out")"; fi
+for e in ./svg/x.svg svg/./x.svg svg/. svg//x.svg ../brand/svg/x.svg svg/../svg/x.svg svg/.. /svg/x.svg svg/ "svg/x.svg " " svg/x.svg" "$(printf 'svg/x.svg\t')" "$(printf 'svg/x.svg\r')" "svg/x y.svg"; do
+	printf '%s\n' "$e" >"$r/packages/dd/brand.list"
+	bl dd
+	if [ "$rc" = 1 ] && grep -qF "is not a plain path" "$work/out"; then ok "'$e' is not a plain path: refused"
+	else bad "'$e' is not a plain path: refused: exit $rc; $(tail -n 1 "$work/out")"; fi
+done
+printf 'svg/none.svg\n' >"$r/packages/dd/brand.list"
+bl dd
+if [ "$rc" = 1 ] && grep -qF "names no file" "$work/out"; then ok "a path that names no file: refused"; else bad "a path that names no file: refused: exit $rc"; fi
+printf 'svg\n' >"$r/packages/dd/brand.list"
+bl dd
+if [ "$rc" = 1 ] && grep -qF "names no file" "$work/out"; then ok "a path that names a directory: refused"; else bad "a path that names a directory: refused: exit $rc"; fi
+rm "$r/packages/dd/brand.list" && mkdir "$r/packages/dd/brand.list"
+bl dd
+if [ "$rc" = 2 ] && grep -qF "cannot read" "$work/out"; then ok "a brand.list that cannot be read: could not"; else bad "a brand.list that cannot be read: could not: exit $rc"; fi
+bl
+if [ "$rc" = 2 ] && grep -qF "usage:" "$work/out"; then ok "a wrong call of brand-list.sh: could not"; else bad "a wrong call of brand-list.sh: could not: exit $rc"; fi
+bl Dd
+if [ "$rc" = 2 ] && grep -qF "is not a package name" "$work/out"; then ok "brand-list.sh of a name that is not a package's: could not"; else bad "brand-list.sh of a name that is not a package's: could not: exit $rc"; fi
 
 echo "== ci-check-taken.sh"
 t=$work/t

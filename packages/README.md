@@ -49,7 +49,8 @@ ahead of Debian (see the watch, below).
 
 Builds in a clean `debian:forky` container (Docker, pinned by digest), source and binaries, and leaves
 the result in `build/<package>/`. Nothing is installed on the host. Files a package takes from the
-top-level `brand/` directory are listed in its `brand.list`.
+top-level `brand/` directory are listed in its `brand.list`, one plain path a line, read by
+`brand-list.sh` for both `build.sh` and the plan of CI.
 
 Any failed check fails the build:
 

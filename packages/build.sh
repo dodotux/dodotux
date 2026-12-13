@@ -262,6 +262,12 @@ if [ -z "$test_only" ]; then
     [ -n "$names" ] || { echo "$dir/components: no component listed" >&2; exit 1; }
     rm "$out/.main-lines"
   fi
+  # The files of brand/ an own package takes, read by packages/brand-list.sh (the one reading of
+  # brand.list, which packages/ci-plan.sh shares), for the container to copy.
+  if [ "$kind" = own ]; then
+    rc=0; sh "$root/packages/brand-list.sh" "$pkg" > "$out/.brand" || rc=$?
+    [ "$rc" = 0 ] || exit "$rc"
+  fi
   echo "--- build"
   docker run --rm -v "$root:/src:ro" -v "$out:/out" -e PKG="$pkg" -e KIND="$kind" \
     -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" "$image" sh -euc '
@@ -276,9 +282,9 @@ if [ -z "$test_only" ]; then
       if [ "$KIND" = own ]; then
         cp -a "/src/packages/$PKG" "/work/$PKG"
         cd "/work/$PKG"
-        if [ -f brand.list ]; then
+        if [ -s /out/.brand ]; then
           mkdir -p brand
-          grep -v "^#" brand.list | while read -r f; do [ -n "$f" ] && cp "/src/brand/$f" brand/; done
+          while IFS= read -r f; do cp "/src/$f" brand/; done < /out/.brand
         fi
         # A broken config starts silently at login, so it must not build.
         bad=0
@@ -394,6 +400,7 @@ if [ -z "$test_only" ]; then
       chown -R "$HOST_UID:$HOST_GID" /out
       exit "$rc"
     ' || { rc=$?; [ -f "$out/lintian.txt" ] && { echo "--- lintian"; cat "$out/lintian.txt"; }; exit "$rc"; }
+  rm -f "$out/.brand"
   ls -l "$out"
   echo "--- lintian"; cat "$out/lintian.txt"
 fi
