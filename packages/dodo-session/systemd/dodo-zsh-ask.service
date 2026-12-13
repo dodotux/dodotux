@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 The Dodotux authors
-# Asks once whether zsh should become the user's shell (zsh-ask). Started by dodo-session.target
-# after the panel; it waits for a click, and the end of the session stops it with no answer kept.
+# Asks once whether zsh should become the user's shell (zsh-ask). Started by dodo-session.target,
+# after the panel's process has started (not after the panel is drawn). It waits for a click, so it
+# is a service that runs (Type=exec), not a oneshot that would hold up the target, and PartOf stops
+# it at the end of the session, with no answer kept.
 [Unit]
 Description=Dodo question: make zsh the shell
 PartOf=graphical-session.target

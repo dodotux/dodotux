@@ -4,21 +4,25 @@
 #
 # zsh-ask: on a Debian that had users before Dodotux came, ask once whether zsh should become the
 # user's shell. Run by dodo-zsh-ask.service at a Dodo login. When zsh is installed and listed in
-# /etc/shells and the account's shell is bash, a notification asks "Make zsh your shell?" with two
-# buttons. "Use zsh" changes the shell through AccountsService (SetShell, which runs usermod after
-# polkit asks for a password); "Keep bash" keeps it. Either answer is remembered by a marker in
-# ~/.local/state/dodo/, and so is a shell that is not bash at the first look: the question is never
-# asked again. A notification closed without an answer, not shown (do not disturb) or cut short by
-# the end of the session is no answer: the question comes back at the next login. So does a session
-# without a notification server that draws buttons, without AccountsService, or without zsh.
-# A second session of the same user asks nothing while the first one asks. Only the Desktop
-# Notifications specification is used (GetCapabilities, Notify, ActionInvoked), so any server that
-# draws actions will do. Prints what it did, for the log.
+# /etc/shells and AccountsService holds the account as a local one with bash as its shell, a
+# notification asks "Make zsh your shell?" with two buttons. "Keep bash" keeps it. "Use zsh" changes
+# it: for an administrator (a member of sudo, whom Debian's polkit rules take as one) through
+# AccountsService SetShell, after polkit asks for a password; for anyone else in a terminal running
+# chsh, which asks for the user's own password, as AccountsService would ask for an administrator's.
+# Either answer is remembered by a marker in ~/.local/state/dodo/, a change that fails included, and
+# so is an account with another shell or one that is not local (usermod cannot change it): the
+# question is never asked again. A notification closed without an answer or not shown (do not
+# disturb) is no answer, nor is the end of the session while it waits: the question comes back at
+# the next login. A notification server that goes away leaves notify-send waiting until then. So
+# does a session without a server that draws buttons, without AccountsService or without zsh. Only
+# the Desktop Notifications specification is used (GetCapabilities, Notify, ActionInvoked), so any
+# server that draws actions will do. Says what it did in the log (stderr).
 set -u
 . /usr/share/dodo-session/common.sh
 
 zsh=/usr/bin/zsh
 mark=${XDG_STATE_HOME:-$HOME/.local/state}/dodo/zsh-ask
+accounts=org.freedesktop.Accounts
 
 # The answer is kept, so the question is not asked again.
 remember() {
@@ -28,25 +32,18 @@ remember() {
 	fi
 }
 
-[ ! -e "$mark" ] || exit 0
+# A property of the account's object in AccountsService, as busctl prints it ("b true", "s \"…\"").
+account_property() {
+	LC_ALL=C busctl --system get-property "$accounts" "$path" "$accounts.User" "$1" 2>/dev/null
+}
 
-rt=$(runtime_dir) || exit 0
-mkdir -p "$rt" || { say "cannot make $rt: not asked"; exit 0; }
-# "command": a redirection that fails on exec, a special builtin, would end the shell in dash.
-command exec 9>"$rt/zsh-ask.lock" || { say "cannot open $rt/zsh-ask.lock: not asked"; exit 0; }
-flock -n 9 || { say "another session asks already: not asked"; exit 0; }
+[ ! -e "$mark" ] || exit 0
 
 if [ ! -x "$zsh" ] || ! grep -qx "$zsh" /etc/shells; then
 	exit 0
 fi
 
 user=$(id -un) || { say "cannot tell who the user is: not asked"; exit 0; }
-shell=$(getent passwd "$user" | cut -d: -f7)
-case $shell in
-/bin/bash | /usr/bin/bash) ;;
-'') say "cannot read the shell of $user: not asked"; exit 0 ;;
-*) say "the shell of $user is $shell, not bash: nothing to ask"; remember; exit 0 ;;
-esac
 
 # A server that draws no buttons would show the question without a way to answer it.
 caps=$(LC_ALL=C busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications \
@@ -58,8 +55,8 @@ case " $caps " in
 esac
 
 # The account's object in AccountsService, checked before it is used.
-found=$(LC_ALL=C busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts \
-	org.freedesktop.Accounts FindUserByName s "$user" 2>/dev/null) \
+found=$(LC_ALL=C busctl --system call "$accounts" /org/freedesktop/Accounts "$accounts" \
+	FindUserByName s "$user" 2>/dev/null) \
 	|| { say "AccountsService does not know $user: not asked"; exit 0; }
 path=${found#o \"}
 path=${path%\"}
@@ -70,28 +67,61 @@ case $path in
 esac
 [ -n "$path" ] || { say "AccountsService gave an odd answer for $user: not asked"; exit 0; }
 
+# The shell is read where it is changed. usermod changes only accounts of /etc/passwd.
+local_account=$(account_property LocalAccount) \
+	|| { say "AccountsService does not say whether $user is local: not asked"; exit 0; }
+if [ "$local_account" != 'b true' ]; then
+	say "$user is not a local account, usermod cannot change its shell: nothing to ask"
+	remember; exit 0
+fi
+shell=$(account_property Shell) || { say "AccountsService does not give the shell of $user: not asked"; exit 0; }
+case $shell in
+'s "'*'"') shell=${shell#s \"}; shell=${shell%\"} ;;
+*) say "AccountsService gave an odd shell for $user: not asked"; exit 0 ;;
+esac
+case $shell in
+/bin/bash | /usr/bin/bash) ;;
+*) say "the shell of $user is '$shell', not bash: nothing to ask"; remember; exit 0 ;;
+esac
+
 answer=$(notify-send --app-name=Dodotux --icon=utilities-terminal --expire-time=0 \
 	--action=zsh='Use zsh' --action=bash='Keep bash' \
 	'Make zsh your shell?' \
 	'Dodotux sets zsh up with suggestions, highlighting and the starship prompt. Your bash files stay as they are.' \
-	2>/dev/null) || answer=
+	2>/dev/null)
 case $answer in
 bash)
 	say "the user keeps bash"
 	remember
 	;;
 zsh)
-	# The password dialog may stay open for long: no timeout. The flag lets polkit ask for it.
-	if err=$(LC_ALL=C busctl --system --timeout=infinity --allow-interactive-authorization=yes \
-		call org.freedesktop.Accounts "$path" org.freedesktop.Accounts.User SetShell s "$zsh" 2>&1); then
-		say "the shell of $user is now $zsh"
-		notify-send --app-name=Dodotux --icon=utilities-terminal \
-			'zsh is your shell' 'It starts in new terminals after you log in again.' 2>/dev/null
-	else
-		say "the shell of $user was not changed: $err"
-		notify-send --app-name=Dodotux --icon=utilities-terminal \
-			'The shell was not changed' "To change it yourself, run: chsh -s $zsh" 2>/dev/null
-	fi
+	case " $(id -nG "$user" 2>/dev/null) " in
+	*' sudo '*)
+		# The password dialog may stay open for long: no timeout. The flag lets polkit ask for it.
+		if err=$(LC_ALL=C busctl --system --timeout=infinity --allow-interactive-authorization=yes \
+			call "$accounts" "$path" "$accounts.User" SetShell s "$zsh" 2>&1); then
+			say "the shell of $user is now $zsh"
+			notify-send --app-name=Dodotux --icon=utilities-terminal \
+				'zsh is your shell' 'It starts in new terminals after you log in again.' 2>/dev/null
+		else
+			say "the shell of $user was not changed: $err"
+			notify-send --app-name=Dodotux --icon=utilities-terminal \
+				'The shell was not changed' "To change it yourself, run: chsh -s $zsh" 2>/dev/null
+		fi
+		;;
+	*)
+		# Not an administrator: chsh asks for the user's own password, in a terminal it can read from.
+		# shellcheck disable=SC2016 # the code runs in the terminal's shell, with the path as $1
+		if xdg-terminal-exec sh -c 'chsh -s "$1" && echo "zsh starts after you log in again." ||
+			echo "The shell was not changed."; printf "Press Enter to close. "; read -r _' zsh-ask "$zsh" 2>/dev/null; then
+			say "chsh opened in a terminal for $user"
+		else
+			say "no terminal opened for chsh: the shell of $user was not changed"
+			notify-send --app-name=Dodotux --icon=utilities-terminal \
+				'The shell was not changed' "To change it yourself, run: chsh -s $zsh" 2>/dev/null
+		fi
+		;;
+	esac
 	remember
 	;;
 *)

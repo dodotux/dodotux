@@ -1,14 +1,17 @@
 dodo-session (0.18.0) unstable; urgency=medium
 
   * Ask once whether zsh should become the shell. On a Debian that had
-    users before Dodotux came, a bash account gets a notification at a Dodo
-    login, "Make zsh your shell?", with two buttons: "Use zsh" changes the
-    shell through AccountsService, after polkit asks for a password, and
-    "Keep bash" keeps it. Either answer is remembered in
-    ~/.local/state/dodo/zsh-ask and the question never comes again; a
-    notification closed without an answer comes back at the next login.
-    Nothing is asked without zsh, without a notification server that draws
-    buttons or without AccountsService. Started by dodo-zsh-ask.service.
+    users before Dodotux came, a local account whose shell is bash gets a
+    notification at a Dodo login, "Make zsh your shell?", with two buttons.
+    "Keep bash" keeps it. "Use zsh" changes it through AccountsService,
+    after polkit asks for a password, for a member of sudo, and opens chsh
+    in a terminal, which asks for the user's own password, for anyone
+    else. Either answer is remembered in ~/.local/state/dodo/zsh-ask and
+    the question never comes again; a notification closed without an
+    answer comes back at the next login. Nothing is asked without zsh,
+    without a notification server that draws buttons or without
+    AccountsService, nor of an account that is not local or has another
+    shell. Started by dodo-zsh-ask.service.
   * Depend on libnotify-bin (notify-send) and systemd (busctl).
 
  -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sun, 13 Dec 2026 16:00:00 +0400

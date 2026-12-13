@@ -71,15 +71,17 @@
 #     (through stand-ins, and the real fzf, zoxide, starship and the two zsh plugins), starship with
 #     our colours unless the user has a config or STARSHIP_CONFIG, none on the Linux console, and
 #     one empty line above every prompt but the first;
-#   - zsh ask (through stand-ins for notify-send and busctl, as a user of its own): with zsh
-#     installed and in /etc/shells, a bash account is asked once by a notification with buttons;
-#     "Keep bash" and "Use zsh" are kept, and so is a failed SetShell, which is called so that
-#     polkit may ask, with no timeout, and is followed by a notification of what happened; no answer,
-#     a failing notify-send or the end of the session keep nothing; another session's lock, no zsh,
-#     no server with buttons, no account in AccountsService or an odd answer from it, an account
-#     the system does not know, a runtime folder or lock that cannot be written ask nothing and
-#     keep nothing; another shell asks nothing and is kept; XDG_STATE_HOME is honoured, and a marker
-#     that cannot be written is said; the session target starts the service, which runs the script;
+#   - zsh ask (through stand-ins for notify-send, busctl and xdg-terminal-exec that answer only the
+#     exact calls the script must make, as a user of its own): with zsh installed and in /etc/shells,
+#     a local account whose shell AccountsService gives as bash is asked once by a notification with
+#     buttons that stays until answered; "Keep bash" is kept; "Use zsh" calls SetShell on the
+#     account's own object (polkit may ask, no timeout) for a member of sudo and opens chsh in a
+#     terminal for anyone else, and is kept, a failure too, with a notification of what happened; no
+#     answer, a failing notify-send or the end of the session keep nothing; no zsh, no server with
+#     buttons, no account or an odd answer from AccountsService ask nothing and keep nothing; another
+#     shell (an empty one too) or an account that is not local asks nothing and is kept;
+#     XDG_STATE_HOME is honoured, and a marker that cannot be written is said; the unit is in the
+#     session target, runs the script, stops with the session and is no oneshot;
 #   - the lock script: it leaves an existing lock alone, locks over a stale marker, waits for a
 #     gtklock that has not locked yet,
 #     returns only once gtklock has locked, and
@@ -318,55 +320,85 @@ zsh_case "a marker that cannot be written: said so" 'zshrc=stub mark=no said=yes
 [ "$had_zsh" = no ] || mv /usr/bin/zsh.test-away /usr/bin/zsh
 
 echo "zsh ask"
-# zsh-ask as the service runs it, as a user of its own whose shell each case sets, with stand-ins
-# first on PATH: notify-send (prints the answer ASK_NOTIFY names, nothing when it is empty, fails on
-# "fail", waits on "hang") and busctl (GetCapabilities with actions on ASK_CAPS=yes, without on "no",
-# fails otherwise; FindUserByName a path on ASK_FIND=ok, a path with a space on "odd", a path
-# outside AccountsService on "other", fails otherwise; SetShell succeeds on ASK_SET=ok, fails otherwise). Both write their arguments to
-# $HOME/calls. <label> <wanted state> <shell set-up>: the state is "asked=<a notification with
-# buttons was shown> set=<SetShell was called> mark=<the marker> note=<changed | unchanged | none:
-# the notification after SetShell>", with "flags=<yes|no>" when SetShell was called (polkit may ask,
-# no timeout, the shell /usr/bin/zsh) and "said=<yes|no>" when the set-up names said_re, a pattern
-# of the log (stderr). The set-up may set shell= (the account's shell), zsh=no, shells=no (zsh not
-# in /etc/shells), locked=1 (another session holds the lock), hang=1 (the session ends while it asks),
-# who= (the user it runs as: a number the system does not know), rundir=ro (a runtime folder the user
-# cannot write) or rundir=root (a dodo folder in it of root's).
+# zsh-ask as the service runs it, as a user of its own (dodoask), with stand-ins first on PATH that
+# answer only the calls in the exact form the script must make and refuse anything else (exit 3,
+# "unexpected" on stderr), each writing its arguments to $HOME/calls:
+# - notify-send: the question must carry --expire-time=0, --action=zsh=Use zsh and --action=bash=Keep
+#   bash; it prints ASK_NOTIFY when the question offers that key (nothing when empty), exits 1 on
+#   "fail", waits on "hang"; a notification without actions just succeeds;
+# - busctl: GetCapabilities on the session bus (with actions on ASK_CAPS=yes, without on "no", fails
+#   otherwise); FindUserByName s dodoask on the system bus (a path on ASK_FIND=ok, a path with a space
+#   on "odd", one outside AccountsService on "other", fails otherwise; any other name fails);
+#   LocalAccount (b ASK_LOCAL, fails on "fail") and Shell (s "ASK_SHELL", fails on "fail", "odd" is not a string) on
+#   that path only; SetShell s /usr/bin/zsh on that path, with no timeout and polkit allowed to ask,
+#   succeeds on ASK_SET=ok;
+# - xdg-terminal-exec: must run sh -c with chsh and the path /usr/bin/zsh; fails on ASK_TERM=fail.
+# <label> <wanted state> <shell set-up>: the state is "asked=<a question with buttons> set=<SetShell
+# called> term=<a terminal opened> mark=<the marker> note=<changed | unchanged | none: the
+# notification after the answer>", and "said=<yes|no>" when the set-up names said_re, a pattern of
+# the log (stderr). The set-up may set zsh=no, shells=no (zsh not in /etc/shells), admin=no (the user
+# not in sudo), who= (the user it runs as: a number the system does not know), hang=1 (the session
+# ends while it asks), pre= (a command run as the user first), and the ASK_ variables.
 ask_bin=$(mktemp -d -p "$cases")
 chmod 755 "$ask_bin"
 cat > "$ask_bin/notify-send" <<'EOF'
 #!/bin/sh
 printf 'notify-send %s\n' "$*" >> "$HOME/calls"
 case $* in *--action=*) ;; *) exit 0 ;; esac
+for want in --expire-time=0 '--action=zsh=Use zsh' '--action=bash=Keep bash'; do
+	seen=
+	for a in "$@"; do [ "$a" != "$want" ] || seen=1; done
+	[ -n "$seen" ] || { echo "unexpected: no $want" >&2; exit 3; }
+done
 case $ASK_NOTIFY in
 fail) exit 1 ;;
 hang) echo $$ > "$HOME/asking.tmp" && mv "$HOME/asking.tmp" "$HOME/asking"; exec sleep 600 ;;
 '') ;;
-*) echo "$ASK_NOTIFY" ;;
+*) case " $* " in *" --action=$ASK_NOTIFY="*) echo "$ASK_NOTIFY" ;; esac ;;
 esac
 EOF
 cat > "$ask_bin/busctl" <<'EOF'
 #!/bin/sh
 printf 'busctl %s\n' "$*" >> "$HOME/calls"
+p=/org/freedesktop/Accounts/User4243
+u="org.freedesktop.Accounts $p org.freedesktop.Accounts.User"
 case $* in
-*GetCapabilities*)
+'--user call org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications GetCapabilities')
 	case $ASK_CAPS in
 	yes) echo 'as 3 "actions" "body" "body-markup"' ;;
 	no) echo 'as 2 "body" "body-markup"' ;;
 	*) echo 'Call failed: The name is not activatable' >&2; exit 1 ;;
 	esac ;;
-*FindUserByName*)
+'--system call org.freedesktop.Accounts /org/freedesktop/Accounts org.freedesktop.Accounts FindUserByName s dodoask')
 	case $ASK_FIND in
-	ok) echo 'o "/org/freedesktop/Accounts/User1000"' ;;
-	odd) echo 'o "/org/freedesktop/Accounts/User 1000"' ;;
+	ok) echo "o \"$p\"" ;;
+	odd) echo 'o "/org/freedesktop/Accounts/User 4243"' ;;
 	other) echo 'o "/org/freedesktop/Other"' ;;
-	*) echo 'Call failed: Failed to look up user' >&2; exit 1 ;;
+	*) echo 'Call failed: Failed to look up user with name dodoask.' >&2; exit 1 ;;
 	esac ;;
-*SetShell*)
-	[ "$ASK_SET" = ok ] || { echo 'Call failed: Not authorized' >&2; exit 1; }
-	;;
+"--system get-property $u LocalAccount")
+	[ "$ASK_LOCAL" != fail ] || { echo 'Failed to get property LocalAccount' >&2; exit 1; }
+	echo "b $ASK_LOCAL" ;;
+"--system get-property $u Shell")
+	case $ASK_SHELL in
+	fail) echo 'Failed to get property Shell' >&2; exit 1 ;;
+	odd) echo 'b true' ;;
+	*) echo "s \"$ASK_SHELL\"" ;;
+	esac ;;
+"--system --timeout=infinity --allow-interactive-authorization=yes call $u SetShell s /usr/bin/zsh")
+	[ "$ASK_SET" = ok ] || { echo 'Call failed: Not authorized' >&2; exit 1; } ;;
+*) echo "unexpected: $*" >&2; exit 3 ;;
 esac
 EOF
-chmod 755 "$ask_bin/notify-send" "$ask_bin/busctl"
+cat > "$ask_bin/xdg-terminal-exec" <<'EOF'
+#!/bin/sh
+printf 'xdg-terminal-exec %s\n' "$*" >> "$HOME/calls"
+[ "$1" = sh ] && [ "$2" = -c ] && [ "$4" = zsh-ask ] && [ "$5" = /usr/bin/zsh ] && [ "$#" = 5 ] \
+	|| { echo "unexpected: $*" >&2; exit 3; }
+case $3 in *'chsh -s "$1"'*) ;; *) echo "unexpected code: $3" >&2; exit 3 ;; esac
+[ "$ASK_TERM" != fail ] || exit 1
+EOF
+chmod 755 "$ask_bin/notify-send" "$ask_bin/busctl" "$ask_bin/xdg-terminal-exec"
 useradd -M -d /nonexistent -s /bin/bash dodoask
 cp /etc/shells "$cases/shells.orig"
 had_zsh=$([ -e /usr/bin/zsh ] && echo yes || echo no)
@@ -375,34 +407,28 @@ ask_case() {
 	got=$(
 		set +e
 		h=$(mktemp -d -p "$cases"); chown dodoask "$h"
-		shell=/bin/bash zsh=yes shells=yes locked='' hang='' said_re='' pre='' who=dodoask rundir=''
-		ASK_NOTIFY='' ASK_CAPS=yes ASK_FIND=ok ASK_SET=ok XDG_STATE_HOME=
+		zsh=yes shells=yes admin=yes hang='' said_re='' pre='' who=dodoask
+		ASK_NOTIFY='' ASK_CAPS=yes ASK_FIND=ok ASK_LOCAL=true ASK_SHELL=/bin/bash ASK_SET=ok ASK_TERM=ok
+		XDG_STATE_HOME=
 		eval "$3"
-		usermod -s "$shell" dodoask
+		if [ "$admin" = yes ]; then usermod -aG sudo dodoask; else gpasswd -d dodoask sudo >/dev/null 2>&1; fi
 		rm -f /usr/bin/zsh
 		[ "$zsh" != yes ] || { printf '#!/bin/sh\n' > /usr/bin/zsh && chmod 755 /usr/bin/zsh; }
 		cp "$cases/shells.orig" /etc/shells
 		grep -qx /usr/bin/zsh /etc/shells || echo /usr/bin/zsh >> /etc/shells
 		[ "$shells" = yes ] || sed -i '\|^/usr/bin/zsh$|d' /etc/shells
-		mkdir -m 700 "$h/run"; chown dodoask "$h/run"
-		[ "$rundir" != ro ] || chmod 500 "$h/run"
-		# A user the system does not know reaches the lock.
-		if [ "$who" != dodoask ]; then chmod 711 "$h"; chmod 1777 "$h/run"; fi
-		[ "$rundir" != root ] || mkdir -m 755 "$h/run/dodo"
+		# A user the system does not know reaches its home.
+		[ "$who" = dodoask ] || chmod 711 "$h"
 		if [ -n "$pre" ]; then setpriv --reuid=dodoask --regid=nogroup --clear-groups env HOME="$h" sh -c "$pre"; fi
 		# Run in a subshell, ( run ): exec makes $! of a background run the script itself.
 		run() {
-			exec setpriv --reuid="$who" --regid=nogroup --clear-groups env HOME="$h" XDG_RUNTIME_DIR="$h/run" \
+			exec setpriv --reuid="$who" --regid=nogroup --clear-groups env HOME="$h" \
 				${XDG_STATE_HOME:+XDG_STATE_HOME="$XDG_STATE_HOME"} PATH="$ask_bin:$PATH" \
-				ASK_NOTIFY="$ASK_NOTIFY" ASK_CAPS="$ASK_CAPS" ASK_FIND="$ASK_FIND" ASK_SET="$ASK_SET" \
+				ASK_NOTIFY="$ASK_NOTIFY" ASK_CAPS="$ASK_CAPS" ASK_FIND="$ASK_FIND" ASK_LOCAL="$ASK_LOCAL" \
+				ASK_SHELL="$ASK_SHELL" ASK_SET="$ASK_SET" ASK_TERM="$ASK_TERM" \
 				/usr/libexec/dodo-session/zsh-ask
 		}
-		if [ -n "$locked" ]; then
-			# Another session's lock: a description of its own of the same file, kept from the run.
-			mkdir -p "$h/run/dodo"; : > "$h/run/dodo/zsh-ask.lock"; chown -R dodoask "$h/run/dodo"
-			exec 8<>"$h/run/dodo/zsh-ask.lock"; flock -n 8
-			( run ) 8>&- >"$h.out" 2>"$h.err"
-		elif [ -n "$hang" ]; then
+		if [ -n "$hang" ]; then
 			( run ) >"$h.out" 2>"$h.err" &
 			pid=$!
 			n=0
@@ -416,16 +442,17 @@ ask_case() {
 		rm -f /usr/bin/zsh
 		calls=$h/calls
 		asked=$(grep -q '^notify-send .*--action=' "$calls" 2>/dev/null && echo yes || echo no)
-		set=$(grep -q 'SetShell' "$calls" 2>/dev/null && echo yes || echo no)
+		set=$(grep -q ' SetShell ' "$calls" 2>/dev/null && echo yes || echo no)
+		term=$(grep -q '^xdg-terminal-exec ' "$calls" 2>/dev/null && echo yes || echo no)
 		m=${XDG_STATE_HOME:-$h/.local/state}/dodo/zsh-ask
 		if grep -q '^notify-send .*zsh is your shell' "$calls" 2>/dev/null; then note=changed
 		elif grep -q '^notify-send .*The shell was not changed' "$calls" 2>/dev/null; then note=unchanged
 		else note=none
 		fi
-		state="asked=$asked set=$set mark=$([ -e "$m" ] && echo yes || echo no) note=$note"
-		[ "$set" = no ] || state="$state flags=$(grep 'SetShell' "$calls" | grep -- '--allow-interactive-authorization=yes' \
-			| grep -- '--timeout=infinity' | grep -q 'SetShell s /usr/bin/zsh$' && echo yes || echo no)"
+		state="asked=$asked set=$set term=$term mark=$([ -e "$m" ] && echo yes || echo no) note=$note"
 		[ -z "$said_re" ] || state="$state said=$(grep -q -- "$said_re" "$h.err" && echo yes || echo no)"
+		# A call in a form the script must not make fails the case whatever its state.
+		! grep -q '^unexpected' "$h.err" || state="$state unexpected=$(grep '^unexpected' "$h.err" | head -n 1)"
 		echo "$state"
 	)
 	if [ "$got" = "$2" ]; then echo "PASS zsh ask: $1"
@@ -433,41 +460,52 @@ ask_case() {
 }
 # shellcheck disable=SC2016 # the set-ups are evaluated in the case; $HOME must stay literal
 {
-ask_case "bash, zsh, a server with buttons: asked; Keep bash is kept" 'asked=yes set=no mark=yes note=none' 'ASK_NOTIFY=bash'
-ask_case "bash as /usr/bin/bash: asked too" 'asked=yes set=no mark=yes note=none' 'shell=/usr/bin/bash; ASK_NOTIFY=bash'
-ask_case "Use zsh and SetShell works: changed, said so, marked" 'asked=yes set=yes mark=yes note=changed flags=yes' 'ASK_NOTIFY=zsh'
-ask_case "Use zsh and polkit refuses: not changed, said so, marked" 'asked=yes set=yes mark=yes note=unchanged flags=yes said=yes' 'ASK_NOTIFY=zsh; ASK_SET=no; said_re="not changed: Call failed: Not authorized"'
-ask_case "closed without an answer: asked again later" 'asked=yes set=no mark=no note=none said=yes' 'said_re="no answer"'
-ask_case "notify-send fails: asked again later" 'asked=yes set=no mark=no note=none' 'ASK_NOTIFY=fail'
-ask_case "the session ends while it asks: asked again later" 'asked=yes set=no mark=no note=none' 'ASK_NOTIFY=hang; hang=1'
-ask_case "the marker is there: never again" 'asked=no set=no mark=yes note=none' 'ASK_NOTIFY=bash; pre="mkdir -p \$HOME/.local/state/dodo && touch \$HOME/.local/state/dodo/zsh-ask"'
-ask_case "the marker under XDG_STATE_HOME: never again" 'asked=no set=no mark=yes note=none' 'ASK_NOTIFY=bash; XDG_STATE_HOME="$h/st"; pre="mkdir -p $h/st/dodo && touch $h/st/dodo/zsh-ask"'
-ask_case "an answer under XDG_STATE_HOME is kept there" 'asked=yes set=no mark=yes note=none' 'ASK_NOTIFY=bash; XDG_STATE_HOME="$h/st"'
-ask_case "another session asks: nothing asked, nothing kept" 'asked=no set=no mark=no note=none said=yes' 'ASK_NOTIFY=bash; locked=1; said_re="another session asks"'
-ask_case "no zsh installed: nothing asked, nothing kept" 'asked=no set=no mark=no note=none' 'ASK_NOTIFY=bash; zsh=no'
-ask_case "zsh not in /etc/shells: nothing asked, nothing kept" 'asked=no set=no mark=no note=none' 'ASK_NOTIFY=bash; shells=no'
-ask_case "a shell that is not bash (dash): nothing asked, kept" 'asked=no set=no mark=yes note=none' 'ASK_NOTIFY=bash; shell=/bin/dash'
-ask_case "zsh already: nothing asked, kept" 'asked=no set=no mark=yes note=none' 'ASK_NOTIFY=bash; shell=/usr/bin/zsh'
-ask_case "a server without buttons: nothing asked, nothing kept" 'asked=no set=no mark=no note=none said=yes' 'ASK_NOTIFY=bash; ASK_CAPS=no; said_re="draws no buttons"'
-ask_case "no notification server: nothing asked, nothing kept" 'asked=no set=no mark=no note=none said=yes' 'ASK_NOTIFY=bash; ASK_CAPS=fail; said_re="no notification server"'
-ask_case "AccountsService does not know the user: nothing asked, nothing kept" 'asked=no set=no mark=no note=none said=yes' 'ASK_NOTIFY=bash; ASK_FIND=no; said_re="does not know"'
-ask_case "AccountsService gives an odd path: nothing asked, nothing kept" 'asked=no set=no mark=no note=none said=yes' 'ASK_NOTIFY=bash; ASK_FIND=odd; said_re="odd answer"'
-ask_case "AccountsService gives a path outside its own: nothing asked, nothing kept" 'asked=no set=no mark=no note=none said=yes' 'ASK_NOTIFY=bash; ASK_FIND=other; said_re="odd answer"'
-ask_case "an account the system does not know: nothing asked, nothing kept" 'asked=no set=no mark=no note=none said=yes' 'ASK_NOTIFY=bash; who=4242; said_re="cannot tell who"'
-ask_case "a runtime folder that cannot be written: nothing asked, nothing kept" 'asked=no set=no mark=no note=none said=yes' 'ASK_NOTIFY=bash; rundir=ro; said_re="cannot make"'
-ask_case "a lock that cannot be opened: nothing asked, nothing kept" 'asked=no set=no mark=no note=none said=yes' 'ASK_NOTIFY=bash; rundir=root; said_re="cannot open"'
-ask_case "a marker that cannot be written: said so" 'asked=yes set=no mark=no note=none said=yes' 'ASK_NOTIFY=bash; said_re="cannot write"; pre="mkdir -p \$HOME/.local/state/dodo && chmod 555 \$HOME/.local/state/dodo"'
+ask_case "bash, zsh, a server with buttons: asked; Keep bash is kept" 'asked=yes set=no term=no mark=yes note=none' 'ASK_NOTIFY=bash'
+ask_case "bash as /usr/bin/bash: asked too" 'asked=yes set=no term=no mark=yes note=none' 'ASK_SHELL=/usr/bin/bash; ASK_NOTIFY=bash'
+ask_case "Use zsh, an administrator, SetShell works: changed, said so, marked" 'asked=yes set=yes term=no mark=yes note=changed' 'ASK_NOTIFY=zsh'
+ask_case "Use zsh, an administrator, polkit refuses: not changed, said so, marked" 'asked=yes set=yes term=no mark=yes note=unchanged said=yes' 'ASK_NOTIFY=zsh; ASK_SET=no; said_re="not changed: Call failed: Not authorized"'
+ask_case "Use zsh, not an administrator: chsh in a terminal, marked" 'asked=yes set=no term=yes mark=yes note=none' 'ASK_NOTIFY=zsh; admin=no'
+ask_case "Use zsh, not an administrator, no terminal: not changed, said so, marked" 'asked=yes set=no term=yes mark=yes note=unchanged said=yes' 'ASK_NOTIFY=zsh; admin=no; ASK_TERM=fail; said_re="no terminal opened"'
+ask_case "closed without an answer: asked again later" 'asked=yes set=no term=no mark=no note=none said=yes' 'said_re="no answer"'
+ask_case "notify-send exits with an error: asked again later" 'asked=yes set=no term=no mark=no note=none' 'ASK_NOTIFY=fail'
+ask_case "the session ends while it asks: asked again later" 'asked=yes set=no term=no mark=no note=none' 'ASK_NOTIFY=hang; hang=1'
+ask_case "the marker is there: never again" 'asked=no set=no term=no mark=yes note=none' 'ASK_NOTIFY=bash; pre="mkdir -p \$HOME/.local/state/dodo && touch \$HOME/.local/state/dodo/zsh-ask"'
+ask_case "the marker under XDG_STATE_HOME: never again" 'asked=no set=no term=no mark=yes note=none' 'ASK_NOTIFY=bash; XDG_STATE_HOME="$h/st"; pre="mkdir -p $h/st/dodo && touch $h/st/dodo/zsh-ask"'
+ask_case "an answer under XDG_STATE_HOME is kept there" 'asked=yes set=no term=no mark=yes note=none' 'ASK_NOTIFY=bash; XDG_STATE_HOME="$h/st"'
+ask_case "no zsh installed: nothing asked, nothing kept" 'asked=no set=no term=no mark=no note=none' 'ASK_NOTIFY=bash; zsh=no'
+ask_case "zsh not in /etc/shells: nothing asked, nothing kept" 'asked=no set=no term=no mark=no note=none' 'ASK_NOTIFY=bash; shells=no'
+ask_case "a shell that is not bash (dash): nothing asked, kept" 'asked=no set=no term=no mark=yes note=none' 'ASK_NOTIFY=bash; ASK_SHELL=/bin/dash'
+ask_case "zsh already: nothing asked, kept" 'asked=no set=no term=no mark=yes note=none' 'ASK_NOTIFY=bash; ASK_SHELL=/usr/bin/zsh'
+ask_case "an empty shell (that is /bin/sh): nothing asked, kept" 'asked=no set=no term=no mark=yes note=none' 'ASK_NOTIFY=bash; ASK_SHELL='
+ask_case "an account that is not local: nothing asked, kept" 'asked=no set=no term=no mark=yes note=none said=yes' 'ASK_NOTIFY=bash; ASK_LOCAL=false; said_re="not a local account"'
+ask_case "AccountsService does not say whether the account is local: nothing asked, nothing kept" 'asked=no set=no term=no mark=no note=none said=yes' 'ASK_NOTIFY=bash; ASK_LOCAL=fail; said_re="whether dodoask is local"'
+ask_case "AccountsService does not give the shell: nothing asked, nothing kept" 'asked=no set=no term=no mark=no note=none said=yes' 'ASK_NOTIFY=bash; ASK_SHELL=fail; said_re="does not give the shell"'
+ask_case "AccountsService gives an odd shell: nothing asked, nothing kept" 'asked=no set=no term=no mark=no note=none said=yes' 'ASK_NOTIFY=bash; ASK_SHELL=odd; said_re="odd shell"'
+ask_case "a server without buttons: nothing asked, nothing kept" 'asked=no set=no term=no mark=no note=none said=yes' 'ASK_NOTIFY=bash; ASK_CAPS=no; said_re="draws no buttons"'
+ask_case "no notification server: nothing asked, nothing kept" 'asked=no set=no term=no mark=no note=none said=yes' 'ASK_NOTIFY=bash; ASK_CAPS=fail; said_re="no notification server"'
+ask_case "AccountsService does not know the user: nothing asked, nothing kept" 'asked=no set=no term=no mark=no note=none said=yes' 'ASK_NOTIFY=bash; ASK_FIND=no; said_re="does not know"'
+ask_case "AccountsService gives an odd path: nothing asked, nothing kept" 'asked=no set=no term=no mark=no note=none said=yes' 'ASK_NOTIFY=bash; ASK_FIND=odd; said_re="odd answer"'
+ask_case "AccountsService gives a path outside its own: nothing asked, nothing kept" 'asked=no set=no term=no mark=no note=none said=yes' 'ASK_NOTIFY=bash; ASK_FIND=other; said_re="odd answer"'
+ask_case "an account the system does not know: nothing asked, nothing kept" 'asked=no set=no term=no mark=no note=none said=yes' 'ASK_NOTIFY=bash; who=4242; said_re="cannot tell who"'
+ask_case "a marker that cannot be written: said so" 'asked=yes set=no term=no mark=no note=none said=yes' 'ASK_NOTIFY=bash; said_re="cannot write"; pre="mkdir -p \$HOME/.local/state/dodo && chmod 555 \$HOME/.local/state/dodo"'
 }
 cp "$cases/shells.orig" /etc/shells
 [ "$had_zsh" = no ] || mv /usr/bin/zsh.test-away /usr/bin/zsh
 userdel dodoask
-if grep -q '^Wants=.* dodo-zsh-ask\.service' /usr/lib/systemd/user/dodo-session.target; then
-	echo "PASS zsh ask: the session target starts dodo-zsh-ask.service"
-else echo "FAIL zsh ask: the session target starts dodo-zsh-ask.service: it is not in its Wants"; exit 1; fi
-ask_exec=$(sed -n 's/^ExecStart=//p' /usr/lib/systemd/user/dodo-zsh-ask.service)
-if [ "$ask_exec" = /usr/libexec/dodo-session/zsh-ask ] && [ -x "$ask_exec" ]; then
-	echo "PASS zsh ask: dodo-zsh-ask.service runs zsh-ask"
-else echo "FAIL zsh ask: dodo-zsh-ask.service runs zsh-ask: it runs '$ask_exec'"; exit 1; fi
+# The unit: started by the session target, runs the script, stopped with the session, and runs (no
+# oneshot, which would hold up the target until the click).
+ask_unit=/usr/lib/systemd/user/dodo-zsh-ask.service
+ask_check() {
+	if [ "$2" = "$3" ]; then echo "PASS zsh ask: $1"
+	else echo "FAIL zsh ask: $1: got '$2', wanted '$3'"; exit 1; fi
+}
+ask_check "the session target starts dodo-zsh-ask.service" \
+	"$(grep -c '^Wants=.* dodo-zsh-ask\.service\( \|$\)' /usr/lib/systemd/user/dodo-session.target)" 1
+ask_exec=$(sed -n 's/^ExecStart=//p' "$ask_unit")
+ask_check "dodo-zsh-ask.service runs zsh-ask" "$ask_exec $([ -x "$ask_exec" ] && echo runs)" \
+	'/usr/libexec/dodo-session/zsh-ask runs'
+ask_check "dodo-zsh-ask.service stops with the session" "$(sed -n 's/^PartOf=//p' "$ask_unit")" graphical-session.target
+ask_check "dodo-zsh-ask.service runs, not a oneshot" "$(sed -n 's/^Type=//p' "$ask_unit")" exec
 
 echo "shared zshrc"
 # The shared settings as an interactive zsh reads them through the stub, each in a home of its own
