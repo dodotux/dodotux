@@ -82,7 +82,9 @@
    is the one the notification offers first: it takes the accent. GTK's named colours are global,
    so links and a value's bar (a volume change) would take the applications' accent: they take the
    shell's here. */
-#XfceNotifyWindow { background-color: #263A34; color: #F5EFE3; border: 1px solid #495F58; border-radius: 12px; padding: 14px 16px; }
+/* No shadow of its own: something in the GTK theme gives the window one, drawn as a light band
+   under the card; a soft shadow belongs to the compositor. */
+#XfceNotifyWindow { background-color: #263A34; color: #F5EFE3; border: 1px solid #495F58; border-radius: 12px; padding: 14px 16px; box-shadow: none; }
 #XfceNotifyWindow:hover { border-color: #C3B69C; }
 #XfceNotifyWindow label,
 #XfceNotifyWindow image { color: #F5EFE3; }

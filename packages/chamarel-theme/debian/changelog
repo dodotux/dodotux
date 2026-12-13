@@ -1,3 +1,10 @@
+chamarel-theme (0.3.1) unstable; urgency=medium
+
+  * Notifications: no shadow under the card. The window took one from the
+    GTK theme, drawn as a light band along its bottom edge.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sun, 13 Dec 2026 00:20:00 +0400
+
 chamarel-theme (0.3.0) unstable; urgency=medium
 
   * Notifications in the Chamarel look: the GTK theme's shell layer paints
