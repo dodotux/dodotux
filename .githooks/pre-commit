@@ -2,23 +2,18 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 The Dodotux authors
 #
-# Checks a commit before it is made. Enabled per clone: git config core.hooksPath .githooks
+# Checks a commit before it is made: the core of the checks, the same in every Dodotux repository
+# (docs/checks.md). Enabled per clone: git config core.hooksPath .githooks
 #   1. text rules on what is staged (tools/check-text.sh --staged): no Cyrillic outside the paths
 #      checks.conf allows, none of the words of the clone's local forbidden list;
 #   2. no secrets in what is staged (gitleaks) - a missing gitleaks blocks the commit, because a
 #      silent skip would read as "no secrets";
 #   3. every shell script passes shellcheck (tools/shellcheck-all.sh, the same list CI lints);
-#   4. every file of our own packages is named in packages/file-kinds with its kind, and none is a
-#      configuration format of our own (tools/check-file-kinds.sh, docs/settings.md);
-#   5. tests, by what the commit changes: the theme check (brand/tools/theme.py --check, a fraction of
-#      a second) for brand/ and packages/, and the tests of that tool (brand/tools/test-theme.sh,
-#      a second) for brand/tools/, the hook tests (tools/test-hooks.sh, seconds) for
-#      .githooks/ and tools/, the needle runner's tests (tools/test-needles.sh, seconds) for
-#      tools/needles.py and its test, the file-kind check's tests (tools/test-check-file-kinds.sh,
-#      a second) for that check and its test, all on a snapshot of what is being committed (the index), never
-#      on the working tree; and the archive tests (apt/test.sh, docker, a few minutes) for the paths CI's
-#      apt.yml watches on pull requests, which need git and so run on the working tree, refused while any file is
-#      unstaged or untracked, or ignored in the keyring package (built by copying its directory).
+#   4. tests of the core, by what the commit changes, on a snapshot of what is being committed (the
+#      index), never on the working tree: the hook tests (tools/test-hooks.sh, seconds) for .githooks/
+#      and tools/, the needle runner's tests (tools/test-needles.sh, seconds) for tools/needles.py and
+#      its test;
+#   5. the repository's own part, .githooks/pre-commit-repo, run from that snapshot (docs/checks.md).
 # Package tests need a build and run in CI on every push to dev (CONTRIBUTING.md). Each refusal
 # says what was not checked and why. `git commit --no-verify` skips all of it, the secret scan
 # included, and is not to be used.
@@ -49,24 +44,6 @@ else
 	refuse "gitleaks is missing: staged changes were NOT scanned for secrets. Install gitleaks."
 fi
 
-# The copy of the check this commit holds judges it, not an unstaged edit of it; the check reads
-# the index itself, GIT_INDEX_FILE included.
-kinds_tool=$(mktemp "${TMPDIR:-/tmp}/pre-commit-kinds.XXXXXX") || stop "cannot make a temporary file: the kinds of files were NOT checked"
-trap 'rm -f "$kinds_tool"' EXIT
-trap 'exit 130' INT TERM HUP
-# cat-file gives the staged bytes as they are.
-if git cat-file blob ":tools/check-file-kinds.sh" >"$kinds_tool"; then
-	out=$(sh "$kinds_tool" 2>&1) && rc=0 || rc=$?
-else
-	out="could not read tools/check-file-kinds.sh from the index (git's reason above)"; rc=2
-fi
-rm -f "$kinds_tool"
-case $rc in
-0) case $out in *SKIPPED*) echo "pre-commit: $out" >&2 ;; esac ;;
-1) printf '%s\n' "$out" >&2; refuse "files of our packages break packages/file-kinds (above): name each with its kind (docs/settings.md)" ;;
-*) printf '%s\n' "$out" >&2; refuse "could not check the kinds of files (exit $rc): nothing was certified" ;;
-esac
-
 tools/shellcheck-all.sh >/dev/null && rc=0 || rc=$?
 case $rc in
 0) ;;
@@ -74,52 +51,24 @@ case $rc in
 *) refuse "could not run shellcheck (exit $rc): shell scripts were NOT checked" ;;
 esac
 
-# 5. Each trigger asks git about its own paths: a rename counts at both ends, any name as it is.
+# 4. Each trigger asks git about its own paths: a rename counts at both ends, any name as it is.
 changes() { ! git diff --cached --quiet --no-renames -- "$@"; }
 # The commands below run git in repositories of their own: none of the hook's git variables may
 # point them at this one.
 clean_env() {
-	# Also the knobs of the archive tests (APT_TEST_*): a test a developer pointed at another script
-	# or a keyring package built earlier must not judge a commit.
 	env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE -u GIT_PREFIX -u GIT_OBJECT_DIRECTORY \
-		-u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT \
-		-u APT_TEST_RELEASE -u APT_TEST_KEYGEN -u APT_TEST_KEYRING "$@"
+		-u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT "$@"
 }
-theme=; hooks=; archive=; needles=; kinds=
-if changes brand/ packages/; then theme=1; fi
+hooks=; needles=
 if changes .githooks/ tools/; then hooks=1; fi
 if changes tools/needles.py tools/test-needles.sh; then needles=1; fi
-if changes tools/check-file-kinds.sh tools/test-check-file-kinds.sh; then kinds=1; fi
-apt_paths="apt/ packages/build.sh packages/brand-list.sh packages/dodotux-archive-keyring/ .github/workflows/apt.yml" # as apt.yml's pull_request
-# shellcheck disable=SC2086 # paths without spaces
-if changes $apt_paths; then archive=1; fi
-if [ -n "$theme$hooks$archive$needles$kinds" ]; then
-	# Logs outside the snapshot: nothing written from the index decides where they go.
-	logs=$(mktemp -d "${TMPDIR:-/tmp}/pre-commit-logs.XXXXXX") || stop "cannot make a directory for logs: the tests did NOT run"
-	trap 'rm -rf "$logs" "${snap:-}"' EXIT
-	trap 'exit 130' INT TERM HUP
-fi
-if [ -n "$theme$hooks$needles$kinds" ]; then
-	# The snapshot honours GIT_INDEX_FILE, so `git commit -a` and `git commit <path>` are seen as committed.
-	snap=$(mktemp -d "${TMPDIR:-/tmp}/pre-commit.XXXXXX") || stop "cannot make a snapshot: the tests did NOT run"
-	git checkout-index -a --prefix="$snap/" || stop "cannot snapshot the index: the tests did NOT run"
-fi
-if [ -n "$theme" ]; then
-	if ! command -v python3 >/dev/null; then
-		refuse "python3 is missing: the theme check did NOT run"
-	elif ! python3 "$snap/brand/tools/theme.py" --check >"$logs/theme" 2>&1; then
-		cat "$logs/theme" >&2
-		refuse "the theme check failed (above): fix what it names; an output out of date is regenerated with brand/tools/theme.py and staged"
-	fi
-	if ! changes brand/tools/; then
-		:
-	elif [ ! -f "$snap/brand/tools/test-theme.sh" ]; then
-		echo "pre-commit: brand/tools/test-theme.sh is not in this commit: the theme tool tests did NOT run" >&2
-	elif ! "$snap/brand/tools/test-theme.sh" >"$logs/theme-tool" 2>&1; then
-		grep -e '^FAIL' -e 'failed$' "$logs/theme-tool" >&2 || tail -n 15 "$logs/theme-tool" >&2
-		refuse "the theme tool tests failed (above): brand/tools/test-theme.sh"
-	fi
-fi
+# Logs outside the snapshot: nothing written from the index decides where they go.
+logs=$(mktemp -d "${TMPDIR:-/tmp}/pre-commit-logs.XXXXXX") || stop "cannot make a directory for logs: the tests did NOT run"
+trap 'rm -rf "$logs" "${snap:-}"' EXIT
+trap 'exit 130' INT TERM HUP
+# The snapshot honours GIT_INDEX_FILE, so `git commit -a` and `git commit <path>` are seen as committed.
+snap=$(mktemp -d "${TMPDIR:-/tmp}/pre-commit.XXXXXX") || stop "cannot make a snapshot: the tests did NOT run"
+git checkout-index -a --prefix="$snap/" || stop "cannot snapshot the index: the tests did NOT run"
 if [ -n "$hooks" ]; then
 	if [ -n "${DODOTUX_HOOK_TEST:-}" ]; then
 		echo "pre-commit: hook tests skipped: DODOTUX_HOOK_TEST is set (inside tools/test-hooks.sh)" >&2
@@ -136,28 +85,17 @@ if [ -n "$needles" ]; then
 		refuse "the needle runner tests failed (above): tools/test-needles.sh"
 	fi
 fi
-if [ -n "$kinds" ]; then
-	if [ ! -f "$snap/tools/test-check-file-kinds.sh" ]; then
-		echo "pre-commit: tools/test-check-file-kinds.sh is not in this commit: the file-kind check's tests did NOT run" >&2
-	elif ! clean_env "$snap/tools/test-check-file-kinds.sh" >"$logs/kinds" 2>&1; then
-		grep -e '^FAIL' -e 'failed$' "$logs/kinds" >&2 || tail -n 15 "$logs/kinds" >&2
-		refuse "the file-kind check's tests failed (above): tools/test-check-file-kinds.sh"
-	fi
-fi
-if [ -n "$archive" ]; then
-	# The archive tests run on the working tree and read beyond apt/ (packages/build.sh checks the
-	# theme over brand/ and packages/), so the whole tree must be what is staged: no unstaged or
-	# untracked files anywhere, and no ignored ones in the keyring package, which is built by copying
-	# its directory as it is.
-	if ! git diff --quiet || [ -n "$(git ls-files --others --exclude-standard)" ] ||
-		[ -n "$(git ls-files --others -- packages/dodotux-archive-keyring/)" ]; then
-		refuse "unstaged or untracked files (or ignored ones in packages/dodotux-archive-keyring/): the archive tests run on the working tree, so stage, stash or remove them"
-	elif [ ! -f apt/test.sh ]; then
-		echo "pre-commit: apt/test.sh is not in this commit: the archive tests did NOT run" >&2
-	elif ! clean_env apt/test.sh >"$logs/apt" 2>&1; then
-		grep -e '^FAIL' -e 'failed$' "$logs/apt" >&2 || tail -n 15 "$logs/apt" >&2
-		refuse "the archive tests failed or could not run (above): apt/test.sh"
-	fi
+
+# 5. The repository's own checks, as this commit holds them.
+if [ -f "$snap/.githooks/pre-commit-repo" ]; then
+	DODOTUX_SNAPSHOT=$snap sh "$snap/.githooks/pre-commit-repo" && rc=0 || rc=$?
+	case $rc in
+	0) ;;
+	1) refuse "the repository's own checks refused the commit (above): .githooks/pre-commit-repo" ;;
+	*) refuse "the repository's own checks could not run (exit $rc): .githooks/pre-commit-repo" ;;
+	esac
+else
+	echo "pre-commit: .githooks/pre-commit-repo is not in this commit: the repository has no checks of its own" >&2
 fi
 
 [ "$blocked" = 0 ] || { echo "pre-commit: commit refused" >&2; exit 1; }

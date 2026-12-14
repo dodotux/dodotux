@@ -30,6 +30,7 @@ git config user.email test@example.org
 git config commit.gpgsign false
 git add -A
 git commit -q --no-verify -m "chore: start"
+start=$(git rev-parse HEAD)
 git config core.hooksPath .githooks
 printf '# test list\nzebrafinch\n' >"$(git rev-parse --git-path info/forbidden-words)"
 # The pre-commit hook runs these tests when tools/ changes; inside them it must not start them again.
@@ -154,6 +155,32 @@ put tools/note.txt "x"
 DODOTUX_HOOK_TEST='' commit "tools/ staged, the hook tests pass: goes through" pass "chore: a note in tools"
 put tools/fail "x"
 commit "inside the hook tests: they do not run themselves again" pass "chore: a note, from inside"
+# The repository's own part (.githooks/pre-commit-repo), as the commit holds it: a stand-in that refuses
+# when refuse-me is in the snapshot; the repository's real part comes back after these cases.
+# shellcheck disable=SC2016 # the stand-in is text; the variable must stay literal
+put .githooks/pre-commit-repo '#!/bin/sh
+# Test stand-in for the repository part: refuses when refuse-me is in the snapshot.
+[ ! -e "$DODOTUX_SNAPSHOT/refuse-me" ]'
+git commit -q --no-verify -m "chore: a stand-in for the repository part"
+put refuse-me "x"
+commit "the repository's part refuses: refused" fail "chore: refused by the part" "the repository's own checks refused the commit"
+put refuse-me "x"
+printf '#!/bin/sh\nexit 0\n' >.githooks/pre-commit-repo
+commit "the repository's part being committed judges, not an unstaged edit of it" fail "chore: past an edited part"
+put docs/part.md "x"
+commit "the repository's part passes: goes through" pass "docs: passed by the part"
+printf '#!/bin/sh\nexit 3\n' >.githooks/pre-commit-repo && git add .githooks/pre-commit-repo
+commit "the repository's part cannot run: refused" fail "chore: a broken repository part" "could not run (exit 3)"
+git rm -q .githooks/pre-commit-repo
+out=$(git commit -q -m "chore: no repository part" 2>&1) && rc=0 || rc=$?
+if [ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'has no checks of its own'; then
+	ok "no repository part in the commit: goes through, saying so"
+	git reset -q --hard HEAD~1
+else bad "no repository part in the commit: goes through, saying so (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; git reset -q --hard HEAD; fi
+if git cat-file -e "$start:.githooks/pre-commit-repo" 2>/dev/null; then
+	git checkout -q "$start" -- .githooks/pre-commit-repo
+else git rm -q .githooks/pre-commit-repo; fi
+git commit -q --no-verify -m "chore: the repository part back"
 # The file-kind check, with the stand-in theme check passing (packages/ triggers it).
 put packages/dodo-x/a.ini "x"
 put packages/file-kinds "packages/dodo-x/a.ini config fuzzel"
