@@ -33,8 +33,9 @@ cannot weaken a check.
 
 | Key | Value | Meaning |
 |---|---|---|
-| `cyrillic-allowed` | a path prefix, e.g. `site/ru/` | Cyrillic is allowed in files under it; one line per prefix; without any line, nowhere |
+| `cyrillic-allowed` | a path prefix, e.g. `site/ru/` | Cyrillic is allowed in files under it; one line per prefix; without any line, nowhere. The prefix is matched as written: end a directory with `/`, or `site/ru` would also allow `site/rules.md` |
 | `core-source` | `yes` | this repository is the source of the core (only `dodotux/dodotux`): it has no `.core/source` |
+| `own-part` | `yes` | this repository has a part of its own, `.githooks/pre-commit-repo`: a commit without it is refused |
 
 More keys come with the repositories that need them (a repository that merges an upstream will judge only
 what it adds on top), each with its own tests.
@@ -53,7 +54,7 @@ differs from the commit refuses it.
 | `pre-commit` | on `git commit` | Cyrillic outside `cyrillic-allowed`, forbidden words and secrets in staged files, words and Cyrillic in their names too; shellcheck findings; an edited copy of a core file (`.core/source`); then `pre-commit-repo` |
 | `commit-msg` | on `git commit` and on a merge commit | a subject that is not Conventional Commits; Cyrillic and forbidden words anywhere in the message |
 | `pre-merge-commit` | on `git merge` that needs no conflict resolution | the same as `pre-commit`: such a merge would otherwise reach no check before the commit |
-| `pre-push` | on `git push` | forbidden words and Cyrillic in the messages, the author and committer names and addresses, the added lines and the names of the files of every commit the remote does not have; a few seconds, no build |
+| `pre-push` | on `git push` | forbidden words and Cyrillic in the messages, the author and committer names and addresses, the added lines and the names of the files of every commit the remote does not hold (it asks the remote, `git ls-remote`); the text and tagger of a tag; a tag or ref of a tree or a blob is refused. A few seconds, no build |
 
 What hooks cannot see: `git commit --no-verify` (never used), commits made by rebase or cherry-pick
 (`pre-push` sees them), edits on github.com and clones whose hooks are off. CI covers those.
@@ -65,7 +66,8 @@ What hooks cannot see: `git commit --no-verify` (never used), commits made by re
 - it runs from the top of the working tree, with the hook's git variables; `DODOTUX_SNAPSHOT` is the
   directory of the snapshot of the index, and tests that need no working tree run there;
 - exit 0: passed; 1: refused (it says why on stderr); anything else: could not check, which refuses too;
-- a commit without the file says that the repository has no part of its own, and goes on.
+- a commit without the file is refused when `checks.conf` says `own-part yes`; otherwise it says that
+  the repository has no part of its own, and goes on.
 
 `tools/test-hooks.sh` builds a throwaway repository with the hooks and tools of this tree and commits in
 it; after its own cases it reads `tools/test-hooks-repo.sh` with `.`, so the repository's cases use its
@@ -85,7 +87,8 @@ none` (what `tools/setup-clone.sh --no-word-list` does): the check then prints t
 
 CI reads the same list from the organisation's secret `DODOTUX_FORBIDDEN_WORDS` (the list in base64, one
 line). It checks the whole tree and the commits of the push: messages, authors, added lines. It prints
-`file:line` and commit ids, never a word. A push without the secret fails; a pull request from a fork,
+`file:line` and commit ids, never a word: a file whose name holds a word is named by its number in the
+list, and GitHub's workflow commands are stopped while names are printed. A push without the secret fails; a pull request from a fork,
 which gets no secrets, says that it skipped the words.
 
 ## Setting up a clone
