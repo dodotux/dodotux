@@ -96,11 +96,19 @@ if [ -f "$dir/test-with" ]; then
     case $s in [!a-z0-9]* | ?) echo "build.sh: $dir/test-with: '$s' is not a package name" >&2; exit 2 ;; esac
   done
 fi
-# <url> <file>: a download over https. A slow server is waited for, a stalled one is not: under 1 KiB/s
-# for a minute ends it, and half an hour ends any. A whole download used to get 5 minutes, and on 14.12 a
-# release host serving 80 KB/s failed every build of a 57 MB tarball.
+# The downloads of one build share half an hour, each getting what is left: the CI job has an hour, and a
+# build takes up to some twenty minutes. A slow server is waited for, a stalled one is not: under 1 KiB/s
+# for a minute ends a download, and so does a connection not made within a minute.
+fetch_until=
+# <url> <file>: a download over https. A failed one names its url, leaves no file and exits 2 (could not).
 fetch() {
-  curl -fsSL --proto '=https' --speed-limit 1024 --speed-time 60 --max-time 1800 -o "$2" "$1"
+  f_now=$(date +%s)
+  [ -n "$fetch_until" ] || fetch_until=$((f_now + 1800))
+  f_left=$((fetch_until - f_now))
+  [ "$f_left" -gt 0 ] || { echo "build.sh: the downloads of this build took half an hour: could not fetch $1" >&2; exit 2; }
+  f_rc=0
+  curl -fsSL --proto '=https' --connect-timeout 60 --speed-limit 1024 --speed-time 60 --max-time "$f_left" -o "$2" "$1" || f_rc=$?
+  [ "$f_rc" = 0 ] || { echo "build.sh: could not fetch $1 (curl exit $f_rc)" >&2; rm -f "$2"; exit 2; }
 }
 # Is <package> built in build/? As the install test counts it: a .deb that is not debug symbols.
 built() {
@@ -203,7 +211,7 @@ if [ -z "$test_only" ]; then
       # "0.9.50"): a url bumped without a changelog entry would put other bytes under the old orig name.
       case $url in */"$uver"/* | */v"$uver"/*) ;; *) echo "$dir/binary: $arch: url does not name version $uver of debian/changelog as a directory" >&2; exit 1 ;; esac
       f="$out/.bin/$arch"
-      fetch "$url" "$f" || { echo "$url: could not fetch it" >&2; rm -f "$f"; exit 1; }
+      fetch "$url" "$f"
       echo "$sum  $f" | sha256sum -c --quiet - || { echo "$url: sha256 differs from $dir/binary" >&2; rm -f "$f"; exit 1; }
     done < "$dir/binary"
     # shellcheck disable=SC2086 # $archs holds architecture names separated by spaces, split on purpose
