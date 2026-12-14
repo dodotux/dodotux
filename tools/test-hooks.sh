@@ -191,6 +191,29 @@ if git commit -q -a -m "chore: break good" >/dev/null 2>&1; then
 	bad "git commit -a: shellcheck sees what it commits"; git reset -q --hard "$before"
 else ok "git commit -a: shellcheck sees what it commits"; fi
 git reset -q --hard HEAD
+echo "== pre-merge-commit: merges git commits on its own"
+trunk=$(git symbolic-ref --short HEAD)
+# <label> <want: pass|fail> <branch> <text of its file> <merge message>: a branch with one commit made past
+# the hooks, merged with a merge commit; the merge is undone either way.
+merge() {
+	git checkout -q -b "$3"
+	put "docs/$3.md" "$4"
+	git commit -q --no-verify -m "docs: add $3"
+	git checkout -q "$trunk"
+	put "docs/$3-trunk.md" "plain"
+	git commit -q --no-verify -m "docs: add $3 on the trunk"
+	before=$(git rev-parse HEAD)
+	out=$(git merge -q --no-ff -m "$5" "$3" 2>&1) && rc=0 || rc=$?
+	if { [ "$2" = pass ] && [ "$rc" = 0 ]; } || { [ "$2" = fail ] && [ "$rc" != 0 ]; }; then ok "$1"
+	else bad "$1 (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
+	git merge --abort 2>/dev/null || true
+	git reset -q --hard "$before"
+	git clean -qfd
+}
+merge "a merge that brings a forbidden word: refused" fail side-word "a zebrafinch" "Merge branch 'side-word'"
+merge "a merge that brings a secret: refused" fail side-secret "token = $token" "Merge branch 'side-secret'"
+merge "a clean merge goes through" pass side-clean "plain" "Merge branch 'side-clean'"
+merge "a merge message with Cyrillic: refused" fail side-message "plain" "Merge branch 'side-message' $cyr"
 echo "== pre-commit: the core's tests on a snapshot of the index"
 # shellcheck disable=SC2016 # the stand-in is text; $0 must stay literal
 put tools/test-hooks.sh '#!/bin/sh
