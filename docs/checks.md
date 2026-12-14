@@ -43,7 +43,10 @@ what it adds on top), each with its own tests.
 
 `tools/setup-clone.sh` turns them on ([below](#setting-up-a-clone)). Each hook first copies the index to
 a snapshot and runs itself and the core's tools from there, so what is being committed is judged by the
-checks it holds, not by an unstaged edit of them; shellcheck reads the staged bytes too.
+checks it holds, not by an unstaged edit of them; shellcheck reads the staged bytes too. Only a hook's
+first lines, the ones that take the snapshot, run as the working tree has them. gitleaks reads no
+settings from the environment, and a `.gitleaks.toml` or `.gitleaksignore` in the working tree that
+differs from the commit refuses it.
 
 | Hook | Runs | Catches |
 |---|---|---|

@@ -14,27 +14,58 @@
 #      and tools/, the needle runner's tests (tools/test-needles.sh, seconds) for tools/needles.py and
 #      its test;
 #   5. the repository's own part, .githooks/pre-commit-repo, run from that snapshot (docs/checks.md).
+# The hook first copies the index to a snapshot and runs itself from there, and the core's tools from
+# there too: what is being committed is judged by the checks it holds, not by an unstaged edit of them,
+# and shellcheck reads the staged bytes. Only these first lines run as the working tree has them.
 # Package tests need a build and run in CI on every push to dev (CONTRIBUTING.md). Each refusal
 # says what was not checked and why. `git commit --no-verify` skips all of it, the secret scan
 # included, and is not to be used.
 set -eu
 export LC_ALL=C
 cd "$(git rev-parse --show-toplevel)"
+if [ -z "${DODOTUX_FROM_INDEX:-}" ]; then
+	no() { echo "pre-commit: $*: nothing was checked" >&2; echo "pre-commit: commit refused" >&2; exit 1; }
+	# git may hand a hook a relative GIT_DIR or GIT_INDEX_FILE; the checks run from the snapshot.
+	GIT_DIR=$(git rev-parse --absolute-git-dir) || no "cannot find the repository"
+	export GIT_DIR
+	case ${GIT_INDEX_FILE:-} in '' | /*) ;; *) GIT_INDEX_FILE=$PWD/$GIT_INDEX_FILE && export GIT_INDEX_FILE ;; esac
+	snap=$(mktemp -d "${TMPDIR:-/tmp}/pre-commit.XXXXXX") || no "cannot make a snapshot of the index"
+	trap 'rm -rf "$snap"' EXIT
+	trap 'exit 130' INT TERM HUP
+	# The snapshot honours GIT_INDEX_FILE, so `git commit -a` and `git commit <path>` are seen as committed.
+	git checkout-index -a --prefix="$snap/" || no "cannot snapshot the index"
+	[ -f "$snap/.githooks/pre-commit" ] || no "the commit holds no .githooks/pre-commit"
+	DODOTUX_FROM_INDEX=$snap sh "$snap/.githooks/pre-commit" "$@" && rc=0 || rc=$?
+	exit "$rc"
+fi
+snap=$DODOTUX_FROM_INDEX
+unset DODOTUX_FROM_INDEX
 # Named through a variable so tools/test-hooks.sh can point it at a missing binary.
 gitleaks=${DODOTUX_GITLEAKS:-gitleaks}
 blocked=0
 refuse() { echo "pre-commit: $*" >&2; blocked=1; }
 stop() { echo "pre-commit: $*" >&2; echo "pre-commit: commit refused" >&2; exit 1; }
 
-tools/check-text.sh --staged && rc=0 || rc=$?
+# The core's tools as the commit holds them; GIT_WORK_TREE points their git at the snapshot.
+GIT_WORK_TREE=$snap sh "$snap/tools/check-text.sh" --staged && rc=0 || rc=$?
 case $rc in
 0) ;;
 1) refuse "staged text breaks the text rules (lines above)" ;;
 *) refuse "could not check the staged text (exit $rc): nothing was certified" ;;
 esac
 
-if command -v "$gitleaks" >/dev/null; then
-	"$gitleaks" git --pre-commit --staged --redact --no-banner . >/dev/null 2>"${TMPDIR:-/tmp}/pre-commit-gitleaks.$$" && rc=0 || rc=$?
+# gitleaks reads settings from the environment and from files at the top of the working tree: none of
+# them may differ from what the commit holds.
+leaks_settings=
+for f in .gitleaks.toml .gitleaksignore; do
+	if [ -e "$f" ] && { ! git ls-files --error-unmatch -- "$f" >/dev/null 2>&1 || ! git diff --quiet -- "$f"; }; then
+		leaks_settings=$f
+	fi
+done
+if [ -n "$leaks_settings" ]; then
+	refuse "$leaks_settings in the working tree is not as the commit holds it, and gitleaks would read it: staged changes were NOT scanned for secrets. Stage or remove it."
+elif command -v "$gitleaks" >/dev/null; then
+	env -u GITLEAKS_CONFIG -u GITLEAKS_CONFIG_TOML "$gitleaks" git --pre-commit --staged --redact --no-banner . >/dev/null 2>"${TMPDIR:-/tmp}/pre-commit-gitleaks.$$" && rc=0 || rc=$?
 	if [ "$rc" != 0 ]; then
 		cat "${TMPDIR:-/tmp}/pre-commit-gitleaks.$$" >&2
 		refuse "gitleaks found a secret in the staged changes, or could not scan them (exit $rc)"
@@ -44,10 +75,10 @@ else
 	refuse "gitleaks is missing: staged changes were NOT scanned for secrets. Install gitleaks."
 fi
 
-tools/shellcheck-all.sh >/dev/null && rc=0 || rc=$?
+GIT_WORK_TREE=$snap sh "$snap/tools/shellcheck-all.sh" >/dev/null && rc=0 || rc=$?
 case $rc in
 0) ;;
-1) tools/shellcheck-all.sh >&2 || true; refuse "shellcheck found problems (above)" ;;
+1) GIT_WORK_TREE=$snap sh "$snap/tools/shellcheck-all.sh" >&2 || true; refuse "shellcheck found problems (above)" ;;
 *) refuse "could not run shellcheck (exit $rc): shell scripts were NOT checked" ;;
 esac
 
@@ -64,11 +95,8 @@ if changes .githooks/ tools/; then hooks=1; fi
 if changes tools/needles.py tools/test-needles.sh; then needles=1; fi
 # Logs outside the snapshot: nothing written from the index decides where they go.
 logs=$(mktemp -d "${TMPDIR:-/tmp}/pre-commit-logs.XXXXXX") || stop "cannot make a directory for logs: the tests did NOT run"
-trap 'rm -rf "$logs" "${snap:-}"' EXIT
+trap 'rm -rf "$logs"' EXIT
 trap 'exit 130' INT TERM HUP
-# The snapshot honours GIT_INDEX_FILE, so `git commit -a` and `git commit <path>` are seen as committed.
-snap=$(mktemp -d "${TMPDIR:-/tmp}/pre-commit.XXXXXX") || stop "cannot make a snapshot: the tests did NOT run"
-git checkout-index -a --prefix="$snap/" || stop "cannot snapshot the index: the tests did NOT run"
 if [ -n "$hooks" ]; then
 	if [ -n "${DODOTUX_HOOK_TEST:-}" ]; then
 		echo "pre-commit: hook tests skipped: DODOTUX_HOOK_TEST is set (inside tools/test-hooks.sh)" >&2

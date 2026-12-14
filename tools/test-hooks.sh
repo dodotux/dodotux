@@ -31,7 +31,7 @@ git config user.name test
 git config user.email test@example.org
 git config commit.gpgsign false
 git add -A
-git commit -q --no-verify -m "chore: start"
+git commit -q --no-verify --allow-empty -m "chore: start"
 start=$(git rev-parse HEAD)
 git config core.hooksPath .githooks
 printf '# test list\nzebrafinch\n' >"$(git rev-parse --git-path info/forbidden-words)"
@@ -52,6 +52,8 @@ commit() {
 	git clean -qfd
 }
 put() { mkdir -p "$(dirname "$1")"; printf '%s\n' "$2" >"$1"; git add "$1"; }
+# Setup steps that cannot stop the run when an earlier case went wrong: commits made past the hooks
+# may be empty, removals ignore what is not there, so every case still reports.
 
 echo "== pre-commit"
 put docs/a.md "plain English"
@@ -71,7 +73,7 @@ put checks.conf "cyrillic-allowed"
 commit "a key without a value in checks.conf refused" fail "chore: a key alone" "not '<key> <value>'"
 put checks.conf "core-source no"
 commit "core-source other than yes refused" fail "chore: core-source no" "core-source takes only yes"
-git rm -q checks.conf
+git rm -q --ignore-unmatch checks.conf
 put docs/i.md "plain"
 commit "no checks.conf refused" fail "chore: no checks.conf" "no checks.conf"
 put docs/c.md "a ZebraFinch here"
@@ -99,13 +101,80 @@ put docs/g.md "fine"
 export DODOTUX_SHELLCHECK=no-such-shellcheck
 commit "shellcheck missing: refused" fail "docs: add g"
 unset DODOTUX_SHELLCHECK
+echo "== pre-commit and commit-msg: run from the index"
+# An unstaged edit of a core tool, of checks.conf or of a hook below its first lines does not judge.
+put docs/j.md "a zebrafinch"
+printf '#!/bin/sh\nexit 0\n' >tools/check-text.sh
+commit "the text check being committed judges, not an unstaged edit of it" fail "docs: add j"
+put docs/j.md "a zebrafinch"
+# shellcheck disable=SC2016 # the hook's text; $snap must stay literal
+grep -qF 'sh "$snap/tools/check-text.sh" --staged' .githooks/pre-commit || bad "setup: pre-commit runs no text check to edit"
+# shellcheck disable=SC2016 # the hook's text; $snap must stay literal
+sed 's|sh "$snap/tools/check-text.sh" --staged|true|' .githooks/pre-commit >"$work/hook"
+cat "$work/hook" >.githooks/pre-commit
+commit "the hook being committed judges, not an unstaged edit below its first lines" fail "docs: add j"
+put docs/k.md "plain"
+printf '#!/bin/sh\nexit 0\n' >tools/check-text.sh
+commit "the message check being committed judges, not an unstaged edit of it" fail "docs: add k for zebrafinch"
+put docs/k.md "plain"
+# shellcheck disable=SC2016 # the hook's text; $snap must stay literal
+grep -qF 'sh "$snap/tools/check-text.sh" --message' .githooks/commit-msg || bad "setup: commit-msg runs no text check to edit"
+# shellcheck disable=SC2016 # the hook's text; $snap must stay literal
+sed 's|sh "$snap/tools/check-text.sh" --message "$msg"|true|' .githooks/commit-msg >"$work/hook"
+cat "$work/hook" >.githooks/commit-msg
+commit "the message hook being committed judges, not an unstaged edit below its first lines" fail "docs: add k for zebrafinch"
+put docs/l.md "text with $cyr"
+printf 'cyrillic-allowed site/ru/\ncyrillic-allowed docs/\n' >checks.conf
+commit "checks.conf as committed judges, not an unstaged edit of it" fail "docs: add l"
+# shellcheck disable=SC2016 # the test scripts are text; $1 must stay literal
+put tools/staged-bad.sh "$(printf '#!/bin/sh\necho $1\n')"
+# shellcheck disable=SC2016 # the test scripts are text; $1 must stay literal
+printf '#!/bin/sh\necho "$1"\n' >tools/staged-bad.sh
+commit "a staged shell warning refused, though the working tree is clean" fail "chore: add staged-bad"
+# shellcheck disable=SC2016 # the test scripts are text; $1 must stay literal
+put tools/staged-good.sh "$(printf '#!/bin/sh\necho "$1"\n')"
+# shellcheck disable=SC2016 # the test scripts are text; $1 must stay literal
+printf '#!/bin/sh\necho $1\n' >tools/staged-good.sh
+commit "a clean staged script goes through, though the working tree has a warning" pass "chore: add staged-good"
+git rm -q --ignore-unmatch --cached .githooks/pre-commit
+put docs/n.md "plain"
+commit "a commit without .githooks/pre-commit refused" fail "chore: drop the hook" "holds no .githooks/pre-commit"
+# gitleaks reads settings from the environment and from the top of the working tree.
+printf 'title = "no rules"\n' >"$work/no-rules.toml"
+put config/f2.txt "token = $token"
+GITLEAKS_CONFIG=$work/no-rules.toml commit "a secret refused, whatever GITLEAKS_CONFIG says" fail "chore: add f2"
+put docs/m.md "plain"
+cp "$work/no-rules.toml" .gitleaks.toml
+commit "gitleaks settings in the working tree not as committed: refused" fail "docs: add m" ".gitleaks.toml in the working tree"
+# git commit -a and git commit <path> commit through an index of their own (GIT_INDEX_FILE).
+git cat-file -e HEAD:docs/a.md 2>/dev/null || bad "setup: docs/a.md is not in HEAD"
+git cat-file -e HEAD:docs/a.md 2>/dev/null && for how in -a docs/a.md; do
+	printf 'a zebrafinch\n' >>docs/a.md
+	before=$(git rev-parse HEAD)
+	if git commit -q -m "docs: change a" "$how" >/dev/null 2>&1; then
+		bad "git commit $how: the hook sees what it commits"; git reset -q --hard "$before"
+	else ok "git commit $how: the hook sees what it commits"; fi
+	git reset -q --hard HEAD
+	printf 'plain\n' >>docs/a.md
+	if git commit -q -m "docs: change a" "$how" >/dev/null 2>&1; then ok "git commit $how: a clean change goes through"
+	else bad "git commit $how: a clean change goes through"; fi
+done
+git cat-file -e HEAD:tools/good.sh 2>/dev/null || bad "setup: tools/good.sh is not in HEAD"
+# shellcheck disable=SC2016 # the test scripts are text; $1 must stay literal
+printf '#!/bin/sh\necho $1\n' >tools/good.sh
+before=$(git rev-parse HEAD)
+if git commit -q -a -m "chore: break good" >/dev/null 2>&1; then
+	bad "git commit -a: shellcheck sees what it commits"; git reset -q --hard "$before"
+else ok "git commit -a: shellcheck sees what it commits"; fi
+git reset -q --hard HEAD
 echo "== pre-commit: the core's tests on a snapshot of the index"
 # shellcheck disable=SC2016 # the stand-in is text; $0 must stay literal
 put tools/test-hooks.sh '#!/bin/sh
-# Test stand-in for the hook tests: fails when tools/fail is next to it.
-[ ! -e "$(dirname "$0")/fail" ]'
+# Test stand-in for the hook tests: fails when tools/fail is next to it, or when the hook that started
+# it passed on its mark of running from the index.
+[ ! -e "$(dirname "$0")/fail" ] && [ -z "${DODOTUX_FROM_INDEX:-}" ]'
 chmod +x tools/test-hooks.sh && git add tools/test-hooks.sh
-git commit -q --no-verify -m "chore: a stand-in for the hook tests"
+git commit -q --no-verify --allow-empty -m "chore: a stand-in for the hook tests"
 put tools/fail "x"
 DODOTUX_HOOK_TEST='' commit "tools/ staged, the hook tests fail: refused" fail "chore: break the hook tests"
 put tools/note.txt "x"
@@ -118,7 +187,7 @@ commit "inside the hook tests: they do not run themselves again" pass "chore: a 
 put .githooks/pre-commit-repo '#!/bin/sh
 # Test stand-in for the repository part: refuses when refuse-me is in the snapshot.
 [ ! -e "$DODOTUX_SNAPSHOT/refuse-me" ]'
-git commit -q --no-verify -m "chore: a stand-in for the repository part"
+git commit -q --no-verify --allow-empty -m "chore: a stand-in for the repository part"
 put refuse-me "x"
 commit "the repository's part refuses: refused" fail "chore: refused by the part" "the repository's own checks refused the commit"
 put refuse-me "x"
@@ -128,7 +197,7 @@ put docs/part.md "x"
 commit "the repository's part passes: goes through" pass "docs: passed by the part"
 printf '#!/bin/sh\nexit 3\n' >.githooks/pre-commit-repo && git add .githooks/pre-commit-repo
 commit "the repository's part cannot run: refused" fail "chore: a broken repository part" "could not run (exit 3)"
-git rm -q .githooks/pre-commit-repo
+git rm -q --ignore-unmatch .githooks/pre-commit-repo
 out=$(git commit -q -m "chore: no repository part" 2>&1) && rc=0 || rc=$?
 if [ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'has no checks of its own'; then
 	ok "no repository part in the commit: goes through, saying so"
@@ -137,7 +206,7 @@ else bad "no repository part in the commit: goes through, saying so (exit $rc): 
 if git cat-file -e "$start:.githooks/pre-commit-repo" 2>/dev/null; then
 	git checkout -q "$start" -- .githooks/pre-commit-repo
 else git rm -q .githooks/pre-commit-repo; fi
-git commit -q --no-verify -m "chore: the repository part back"
+git commit -q --no-verify --allow-empty -m "chore: the repository part back"
 # tools/fail is already committed (above), so the only staged path is the non-ASCII name.
 git cat-file -e HEAD:tools/fail 2>/dev/null || bad "setup: tools/fail is not in HEAD"
 put "tools/caf$(printf '\303\251').txt" "x"
@@ -148,7 +217,7 @@ put tools/test-needles.sh '#!/bin/sh
 # Test stand-in for the needle runner tests: fails when tools/needles-fail is next to it.
 [ ! -e "$(dirname "$0")/needles-fail" ]'
 chmod +x tools/test-needles.sh && git add tools/test-needles.sh
-git commit -q --no-verify -m "chore: a stand-in for the needle runner tests"
+git commit -q --no-verify --allow-empty -m "chore: a stand-in for the needle runner tests"
 put tools/needles-fail "x"
 put tools/needles.py "# changed"
 commit "tools/needles.py staged, its tests fail: refused" fail "chore: break the needle runner"
