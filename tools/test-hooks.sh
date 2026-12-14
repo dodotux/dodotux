@@ -41,6 +41,43 @@ git config core.hooksPath .githooks
 printf '# test list\nzebrafinch\n' >"$(git rev-parse --git-path info/forbidden-words)"
 # The pre-commit hook runs these tests when tools/ changes; inside them it must not start them again.
 export DODOTUX_HOOK_TEST=1
+# A shellcheck that remembers what it passed: every commit below runs shellcheck over every script, and
+# checking the same unchanged scripts again took nine tenths of the run. A script passed once is not
+# checked again while its path, its bytes, the options and .shellcheckrc stay the same; anything new or
+# changed is checked by the real shellcheck, as in a real commit. A script that sources a changed file is
+# not checked again for that (shellcheck -x): no case here depends on it.
+mkdir "$work/shellcheck-passed"
+cat >"$work/shellcheck" <<EOF
+#!/usr/bin/env python3
+# Test stand-in for shellcheck (tools/test-hooks.sh): the real one, on the scripts it has not passed.
+import hashlib, os, subprocess, sys
+passed = "$work/shellcheck-passed"
+args = sys.argv[1:]
+if "--version" in args:
+    os.execvp("shellcheck", ["shellcheck"] + args)
+opts = [a for a in args if a.startswith("-")]
+try:
+    with open(".shellcheckrc", "rb") as rc:
+        settings = rc.read()
+except FileNotFoundError:
+    settings = b""
+todo, keys = [], []
+for f in (a for a in args if not a.startswith("-")):
+    with open(f, "rb") as script:
+        key = hashlib.sha256(repr((opts, f, settings)).encode() + script.read()).hexdigest()
+    if not os.path.exists(os.path.join(passed, key)):
+        todo.append(f)
+        keys.append(key)
+if not todo:
+    sys.exit(0)
+rc = subprocess.call(["shellcheck"] + opts + todo)
+if rc == 0:
+    for key in keys:
+        open(os.path.join(passed, key), "w").close()
+sys.exit(rc)
+EOF
+chmod +x "$work/shellcheck"
+export DODOTUX_SHELLCHECK="$work/shellcheck"
 cyr=$(printf '\320\224\320\276\320\264\320\276')
 
 # <label> <want: pass|fail> <message> [text the hook's output must hold]: commit what is staged; a
@@ -104,7 +141,7 @@ unset DODOTUX_GITLEAKS
 put docs/g.md "fine"
 export DODOTUX_SHELLCHECK=no-such-shellcheck
 commit "shellcheck missing: refused" fail "docs: add g"
-unset DODOTUX_SHELLCHECK
+export DODOTUX_SHELLCHECK="$work/shellcheck"
 echo "== the forbidden-word list: no list, no commit"
 list=$(git rev-parse --git-path info/forbidden-words)
 cp "$list" "$work/list"
