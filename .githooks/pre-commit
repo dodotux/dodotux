@@ -3,8 +3,8 @@
 # Copyright (C) 2026 The Dodotux authors
 #
 # Checks a commit before it is made. Enabled per clone: git config core.hooksPath .githooks
-#   1. text rules on what is staged (tools/check-text.sh --staged): no Cyrillic outside site/ru/,
-#      none of the words of the clone's local forbidden list;
+#   1. text rules on what is staged (tools/check-text.sh --staged): no Cyrillic outside the paths
+#      checks.conf allows, none of the words of the clone's local forbidden list;
 #   2. no secrets in what is staged (gitleaks) - a missing gitleaks blocks the commit, because a
 #      silent skip would read as "no secrets";
 #   3. every shell script passes shellcheck (tools/shellcheck-all.sh, the same list CI lints);

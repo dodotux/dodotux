@@ -23,6 +23,7 @@ bad() { echo "FAIL $*"; failures=$((failures + 1)); }
 git init -q "$r"
 cp -r "$root/.githooks" "$root/tools" "$r/"
 cp "$root/.shellcheckrc" "$r/" 2>/dev/null || true
+cp "$root/checks.conf" "$r/"
 cd "$r"
 git config user.name test
 git config user.email test@example.org
@@ -36,13 +37,15 @@ export DODOTUX_HOOK_TEST=1
 cyr=$(printf '\320\224\320\276\320\264\320\276')
 
 # <label> <want: pass|fail> <message> [text the hook's output must hold]: commit what is staged; a
-# refused commit is unstaged again.
+# refused commit is unstaged again, and a commit that should have been refused is undone too, so a case
+# that fails leaves the next ones the repository they expect.
 commit() {
+	before=$(git rev-parse HEAD)
 	out=$(git commit -q -m "$3" 2>&1) && rc=0 || rc=$?
 	if { { [ "$2" = pass ] && [ "$rc" = 0 ]; } || { [ "$2" = fail ] && [ "$rc" != 0 ]; }; } &&
 		{ [ -z "${4:-}" ] || printf '%s\n' "$out" | grep -qF -- "$4"; }; then ok "$1"
 	else bad "$1 (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
-	git reset -q --hard HEAD
+	if [ "$2" = fail ]; then git reset -q --hard "$before"; else git reset -q --hard HEAD; fi
 	git clean -qfd
 }
 put() { mkdir -p "$(dirname "$1")"; printf '%s\n' "$2" >"$1"; git add "$1"; }
@@ -54,6 +57,20 @@ put docs/b.md "text with $cyr"
 commit "Cyrillic outside site/ru/ refused" fail "docs: add b"
 put site/ru/b.md "text with $cyr"
 commit "Cyrillic in site/ru/ goes through" pass "docs: add b"
+put checks.conf "$(printf 'cyrillic-allowed site/ru/\ncyrillic-allowed po/\n')"
+put po/ru.po "msgstr $cyr"
+commit "a second prefix in checks.conf allows Cyrillic there" pass "chore: a translation"
+put checks.conf "$(printf '# settings\ncyrillic-alowed site/ru/\n')"
+commit "an unknown key in checks.conf refused" fail "chore: a misspelt key" "unknown key cyrillic-alowed"
+put checks.conf "cyrillic-allowed site/ru/ po/"
+commit "a line of checks.conf with two values refused" fail "chore: two values on a line" "with one space"
+put checks.conf "cyrillic-allowed"
+commit "a key without a value in checks.conf refused" fail "chore: a key alone" "not '<key> <value>'"
+put checks.conf "core-source no"
+commit "core-source other than yes refused" fail "chore: core-source no" "core-source takes only yes"
+git rm -q checks.conf
+put docs/i.md "plain"
+commit "no checks.conf refused" fail "chore: no checks.conf" "no checks.conf"
 put docs/c.md "a ZebraFinch here"
 commit "a forbidden word, any case, refused" fail "docs: add c"
 put docs/d.md "clean in the index"

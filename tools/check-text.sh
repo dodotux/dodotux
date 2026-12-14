@@ -3,7 +3,8 @@
 # Copyright (C) 2026 The Dodotux authors
 #
 # Text rules of the repository, checked line by line:
-#   - no Cyrillic outside site/ru/ (everything published is English; the Russian site lives there);
+#   - no Cyrillic outside the paths checks.conf allows (cyrillic-allowed, read by tools/checks-conf.sh):
+#     everything published is English, other languages live only where the repository says;
 #   - none of the words listed in .git/info/forbidden-words, one per line, case-insensitive. The list
 #     is local to each clone and never committed: it holds what must not be published (host names,
 #     home paths, names of tools), so naming it here would publish it.
@@ -30,7 +31,7 @@ check() {
 		# grep -I skips binary content; exit 1 means "no match", 2 "could not read".
 		rc=0; grep -I -n -- "$cyr" "$3" >"$hit" || rc=$?
 		[ "$rc" -le 1 ] || { echo "check-text: could not read $1" >&2; exit 2; }
-		if [ -s "$hit" ]; then sed "s|^\([0-9]*\):.*|$1:\1   <- Cyrillic outside site/ru/|" "$hit"; found=1; fi
+		if [ -s "$hit" ]; then sed "s|^\([0-9]*\):.*|$1:\1   <- Cyrillic outside the paths checks.conf allows|" "$hit"; found=1; fi
 	fi
 	if [ -n "$patterns" ]; then
 		rc=0; grep -I -n -i -F -f "$patterns" "$3" >"$hit" || rc=$?
@@ -40,11 +41,18 @@ check() {
 	return 0
 }
 
-cyr_allowed() { case $1 in site/ru/*) echo yes ;; *) echo no ;; esac; }
-
 work=$(mktemp -d "${TMPDIR:-/tmp}/check-text.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 hit=$work/hit
+# The prefixes under which Cyrillic is allowed, one per line; a checks.conf that cannot be read checks nothing.
+"$root/tools/checks-conf.sh" cyrillic-allowed >"$work/cyr-allowed" ||
+	{ echo "check-text: could not read checks.conf (above): checked nothing" >&2; exit 2; }
+cyr_allowed() {
+	while IFS= read -r p; do
+		case $1 in "$p"*) echo yes; return 0 ;; esac
+	done <"$work/cyr-allowed"
+	echo no
+}
 patterns=
 if [ -s "$words" ]; then
 	grep -v -e '^#' -e '^[[:space:]]*$' "$words" >"$work/words" || true
