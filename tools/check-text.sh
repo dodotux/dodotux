@@ -74,12 +74,12 @@ lines() {
 	tr '\0' '\n' <"$1" >"$2"
 }
 
-work=$(mktemp -d "${TMPDIR:-/tmp}/check-text.XXXXXX") || { echo "check-text: cannot make a work directory: checked nothing" >&2; exit 2; }
+# Everything printed once the work directory is made, by this script and by git, grep and awk, is held
+# back and shown when it ends, with each line that holds a forbidden word replaced: a file's name may hold
+# one, and the output may go to a public log. When the filter fails, nothing is shown.
+work=
 patterns=
-# Everything printed from here on, by this script and by git, grep and awk, is held back and shown when
-# it ends, with each line that holds a forbidden word replaced: a file's name may hold one, and the
-# output may go to a public log. When the filter fails, nothing is shown.
-exec 3>&1 4>&2 >"$work/out" 2>"$work/err"
+held=
 # <file>: its lines, a line that holds a word replaced (any case, as the check matches).
 filtered() {
 	if [ -z "$patterns" ]; then cat "$1"; return; fi
@@ -87,6 +87,7 @@ filtered() {
 		{ l = tolower($0); for (x in w) if (index(l, x)) { print "check-text: a line that holds a forbidden word: not shown"; next }; print }' "$patterns" "$1"
 }
 release() {
+	[ -n "$held" ] || return 0
 	exec 1>&3 2>&4
 	if filtered "$work/out" >"$work/out.shown" && filtered "$work/err" >"$work/err.shown"; then
 		cat "$work/out.shown"
@@ -96,9 +97,14 @@ release() {
 		[ "$rc" != 0 ] || rc=2
 	fi
 }
-trap 'rc=$?; release; rm -rf "$work"; exit "$rc"' EXIT
-# A signal ends the check as not passed, through the exit handler (docs/shell.md rules 14 and 15).
+# Both traps before the directory exists, the exit handler first: a signal at any point ends the check as
+# not passed through it (docs/shell.md rules 14 and 15), and a second signal does not stop it, as $work
+# holds a copy of the word list until it is removed.
+trap 'rc=$?; trap "" INT TERM HUP; release; [ -z "$work" ] || rm -rf "$work"; exit "$rc"' EXIT
 trap 'exit 130' INT TERM HUP
+work=$(mktemp -d "${TMPDIR:-/tmp}/check-text.XXXXXX") || { echo "check-text: cannot make a work directory: checked nothing" >&2; exit 2; }
+held=1
+exec 3>&1 4>&2 >"$work/out" 2>"$work/err"
 hit=$work/hit
 # A file's name is published as much as its text: <label prefix> <path>.
 name() {

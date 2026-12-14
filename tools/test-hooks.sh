@@ -116,7 +116,7 @@ put checks.conf "$(cat checks.conf; printf 'cyrillic-allowed po/\n')"
 put po/ru.po "msgstr $cyr"
 commit "a second prefix in checks.conf allows Cyrillic there" pass "chore: a translation"
 put checks.conf "$(printf '# settings\ncyrillic-alowed site/ru/\n')"
-commit "an unknown key in checks.conf refused" fail "chore: a misspelt key" "unknown key cyrillic-alowed"
+commit "an unknown key in checks.conf refused" fail "chore: a misspelt key" "checks.conf:2: an unknown key"
 put checks.conf "cyrillic-allowed site/ru/ po/"
 commit "a line of checks.conf with two values refused" fail "chore: two values on a line" "with one space"
 put checks.conf "cyrillic-allowed"
@@ -210,6 +210,12 @@ out=$(sh tools/check-text.sh --message "$work/msg" 2>&1) && rc=0 || rc=$?
 if [ "$rc" = 2 ] && ! printf '%s' "$out" | grep -qi zebrafinch; then ok "a line of checks.conf with a forbidden word, quoted in an error: not shown"
 else bad "a line of checks.conf with a forbidden word, quoted in an error: not shown (exit $rc): $(printf '%s' "$out" | grep -vi zebrafinch | tail -n 1)"; fi
 cp "$work/conf" checks.conf
+# The same line in a commit: no reader of checks.conf quotes it (check-core.sh, the repository part).
+put checks.conf "cyrillic-allowed docs/zebrafinch/ x"
+out=$(git commit -q -m "chore: a bad line" 2>&1) && rc=0 || rc=$?
+if [ "$rc" != 0 ] && ! printf '%s' "$out" | grep -qi zebrafinch; then ok "a line of checks.conf with a forbidden word, in a commit: refused, not quoted"
+else bad "a line of checks.conf with a forbidden word, in a commit: refused, not quoted (exit $rc): $(printf '%s' "$out" | grep -vi zebrafinch | tail -n 1)"; git reset -q --hard HEAD~1; fi
+git reset -q --hard HEAD && git clean -qfd
 # A signal during the check: not passed (130), never "clean". An awk that takes a while to read the list.
 mkdir -p "$work/awk-slow"
 printf '#!/bin/sh\ncase "$*" in *"holds #"*) sleep 2 ;; esac\nexec %s "$@"\n' "$(command -v awk)" >"$work/awk-slow/awk"
@@ -221,6 +227,22 @@ kill -TERM "$pid"
 wait "$pid" && rc=0 || rc=$?
 if [ "$rc" = 130 ]; then ok "a check stopped by a signal: not passed (exit 130)"
 else bad "a check stopped by a signal: not passed (exit 130) (exit $rc)"; fi
+# A second signal while the exit handler filters the output: the handler still removes its directory,
+# which holds a copy of the word list. A grep that takes a while to search the words, an awk that takes a
+# while to filter.
+mkdir -p "$work/slow" "$work/tmp-signal"
+printf '#!/bin/sh\ncase "$*" in *-F*) sleep 2 ;; esac\nexec %s "$@"\n' "$(command -v grep)" >"$work/slow/grep"
+printf '#!/bin/sh\ncase "$*" in *tolower*) sleep 3 ;; esac\nexec %s "$@"\n' "$(command -v awk)" >"$work/slow/awk"
+chmod +x "$work/slow/grep" "$work/slow/awk"
+TMPDIR=$work/tmp-signal PATH="$work/slow:$PATH" sh tools/check-text.sh --message "$work/msg" >/dev/null 2>&1 &
+pid=$!
+sleep 0.5
+kill -TERM "$pid"
+sleep 2.5
+kill -TERM "$pid" 2>/dev/null || true
+wait "$pid" || true
+if [ -z "$(ls "$work/tmp-signal")" ]; then ok "a second signal while the check cleans up: its directory still removed"
+else bad "a second signal while the check cleans up: its directory still removed"; fi
 # Cyrillic, not a word: the output filter would hide a line with a word, but no line is printed at all.
 put "docs/a&b.md" "here $cyr"
 out=$(git commit -q -m "docs: add ampersand" 2>&1) && rc=0 || rc=$?

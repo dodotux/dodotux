@@ -17,6 +17,8 @@ set -eu
 export LC_ALL=C
 root=$(cd "$(dirname "$0")/.." && pwd)
 conf=$root/checks.conf
+# A line is named by its number, never quoted: it may hold a forbidden word, and readers of this
+# script print what it says (pre-commit, CI).
 die() { echo "checks-conf: $*" >&2; exit 2; }
 [ "$#" = 1 ] || die "usage: tools/checks-conf.sh KEY"
 case $1 in cyrillic-allowed | core-source | own-part) ;; *) die "no such key: $1" ;; esac
@@ -29,12 +31,12 @@ while IFS= read -r line || [ -n "$line" ]; do
 	case $line in '' | '#'*) continue ;; esac
 	key=${line%% *}
 	value=${line#* }
-	case $key$value in *" "* | *"$tab"*) die "checks.conf:$n: not '<key> <value>' with one space: $line" ;; esac
-	[ "$key" != "$line" ] && [ -n "$value" ] || die "checks.conf:$n: not '<key> <value>': $line"
+	case $key$value in *" "* | *"$tab"*) die "checks.conf:$n: not '<key> <value>' with one space" ;; esac
+	[ "$key" != "$line" ] && [ -n "$value" ] || die "checks.conf:$n: not '<key> <value>'"
 	case $key in
 	cyrillic-allowed) ;;
-	core-source | own-part) [ "$value" = yes ] || die "checks.conf:$n: $key takes only yes: $line" ;;
-	*) die "checks.conf:$n: unknown key $key (docs/checks.md lists the keys)" ;;
+	core-source | own-part) [ "$value" = yes ] || die "checks.conf:$n: $key takes only yes" ;;
+	*) die "checks.conf:$n: an unknown key (docs/checks.md lists the keys)" ;;
 	esac
 	if [ "$key" = "$1" ]; then out="$out$value
 "; fi
