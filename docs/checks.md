@@ -50,10 +50,10 @@ differs from the commit refuses it.
 
 | Hook | Runs | Catches |
 |---|---|---|
-| `pre-commit` | on `git commit` | Cyrillic outside `cyrillic-allowed`, forbidden words and secrets in staged files; shellcheck findings; an edited copy of a core file (`.core/source`); then `pre-commit-repo` |
+| `pre-commit` | on `git commit` | Cyrillic outside `cyrillic-allowed`, forbidden words and secrets in staged files, words and Cyrillic in their names too; shellcheck findings; an edited copy of a core file (`.core/source`); then `pre-commit-repo` |
 | `commit-msg` | on `git commit` and on a merge commit | a subject that is not Conventional Commits; Cyrillic and forbidden words anywhere in the message |
 | `pre-merge-commit` | on `git merge` that needs no conflict resolution | the same as `pre-commit`: such a merge would otherwise reach no check before the commit |
-| `pre-push` | on `git push` | forbidden words and Cyrillic in the messages, the author and committer names and addresses, and the added lines of every commit being pushed; a few seconds, no build |
+| `pre-push` | on `git push` | forbidden words and Cyrillic in the messages, the author and committer names and addresses, the added lines and the names of the files of every commit the remote does not have; a few seconds, no build |
 
 What hooks cannot see: `git commit --no-verify` (never used), commits made by rebase or cherry-pick
 (`pre-push` sees them), edits on github.com and clones whose hooks are off. CI covers those.

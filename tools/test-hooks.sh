@@ -214,6 +214,63 @@ merge "a merge that brings a forbidden word: refused" fail side-word "a zebrafin
 merge "a merge that brings a secret: refused" fail side-secret "token = $token" "Merge branch 'side-secret'"
 merge "a clean merge goes through" pass side-clean "plain" "Merge branch 'side-clean'"
 merge "a merge message with Cyrillic: refused" fail side-message "plain" "Merge branch 'side-message' $cyr"
+put docs/zebrafinch.md "plain"
+commit "a forbidden word in a file's name: refused" fail "docs: add a note"
+echo "== pre-push: what a push publishes"
+git init -q --bare "$work/remote.git"
+git remote add origin "$work/remote.git"
+# The history so far holds this test's own decoy word (its tools/), so it is published past the hook;
+# the cases push only what comes after it.
+git push -q --no-verify origin "$trunk"
+# <label> <want: pass|fail> <refspec> [text the hook's output must hold]: push; a refused push leaves the
+# trunk where the remote has it.
+pushed() {
+	out=$(git push -q origin "$3" 2>&1) && rc=0 || rc=$?
+	if { { [ "$2" = pass ] && [ "$rc" = 0 ]; } || { [ "$2" = fail ] && [ "$rc" != 0 ]; }; } &&
+		{ [ -z "${4:-}" ] || printf '%s\n' "$out" | grep -qF -- "$4"; }; then ok "$1"
+	else bad "$1 (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
+	git checkout -q "$trunk"
+	git reset -q --hard "origin/$trunk" 2>/dev/null || git reset -q --hard "$(git ls-remote origin "refs/heads/$trunk" | cut -f1)"
+}
+# Commits made past the commit hooks, as a rebase or a cherry-pick would make them.
+past() { put "$1" "$2"; git commit -q --no-verify -m "$3"; }
+past docs/q1.md "plain" "docs: add q1"
+pushed "a clean push goes through" pass "$trunk"
+past docs/q2.md "plain" "docs: add q2 for zebrafinch"
+pushed "a forbidden word in a message: refused" fail "$trunk"
+past docs/q3.md "a zebrafinch" "docs: add q3"
+git rm -q docs/q3.md && git commit -q --no-verify -m "docs: remove q3"
+pushed "a forbidden word added and removed again before the push: refused" fail "$trunk"
+put docs/q4.md "plain"
+git -c user.name="Zebrafinch Fan" commit -q --no-verify -m "docs: add q4"
+pushed "a forbidden word in an author's name: refused" fail "$trunk"
+past docs/q5.md "plain" "docs: add q5 $cyr"
+pushed "Cyrillic in a message: refused" fail "$trunk"
+past docs/q6.md "text with $cyr" "docs: add q6"
+pushed "Cyrillic added outside the allowed paths: refused" fail "$trunk"
+past site/ru/q7.md "text with $cyr" "docs: add q7"
+pushed "Cyrillic added in site/ru/: goes through" pass "$trunk"
+past docs/zebrafinch-q.md "plain" "docs: add a note"
+pushed "a forbidden word in a pushed file's name: refused" fail "$trunk"
+# The commit holds one file; the hooks and tools stay in the index (pre-push runs from it), not in the commit.
+git checkout -q --orphan lone
+git rm -q -r --cached .
+past docs/lone.md "a zebrafinch" "docs: start anew"
+git checkout -q "$trunk" -- .
+pushed "a commit with no parent adds its whole tree: a word in it refused" fail lone "commits to push break the text rules"
+git checkout -q -f "$trunk"
+git branch -q -D lone
+git checkout -q -b feature
+past docs/q8.md "plain" "docs: add q8"
+pushed "a new branch: only the commits the remote lacks are checked" pass feature
+pushed "a deleted branch publishes nothing: goes through" pass :feature
+git branch -q -D feature
+list=$(git rev-parse --git-path info/forbidden-words)
+mv "$list" "$work/list"
+past docs/q9.md "plain" "docs: add q9"
+pushed "a push without a word list: refused" fail "$trunk"
+mv "$work/list" "$list"
+git remote remove origin
 echo "== pre-commit: the core's tests on a snapshot of the index"
 # shellcheck disable=SC2016 # the stand-in is text; $0 must stay literal
 put tools/test-hooks.sh '#!/bin/sh
