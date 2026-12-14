@@ -61,7 +61,7 @@ fresh() {
 		brand/svg/x.svg brand/png/y.png brand/palette.json brand/tools/theme.py \
 		site/index.html docs/d.md apt/release.sh tools/t.sh .githooks/pre-commit \
 		.github/workflows/packages.yml .github/workflows/lint.yml \
-		README.md CONTRIBUTING.md AUTHORS LICENSE .gitignore .shellcheckrc; do
+		README.md CONTRIBUTING.md AUTHORS LICENSE .gitignore .shellcheckrc checks.conf; do
 		put "$f"
 	done
 	printf '# mm is not one of them\nbb' >"$r/packages/aa/test-with"
@@ -190,7 +190,7 @@ runs 7 "$base0" push 1 success
 plan "a brand file no brand.list names builds nothing" push 7 " " " "
 fresh
 change site/index.html docs/d.md apt/release.sh tools/t.sh .githooks/pre-commit labwc/tools/probe.c \
-	.github/workflows/lint.yml README.md CONTRIBUTING.md AUTHORS LICENSE .gitignore .shellcheckrc \
+	.github/workflows/lint.yml README.md CONTRIBUTING.md AUTHORS LICENSE .gitignore .shellcheckrc checks.conf \
 	packages/README.md packages/file-kinds packages/watch.sh packages/watch-build.sh packages/test-zz.sh
 runs 7 "$base0" push 1 success
 plan "paths that reach no package build nothing: every package from the base run" push 7 " " " " "build: nothing"

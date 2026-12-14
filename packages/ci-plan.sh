@@ -223,9 +223,9 @@ while IFS= read -r f; do
 			NAMES
 		done ;;
 	# Reach no package: the site, the documents, the archive tooling, the repository's checks and
-	# hooks, the labwc tools, the other workflows, the files at the top.
+	# hooks, the labwc tools, the other workflows, the files at the top (checks.conf: settings of the checks).
 	site/* | docs/* | apt/* | tools/* | .githooks/* | labwc/tools/* | .github/workflows/*) ;;
-	README.md | CONTRIBUTING.md | AUTHORS | LICENSE | .gitignore | .shellcheckrc) ;;
+	README.md | CONTRIBUTING.md | AUTHORS | LICENSE | .gitignore | .shellcheckrc | checks.conf) ;;
 	# Known only as where a link leads (labwc/patches): that package, nothing else.
 	*) [ -n "$hit" ] || everything "$f changed, and this script does not know what it goes into" ;;
 	esac
