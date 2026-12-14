@@ -14,7 +14,9 @@
 #      and tools/, the needle runner's tests (tools/test-needles.sh, seconds) for tools/needles.py and
 #      its test, the tests of setting up a clone (tools/test-setup-clone.sh, a second) for that script
 #      and its test;
-#   5. the repository's own part, .githooks/pre-commit-repo, run from that snapshot (docs/checks.md).
+#   5. the copy of the check core is its source's (tools/check-core.sh: .core/source, or in the source
+#      itself every file of tools/core-files);
+#   6. the repository's own part, .githooks/pre-commit-repo, run from that snapshot (docs/checks.md).
 # The hook first copies the index to a snapshot and runs itself from there, and the core's tools from
 # there too: what is being committed is judged by the checks it holds, not by an unstaged edit of them,
 # and shellcheck reads the staged bytes. Only these first lines run as the working tree has them.
@@ -110,6 +112,8 @@ core_test() {
 	what=$1 test=$2
 	shift 2
 	changes "$@" || return 0
+	# A test whose throwaway repositories commit through these hooks must not start itself again.
+	case " ${DODOTUX_IN_TEST:-} " in *" $test "*) echo "pre-commit: $what skipped: running inside $test" >&2; return 0 ;; esac
 	if [ ! -f "$snap/$test" ]; then
 		echo "pre-commit: $test is not in this commit: $what did NOT run" >&2
 	elif ! clean_env "$snap/$test" >"$logs/test" 2>&1; then
@@ -119,8 +123,17 @@ core_test() {
 }
 core_test "the needle runner's tests" tools/test-needles.sh tools/needles.py tools/test-needles.sh
 core_test "the tests of setting up a clone" tools/test-setup-clone.sh tools/setup-clone.sh tools/test-setup-clone.sh
+core_test "the tests of bringing the core" tools/test-sync-core.sh tools/sync-core.sh tools/check-core.sh tools/core-files tools/test-sync-core.sh
 
-# 5. The repository's own checks, as this commit holds them.
+# 5. The check core as this commit holds it.
+GIT_WORK_TREE=$snap sh "$snap/tools/check-core.sh" >/dev/null 2>"$logs/core" && rc=0 || rc=$?
+case $rc in
+0) ;;
+1) cat "$logs/core" >&2; refuse "the check core in this commit is not its source's (above): change the core in its source and bring it with tools/sync-core.sh" ;;
+*) cat "$logs/core" >&2; refuse "could not check the check core (exit $rc): nothing was certified" ;;
+esac
+
+# 6. The repository's own checks, as this commit holds them.
 if [ -f "$snap/.githooks/pre-commit-repo" ]; then
 	DODOTUX_SNAPSHOT=$snap sh "$snap/.githooks/pre-commit-repo" && rc=0 || rc=$?
 	case $rc in

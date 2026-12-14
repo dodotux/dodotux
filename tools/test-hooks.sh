@@ -26,6 +26,10 @@ git init -q "$r"
 cp -r "$root/.githooks" "$root/tools" "$r/"
 cp "$root/.shellcheckrc" "$r/" 2>/dev/null || true
 cp "$root/checks.conf" "$r/"
+# The rest of the check core, which the pre-commit hook asks for (tools/check-core.sh).
+grep -v -e '^#' -e '^[[:space:]]*$' "$root/tools/core-files" | while IFS= read -r f; do
+	[ -e "$r/$f" ] || { mkdir -p "$r/$(dirname "$f")" && cp -p "$root/$f" "$r/$f"; }
+done
 cd "$r"
 git config user.name test
 git config user.email test@example.org
@@ -62,7 +66,7 @@ put docs/b.md "text with $cyr"
 commit "Cyrillic outside site/ru/ refused" fail "docs: add b"
 put site/ru/b.md "text with $cyr"
 commit "Cyrillic in site/ru/ goes through" pass "docs: add b"
-put checks.conf "$(printf 'cyrillic-allowed site/ru/\ncyrillic-allowed po/\n')"
+put checks.conf "$(printf 'cyrillic-allowed site/ru/\ncyrillic-allowed po/\ncore-source yes\n')"
 put po/ru.po "msgstr $cyr"
 commit "a second prefix in checks.conf allows Cyrillic there" pass "chore: a translation"
 put checks.conf "$(printf '# settings\ncyrillic-alowed site/ru/\n')"
@@ -125,6 +129,12 @@ put docs/p.md "plain"
 commit "dodotux.forbiddenWords other than none: refused" fail "docs: add p" "dodotux.forbiddenWords"
 git config --unset dodotux.forbiddenWords
 rm -f "$list" && cp "$work/list" "$list"
+echo "== the check core"
+git rm -q --cached docs/shell.md
+put docs/r.md "plain"
+commit "a file of the core removed from its source: refused" fail "docs: drop the shell rules" "docs/shell.md is in tools/core-files and not in this tree"
+mkdir -p .core && printf 'source %s\n' "$(git rev-parse HEAD)" >.core/source && git add .core/source
+commit "a pin in the source of the core: refused" fail "chore: pin the source" ".core/source is in the source"
 echo "== pre-commit and commit-msg: run from the index"
 # An unstaged edit of a core tool, of checks.conf or of a hook below its first lines does not judge.
 put docs/j.md "a zebrafinch"
@@ -330,6 +340,16 @@ commit "tools/setup-clone.sh staged, its tests pass: goes through" pass "chore: 
 put tools/setup-fail "x"
 put tools/beside-setup.txt "x"
 commit "tools/ staged outside setting up a clone: its tests do not run" pass "chore: a note beside setting up"
+# A stand-in for the tests of bringing the core that fails when tools/sync-fail is in the snapshot.
+# shellcheck disable=SC2016 # the stand-in is text; $0 must stay literal
+put tools/test-sync-core.sh '#!/bin/sh
+# Test stand-in for the tests of bringing the core: fails when tools/sync-fail is next to it.
+[ ! -e "$(dirname "$0")/sync-fail" ]'
+chmod +x tools/test-sync-core.sh && git add tools/test-sync-core.sh
+git commit -q --no-verify --allow-empty -m "chore: a stand-in for the tests of bringing the core"
+put tools/sync-fail "x"
+printf '# changed\n' >>tools/sync-core.sh && git add tools/sync-core.sh
+commit "tools/sync-core.sh staged, its tests fail: refused" fail "chore: break bringing the core"
 # A stand-in for the needle runner tests that fails when tools/needles-fail is in the snapshot.
 # shellcheck disable=SC2016 # the stand-in is text; $0 must stay literal
 put tools/test-needles.sh '#!/bin/sh

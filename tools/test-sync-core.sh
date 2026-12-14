@@ -1,0 +1,158 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+#
+# Tests tools/sync-core.sh and tools/check-core.sh: a throwaway source repository holding exactly the
+# core of this tree, with a remote of its own, brings its core into throwaway target repositories,
+# whose hooks are on.
+#
+# Usage: tools/test-sync-core.sh       exit 0 when every case behaves, 1 otherwise
+# Needs git, shellcheck, gitleaks (the target's hooks run).
+set -eu
+export LC_ALL=C
+root=$(cd "$(dirname "$0")/.." && pwd)
+for t in git shellcheck gitleaks; do
+	command -v "$t" >/dev/null || { echo "test-sync-core: $t is missing: tested nothing" >&2; exit 2; }
+done
+work=$(mktemp -d "${TMPDIR:-/tmp}/test-sync-core.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+failures=0
+ok() { echo "PASS $*"; }
+bad() { echo "FAIL $*"; failures=$((failures + 1)); }
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+# The hooks the targets run must not start these tests or the hook tests again.
+export DODOTUX_HOOK_TEST=1
+export DODOTUX_IN_TEST="${DODOTUX_IN_TEST:-} tools/test-sync-core.sh"
+gc() { d=$1; shift; git -C "$d" -c user.name=test -c user.email=test@example.org -c commit.gpgsign=false "$@"; }
+
+# The source: the core of this tree and checks.conf saying it is the source; its remote's dev holds it.
+src=$work/src
+git init -q "$src"
+grep -v -e '^#' -e '^[[:space:]]*$' "$root/tools/core-files" | while IFS= read -r f; do
+	mkdir -p "$src/$(dirname "$f")" && cp -p "$root/$f" "$src/$f"
+done
+printf 'core-source yes\n' >"$src/checks.conf"
+cp "$root/.shellcheckrc" "$src/" 2>/dev/null || true
+gc "$src" add -A
+gc "$src" commit -q --no-verify -m "chore: the core"
+git init -q --bare "$work/origin.git"
+gc "$src" remote add origin "$work/origin.git"
+gc "$src" push -q origin HEAD:dev
+gc "$src" fetch -q origin
+
+n=0
+# A new target with its hooks on and a word list: its path in $t.
+target() {
+	n=$((n + 1))
+	t=$work/target$n
+	git init -q "$t"
+	printf 'zebrafinch\n' >"$t/.git/info/forbidden-words"
+	printf '# the target\n' >"$t/checks.conf"
+	printf 'a target\n' >"$t/README"
+	gc "$t" add -A
+	gc "$t" commit -q --no-verify -m "chore: start"
+}
+sync() { out=$(sh "$src/tools/sync-core.sh" "$t" 2>&1) && rc=0 || rc=$?; }
+check() { out=$(sh "$t/tools/check-core.sh" "$@" 2>&1) && rc=0 || rc=$?; }
+said() { printf '%s\n' "$out" | grep -qF -- "$1"; }
+# <label> <want: pass|fail> <message> [text]: commit what is staged in the target; undone either way.
+commit() {
+	before=$(git -C "$t" rev-parse HEAD)
+	out=$(gc "$t" commit -q -m "$3" 2>&1) && rc=0 || rc=$?
+	if { { [ "$2" = pass ] && [ "$rc" = 0 ]; } || { [ "$2" = fail ] && [ "$rc" != 0 ]; }; } &&
+		{ [ -z "${4:-}" ] || said "$4"; }; then ok "$1"
+	else bad "$1 (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
+	git -C "$t" reset -q --hard "$before"
+}
+
+target
+sync
+subject=$(git -C "$t" log -1 --format=%s)
+if [ "$rc" = 0 ] && [ "$subject" = "chore(checks): take the check core from dodotux $(git -C "$src" rev-parse --short HEAD)" ]; then
+	ok "the core comes in one commit that names its source"
+else bad "the core comes in one commit that names its source (exit $rc): $subject $out"; fi
+same=1
+grep -v -e '^#' -e '^[[:space:]]*$' "$src/tools/core-files" >"$work/list"
+while IFS= read -r f; do cmp -s "$src/$f" "$t/$f" || same=; done <"$work/list"
+if [ -n "$same" ] && [ -x "$t/.githooks/pre-commit" ] && [ ! -x "$t/docs/checks.md" ]; then ok "every core file comes byte for byte, its mode kept"
+else bad "every core file comes byte for byte, its mode kept"; fi
+check
+if [ "$rc" = 0 ]; then ok "the pinned copy matches .core/source"; else bad "the pinned copy matches .core/source (exit $rc): $out"; fi
+check --against "$src"
+if [ "$rc" = 0 ]; then ok "the copy matches its source at the pinned commit"; else bad "the copy matches its source at the pinned commit (exit $rc): $out"; fi
+sync
+if [ "$rc" = 0 ] && said "already has the core"; then ok "nothing new: no commit"; else bad "nothing new: no commit (exit $rc): $out"; fi
+
+git -C "$t" config core.hooksPath .githooks
+printf '# an edit\n' >>"$t/tools/check-text.sh" && git -C "$t" add tools/check-text.sh
+commit "an edited core file staged in a copy: refused, named" fail "chore: edit the core" "tools/check-text.sh is not the core's"
+printf 'more\n' >>"$t/README" && git -C "$t" add README
+printf '# an edit\n' >>"$t/tools/check-text.sh"
+commit "an edit of a core file in the working tree only: a commit goes through" pass "docs: more"
+printf 'core-source yes\n' >>"$t/checks.conf" && git -C "$t" add checks.conf
+commit "a copy that calls itself the source: refused" fail "chore: call it the source" ".core/source is in the source"
+git -C "$t" rm -q --cached .core/source
+commit "a copy without .core/source: refused" fail "chore: unpin the core" "no .core/source"
+git -C "$t" config --unset core.hooksPath
+
+cp "$t/.core/source" "$work/source"
+printf '%s  tools/gone.sh\n' "$(sed -n 2p "$work/source" | cut -c1-64)" >>"$t/.core/source"
+check
+if [ "$rc" = 1 ] && said "tools/gone.sh is pinned in .core/source and not in tools/core-files"; then ok "a file pinned and not listed: refused"
+else bad "a file pinned and not listed: refused (exit $rc): $out"; fi
+grep -v ' tools/needles.py$' "$work/source" >"$t/.core/source"
+check
+if [ "$rc" = 1 ] && said "tools/needles.py is in tools/core-files and not pinned"; then ok "a file listed and not pinned: refused"
+else bad "a file listed and not pinned: refused (exit $rc): $out"; fi
+sed '1s/.*/source nothing/' "$work/source" >"$t/.core/source"
+check
+if [ "$rc" = 1 ] && said "does not start with 'source <commit>'"; then ok "a pin without its commit: refused"
+else bad "a pin without its commit: refused (exit $rc): $out"; fi
+cp "$work/source" "$t/.core/source"
+printf '# an edit\n' >>"$t/docs/shell.md"
+check --against "$src"
+if [ "$rc" = 1 ] && said "docs/shell.md differs from the source's"; then ok "a byte that differs from the source: refused, named"
+else bad "a byte that differs from the source: refused, named (exit $rc): $out"; fi
+git -C "$t" checkout -q -- docs/shell.md
+printf 'x\n' >"$src/later.txt" && gc "$src" add later.txt && gc "$src" commit -q --no-verify -m "chore: later"
+check --against "$src"
+if [ "$rc" = 1 ] && said "not at the pinned"; then ok "the source at another commit than the pin: refused"
+else bad "the source at another commit than the pin: refused (exit $rc): $out"; fi
+
+sync
+if [ "$rc" = 1 ] && said "on neither origin/dev nor origin/main"; then ok "a source commit its remote lacks: refused"
+else bad "a source commit its remote lacks: refused (exit $rc): $out"; fi
+gc "$src" push -q origin HEAD:dev && gc "$src" fetch -q origin
+printf '# an edit\n' >>"$src/docs/shell.md"
+sync
+if [ "$rc" = 1 ] && said "core files differ from HEAD"; then ok "an uncommitted edit of a core file in the source: refused"
+else bad "an uncommitted edit of a core file in the source: refused (exit $rc): $out"; fi
+git -C "$src" checkout -q -- docs/shell.md
+printf 'staged\n' >>"$t/README" && git -C "$t" add README
+sync
+if [ "$rc" = 1 ] && said "has staged changes"; then ok "a target with staged changes: refused"
+else bad "a target with staged changes: refused (exit $rc): $out"; fi
+git -C "$t" reset -q --hard HEAD
+
+grep -v '^tools/test-needles.sh$' "$src/tools/core-files" >"$work/cf" && cat "$work/cf" >"$src/tools/core-files"
+gc "$src" rm -q tools/test-needles.sh
+gc "$src" commit -q -a --no-verify -m "chore: a smaller core"
+gc "$src" push -q origin HEAD:dev && gc "$src" fetch -q origin
+sync
+if [ "$rc" = 0 ] && [ ! -e "$t/tools/test-needles.sh" ] && sh "$t/tools/check-core.sh" >/dev/null 2>&1; then
+	ok "a file the core no longer lists leaves the copy"
+else bad "a file the core no longer lists leaves the copy (exit $rc): $out"; fi
+
+target
+printf 'core-source yes\n' >"$t/checks.conf"
+mkdir -p "$t/tools" && cp "$src/tools/check-core.sh" "$src/tools/checks-conf.sh" "$src/tools/core-files" "$t/tools/"
+check
+if [ "$rc" = 1 ] && said "is in tools/core-files and not in this tree"; then ok "the source missing a file of its list: refused"
+else bad "the source missing a file of its list: refused (exit $rc): $out"; fi
+printf '# the target\n' >"$t/checks.conf"
+check
+if [ "$rc" = 1 ] && said "no .core/source"; then ok "a repository that is not the source, without .core/source: refused"
+else bad "a repository that is not the source, without .core/source: refused (exit $rc): $out"; fi
+
+echo "== $failures failed"
+[ "$failures" = 0 ]

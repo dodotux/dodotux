@@ -50,3 +50,30 @@ jobs:
         run: tools/test-needles.sh
       - name: Tests of setting up a clone
         run: tools/test-setup-clone.sh
+      - name: Tests of bringing the core
+        run: tools/test-sync-core.sh
+      - name: The commit the core is pinned to
+        id: pin
+        run: |
+          set -eu
+          if [ "$(tools/checks-conf.sh core-source)" = yes ]; then
+            # Only the monorepo is the source; a copy that calls itself the source is refused here.
+            [ "$GITHUB_REPOSITORY" = dodotux/dodotux ] || { echo "checks.conf says core-source yes outside dodotux/dodotux" >&2; exit 1; }
+            echo "source=yes" >> "$GITHUB_OUTPUT"
+          else
+            pin=$(sed -n '1s/^source \([0-9a-f]\{40,64\}\)$/\1/p' .core/source)
+            [ -n "$pin" ] || { echo ".core/source names no commit" >&2; exit 1; }
+            echo "commit=$pin" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Fetch the source of the core at the pinned commit
+        if: steps.pin.outputs.source != 'yes'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: dodotux/dodotux
+          ref: ${{ steps.pin.outputs.commit }}
+          path: .core-source
+          persist-credentials: false
+      - name: The core matches its source
+        run: |
+          set -eu
+          if [ -d .core-source ]; then tools/check-core.sh --against .core-source; else tools/check-core.sh; fi
