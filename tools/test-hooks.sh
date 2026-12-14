@@ -184,9 +184,29 @@ if [ "$rc" = 2 ] && printf '%s' "$out" | grep -q 'not shown' && ! printf '%s' "$
 	ok "git's own error about a name with a forbidden word: not shown"
 else bad "git's own error about a name with a forbidden word: not shown (exit $rc): $(printf '%s' "$out" | grep -vi zebrafinch | tail -n 1)"; fi
 git update-index --force-remove docs/zebrafinch-lost.md
-put "docs/a&b.md" "a zebrafinch here"
+# A tracked file grep cannot read: grep names the path in its error.
+put docs/zebrafinch-locked.md "plain" && chmod 000 docs/zebrafinch-locked.md
+out=$(sh tools/check-text.sh 2>&1) && rc=0 || rc=$?
+if [ "$rc" != 0 ] && ! printf '%s' "$out" | grep -qi zebrafinch; then ok "grep's own error about a name with a forbidden word: not shown"
+else bad "grep's own error about a name with a forbidden word: not shown (exit $rc): $(printf '%s' "$out" | grep -vi zebrafinch | tail -n 1)"; fi
+chmod 644 docs/zebrafinch-locked.md && git rm -q -f docs/zebrafinch-locked.md
+# The filter itself fails (an awk that cannot run it): nothing that was printed is shown.
+mkdir -p "$work/awk-fails"
+printf '#!/bin/sh\ncase "$*" in *tolower*) exit 2 ;; esac\nexec %s "$@"\n' "$(command -v awk)" >"$work/awk-fails/awk"
+chmod +x "$work/awk-fails/awk"
+printf 'docs: a zebrafinch\n' >"$work/msg"
+out=$(PATH="$work/awk-fails:$PATH" sh tools/check-text.sh --message "$work/msg" 2>&1) && rc=0 || rc=$?
+if [ "$rc" = 1 ] && printf '%s' "$out" | grep -q 'held back' && ! printf '%s' "$out" | grep -q 'commit message:'; then
+	ok "the output filter fails: nothing printed is shown"
+else bad "the output filter fails: nothing printed is shown (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
+printf 'docs: plain\n' >"$work/msg"
+out=$(PATH="$work/awk-fails:$PATH" sh tools/check-text.sh --message "$work/msg" 2>&1) && rc=0 || rc=$?
+if [ "$rc" = 2 ]; then ok "the output filter fails on a clean check: could not check (exit 2)"
+else bad "the output filter fails on a clean check: could not check (exit 2) (exit $rc)"; fi
+# Cyrillic, not a word: the output filter would hide a line with a word, but no line is printed at all.
+put "docs/a&b.md" "here $cyr"
 out=$(git commit -q -m "docs: add ampersand" 2>&1) && rc=0 || rc=$?
-if [ "$rc" != 0 ] && ! printf '%s' "$out" | grep -qi zebrafinch; then ok "a name with & in it: refused, no line printed"
+if [ "$rc" != 0 ] && ! printf '%s' "$out" | grep -qF "$cyr"; then ok "a name with & in it: refused, no line printed"
 else bad "a name with & in it: refused, no line printed (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
 git reset -q --hard HEAD && git clean -qfd
 # Put into a sed script as the replacement, this name runs "printf RAN%s 42" (the e flag) and prints
@@ -206,6 +226,9 @@ commit "a word list saved with CRLF still matches: refused" fail "docs: add s" "
 printf '  zebrafinch  \n' >"$list"
 put docs/s.md "a zebrafinch"
 commit "a word with blanks around it still matches: refused" fail "docs: add s" "a word from the local forbidden list"
+printf 'zebrafinch   # a decoy\n' >"$list"
+put docs/s.md "plain"
+commit "a comment after a word in the list: could not check, refused" fail "docs: add s" "only a line that starts with # is a comment"
 printf 'zebrafinch\nwren\n' >"$list"
 put docs/s.md "plain"
 commit "a word shorter than 5 characters in the list: could not check, refused" fail "docs: add s" "shorter than 5 characters"

@@ -75,7 +75,28 @@ lines() {
 }
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/check-text.XXXXXX") || { echo "check-text: cannot make a work directory: checked nothing" >&2; exit 2; }
-trap 'rm -rf "$work"' EXIT
+patterns=
+# Everything printed from here on, by this script and by git, grep and awk, is held back and shown when
+# it ends, with each line that holds a forbidden word replaced: a file's name may hold one, and the
+# output may go to a public log. When the filter fails, nothing is shown.
+exec 3>&1 4>&2 >"$work/out" 2>"$work/err"
+# <file>: its lines, a line that holds a word replaced (any case, as the check matches).
+filtered() {
+	if [ -z "$patterns" ]; then cat "$1"; return; fi
+	awk 'NR == FNR { w[tolower($0)]; next }
+		{ l = tolower($0); for (x in w) if (index(l, x)) { print "check-text: a line that holds a forbidden word: not shown"; next }; print }' "$patterns" "$1"
+}
+release() {
+	exec 1>&3 2>&4
+	if filtered "$work/out" >"$work/out.shown" && filtered "$work/err" >"$work/err.shown"; then
+		cat "$work/out.shown"
+		cat "$work/err.shown" >&2
+	else
+		echo "check-text: what the check printed is held back: the filter over the forbidden words failed: nothing certified" >&2
+		[ "$rc" != 0 ] || rc=2
+	fi
+}
+trap 'rc=$?; release; rm -rf "$work"; exit "$rc"' EXIT
 hit=$work/hit
 # The prefixes under which Cyrillic is allowed, one per line; a checks.conf that cannot be read checks nothing.
 "$root/tools/checks-conf.sh" cyrillic-allowed >"$work/cyr-allowed" ||
@@ -92,22 +113,21 @@ cyr_allowed() {
 	done <"$work/cyr-allowed"
 	echo no
 }
-patterns=
 if [ -s "$words" ]; then
 	# A word is its line without the blanks around it, CR among them: a list saved with CRLF or a
 	# trailing space would otherwise match nothing, in silence.
 	sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' "$words" | grep -v -e '^#' -e '^$' >"$work/words" || true
-	# grep -i folds only ASCII letters under LC_ALL=C: a word of other letters would miss its other cases.
-	if grep -q '[^ -~]' "$work/words"; then
-		echo "check-text: a word of the list holds a letter outside ASCII, whose other cases grep cannot match: checked nothing; write it in ASCII (docs/checks.md)" >&2
-		exit 2
-	fi
-	# A short word matches by chance: in the bytes of an image (any case: 2 in 256 a byte) a word of three
-	# letters turns up a few times in a few megabytes, and in text it hides inside other words.
-	if awk 'length($0) < 5 { short = 1 } END { exit !short }' "$work/words"; then
-		echo "check-text: a word of the list is shorter than 5 characters and would match by chance (in images, inside other words): checked nothing; lengthen it (docs/checks.md)" >&2
-		exit 2
-	fi
+	# What a word may be (docs/checks.md); a list that breaks it checks nothing, rather than match
+	# nothing in silence. grep -i folds only ASCII letters under LC_ALL=C; a comment is a whole line, so
+	# a # in a word is a comment written where none is read; a short word matches by chance: in the bytes
+	# of an image (any case: 2 in 256 a byte) a word of three letters turns up a few times in a few
+	# megabytes, and in text it hides inside other words.
+	bad=$(awk '
+		/[^ -~]/ { print "holds a letter outside ASCII, whose other cases grep cannot match: write it in ASCII"; exit }
+		/#/ { print "holds #, but only a line that starts with # is a comment: move the comment to a line of its own"; exit }
+		length($0) < 5 { print "is shorter than 5 characters and would match by chance (in images, inside other words): lengthen it"; exit }
+	' "$work/words") || bad="could not be read (awk failed)"
+	[ -z "$bad" ] || { echo "check-text: a word of the list $bad: checked nothing (docs/checks.md)" >&2; exit 2; }
 	[ -s "$work/words" ] && patterns=$work/words
 fi
 if [ -z "$patterns" ]; then
@@ -120,17 +140,6 @@ if [ -z "$patterns" ]; then
 	*) echo "check-text: could not read git config dodotux.forbiddenWords (exit $rc): checked nothing" >&2; exit 2 ;;
 	esac
 fi
-# git, with what it says on stderr held back: a message about a path can hold a file's name, and a name
-# with a forbidden word must not reach a public log. Shown after, unless it holds a word.
-git_() {
-	rc=0; git "$@" 2>"$work/git-said" || rc=$?
-	if [ -s "$work/git-said" ]; then
-		if [ -n "$patterns" ] && grep -q -a -i -F -f "$patterns" "$work/git-said"; then
-			echo "check-text: git said something that holds a forbidden word: not shown" >&2
-		else cat "$work/git-said" >&2; fi
-	fi
-	return "$rc"
-}
 case ${1:-} in
 --message)
 	f=${2:?usage: tools/check-text.sh --message FILE}
@@ -139,20 +148,20 @@ case ${1:-} in
 	;;
 --staged)
 	# T: a link that became a file (or back) is new text as much as an added file.
-	git_ diff --cached --name-only --diff-filter=ACMRT -z >"$work/list0" ||
+	git diff --cached --name-only --diff-filter=ACMRT -z >"$work/list0" ||
 		{ echo "check-text: could not list the staged files" >&2; exit 2; }
 	lines "$work/list0" "$work/list"
 	while IFS= read -r f; do
 		count=$((count + 1))
 		# :0:<path> is the staged blob of exactly that path, whatever colons the name holds.
-		git_ show ":0:$f" >"$work/blob" || { echo "check-text: could not read $(shown "$f") from the index" >&2; exit 2; }
+		git show ":0:$f" >"$work/blob" || { echo "check-text: could not read $(shown "$f") from the index" >&2; exit 2; }
 		label=$(shown "$f")
 		name "$label" "$f"
 		check "$label" "$(cyr_allowed "$f")" "$work/blob"
 	done <"$work/list"
 	;;
 '')
-	git_ ls-files -z >"$work/list0" || { echo "check-text: could not list the files" >&2; exit 2; }
+	git ls-files -z >"$work/list0" || { echo "check-text: could not list the files" >&2; exit 2; }
 	lines "$work/list0" "$work/list"
 	while IFS= read -r f; do
 		count=$((count + 1))
@@ -165,26 +174,26 @@ case ${1:-} in
 --commits)
 	shift
 	[ "$#" -gt 0 ] || { echo "usage: tools/check-text.sh --commits REV..." >&2; exit 2; }
-	git_ rev-list --reverse "$@" >"$work/commits" || { echo "check-text: could not list the commits $*" >&2; exit 2; }
+	git rev-list --reverse "$@" >"$work/commits" || { echo "check-text: could not list the commits $*" >&2; exit 2; }
 	# A commit with no parent adds its whole tree: it is compared with the empty tree.
-	empty=$(git_ hash-object -t tree /dev/null) || { echo "check-text: git cannot name the empty tree" >&2; exit 2; }
+	empty=$(git hash-object -t tree /dev/null) || { echo "check-text: git cannot name the empty tree" >&2; exit 2; }
 	while IFS= read -r c; do
-		short=$(git_ rev-parse --short "$c") || { echo "check-text: could not name commit $c" >&2; exit 2; }
-		git_ cat-file commit "$c" >"$work/raw" || { echo "check-text: could not read commit $c" >&2; exit 2; }
+		short=$(git rev-parse --short "$c") || { echo "check-text: could not name commit $c" >&2; exit 2; }
+		git cat-file commit "$c" >"$work/raw" || { echo "check-text: could not read commit $c" >&2; exit 2; }
 		sed '1,/^$/d' "$work/raw" >"$work/blob"
 		check "commit $short (message)" no "$work/blob"
-		git_ log -1 --format='%an%n%ae%n%cn%n%ce' "$c" >"$work/blob" ||
+		git log -1 --format='%an%n%ae%n%cn%n%ce' "$c" >"$work/blob" ||
 			{ echo "check-text: could not read the author of commit $c" >&2; exit 2; }
 		check "commit $short (author and committer)" no "$work/blob"
-		parent=$(git_ rev-parse -q --verify "$c^1") || parent=$empty
-		git_ diff --no-renames --name-only --diff-filter=ACMRT -z "$parent" "$c" >"$work/list0" ||
+		parent=$(git rev-parse -q --verify "$c^1") || parent=$empty
+		git diff --no-renames --name-only --diff-filter=ACMRT -z "$parent" "$c" >"$work/list0" ||
 			{ echo "check-text: could not list the files of commit $c" >&2; exit 2; }
 		lines "$work/list0" "$work/list"
 		while IFS= read -r f; do
 			count=$((count + 1))
 			label=$(shown "$f")
 			# --text: an attribute (-diff, binary) must not turn the added lines into "Binary files differ".
-			git_ diff --text --no-ext-diff --no-textconv --no-color --no-renames -U0 "$parent" "$c" -- "$f" >"$work/diff" ||
+			git diff --text --no-ext-diff --no-textconv --no-color --no-renames -U0 "$parent" "$c" -- "$f" >"$work/diff" ||
 				{ echo "check-text: could not read what commit $c adds to $label" >&2; exit 2; }
 			# Added lines are the "+" lines after the first hunk header; the "+++" line before it names the file.
 			awk '/^@@/ { h = 1; next } h && /^\+/ { print substr($0, 2) }' "$work/diff" >"$work/blob"
