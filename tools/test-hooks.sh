@@ -203,6 +203,24 @@ printf 'docs: plain\n' >"$work/msg"
 out=$(PATH="$work/awk-fails:$PATH" sh tools/check-text.sh --message "$work/msg" 2>&1) && rc=0 || rc=$?
 if [ "$rc" = 2 ]; then ok "the output filter fails on a clean check: could not check (exit 2)"
 else bad "the output filter fails on a clean check: could not check (exit 2) (exit $rc)"; fi
+# checks.conf is read after the word list: what checks-conf.sh says about a line passes the filter.
+cp checks.conf "$work/conf"
+printf 'cyrillic-allowed docs/zebrafinch/ x\n' >checks.conf
+out=$(sh tools/check-text.sh --message "$work/msg" 2>&1) && rc=0 || rc=$?
+if [ "$rc" = 2 ] && ! printf '%s' "$out" | grep -qi zebrafinch; then ok "a line of checks.conf with a forbidden word, quoted in an error: not shown"
+else bad "a line of checks.conf with a forbidden word, quoted in an error: not shown (exit $rc): $(printf '%s' "$out" | grep -vi zebrafinch | tail -n 1)"; fi
+cp "$work/conf" checks.conf
+# A signal during the check: not passed (130), never "clean". An awk that takes a while to read the list.
+mkdir -p "$work/awk-slow"
+printf '#!/bin/sh\ncase "$*" in *"holds #"*) sleep 2 ;; esac\nexec %s "$@"\n' "$(command -v awk)" >"$work/awk-slow/awk"
+chmod +x "$work/awk-slow/awk"
+PATH="$work/awk-slow:$PATH" sh tools/check-text.sh --message "$work/msg" >/dev/null 2>&1 &
+pid=$!
+sleep 1
+kill -TERM "$pid"
+wait "$pid" && rc=0 || rc=$?
+if [ "$rc" = 130 ]; then ok "a check stopped by a signal: not passed (exit 130)"
+else bad "a check stopped by a signal: not passed (exit 130) (exit $rc)"; fi
 # Cyrillic, not a word: the output filter would hide a line with a word, but no line is printed at all.
 put "docs/a&b.md" "here $cyr"
 out=$(git commit -q -m "docs: add ampersand" 2>&1) && rc=0 || rc=$?

@@ -97,10 +97,9 @@ release() {
 	fi
 }
 trap 'rc=$?; release; rm -rf "$work"; exit "$rc"' EXIT
+# A signal ends the check as not passed, through the exit handler (docs/shell.md rules 14 and 15).
+trap 'exit 130' INT TERM HUP
 hit=$work/hit
-# The prefixes under which Cyrillic is allowed, one per line; a checks.conf that cannot be read checks nothing.
-"$root/tools/checks-conf.sh" cyrillic-allowed >"$work/cyr-allowed" ||
-	{ echo "check-text: could not read checks.conf (above): checked nothing" >&2; exit 2; }
 # A file's name is published as much as its text: <label prefix> <path>.
 name() {
 	printf '%s\n' "$2" >"$work/name"
@@ -140,6 +139,10 @@ if [ -z "$patterns" ]; then
 	*) echo "check-text: could not read git config dodotux.forbiddenWords (exit $rc): checked nothing" >&2; exit 2 ;;
 	esac
 fi
+# The prefixes under which Cyrillic is allowed, one per line; a checks.conf that cannot be read checks
+# nothing. Read after the word list, so what it says about a line of checks.conf passes the filter.
+"$root/tools/checks-conf.sh" cyrillic-allowed >"$work/cyr-allowed" ||
+	{ echo "check-text: could not read checks.conf (above): checked nothing" >&2; exit 2; }
 case ${1:-} in
 --message)
 	f=${2:?usage: tools/check-text.sh --message FILE}
