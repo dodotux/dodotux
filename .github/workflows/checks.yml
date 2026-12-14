@@ -48,3 +48,5 @@ jobs:
         run: tools/test-hooks.sh
       - name: Tests of the needle runner
         run: tools/test-needles.sh
+      - name: Tests of setting up a clone
+        run: tools/test-setup-clone.sh

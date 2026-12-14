@@ -12,7 +12,8 @@
 #   4. tests of the core, by what the commit changes, on a snapshot of what is being committed (the
 #      index), never on the working tree: the hook tests (tools/test-hooks.sh, seconds) for .githooks/
 #      and tools/, the needle runner's tests (tools/test-needles.sh, seconds) for tools/needles.py and
-#      its test;
+#      its test, the tests of setting up a clone (tools/test-setup-clone.sh, a second) for that script
+#      and its test;
 #   5. the repository's own part, .githooks/pre-commit-repo, run from that snapshot (docs/checks.md).
 # The hook first copies the index to a snapshot and runs itself from there, and the core's tools from
 # there too: what is being committed is judged by the checks it holds, not by an unstaged edit of them,
@@ -90,9 +91,8 @@ clean_env() {
 	env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE -u GIT_PREFIX -u GIT_OBJECT_DIRECTORY \
 		-u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT "$@"
 }
-hooks=; needles=
+hooks=
 if changes .githooks/ tools/; then hooks=1; fi
-if changes tools/needles.py tools/test-needles.sh; then needles=1; fi
 # Logs outside the snapshot: nothing written from the index decides where they go.
 logs=$(mktemp -d "${TMPDIR:-/tmp}/pre-commit-logs.XXXXXX") || stop "cannot make a directory for logs: the tests did NOT run"
 trap 'rm -rf "$logs"' EXIT
@@ -105,14 +105,20 @@ if [ -n "$hooks" ]; then
 		refuse "the hook tests failed (above): tools/test-hooks.sh"
 	fi
 fi
-if [ -n "$needles" ]; then
-	if [ ! -f "$snap/tools/test-needles.sh" ]; then
-		echo "pre-commit: tools/test-needles.sh is not in this commit: the needle runner tests did NOT run" >&2
-	elif ! clean_env "$snap/tools/test-needles.sh" >"$logs/needles" 2>&1; then
-		grep -e '^FAIL' -e 'failed$' "$logs/needles" >&2 || tail -n 15 "$logs/needles" >&2
-		refuse "the needle runner tests failed (above): tools/test-needles.sh"
+# <what> <test> <trigger path>...: the test, from the snapshot, when the commit changes a trigger path.
+core_test() {
+	what=$1 test=$2
+	shift 2
+	changes "$@" || return 0
+	if [ ! -f "$snap/$test" ]; then
+		echo "pre-commit: $test is not in this commit: $what did NOT run" >&2
+	elif ! clean_env "$snap/$test" >"$logs/test" 2>&1; then
+		grep -e '^FAIL' -e 'failed$' "$logs/test" >&2 || tail -n 15 "$logs/test" >&2
+		refuse "$what failed (above): $test"
 	fi
-fi
+}
+core_test "the needle runner's tests" tools/test-needles.sh tools/needles.py tools/test-needles.sh
+core_test "the tests of setting up a clone" tools/test-setup-clone.sh tools/setup-clone.sh tools/test-setup-clone.sh
 
 # 5. The repository's own checks, as this commit holds them.
 if [ -f "$snap/.githooks/pre-commit-repo" ]; then

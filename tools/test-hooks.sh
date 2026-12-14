@@ -315,6 +315,21 @@ git commit -q --no-verify --allow-empty -m "chore: the repository part back"
 git cat-file -e HEAD:tools/fail 2>/dev/null || bad "setup: tools/fail is not in HEAD"
 put "tools/caf$(printf '\303\251').txt" "x"
 DODOTUX_HOOK_TEST='' commit "a non-ASCII name in tools/: the hook tests run (and fail)" fail "chore: a note with an accent"
+# A stand-in for the tests of setting up a clone that fails when tools/setup-fail is in the snapshot.
+# shellcheck disable=SC2016 # the stand-in is text; $0 must stay literal
+put tools/test-setup-clone.sh '#!/bin/sh
+# Test stand-in for the tests of setting up a clone: fails when tools/setup-fail is next to it.
+[ ! -e "$(dirname "$0")/setup-fail" ]'
+chmod +x tools/test-setup-clone.sh && git add tools/test-setup-clone.sh
+git commit -q --no-verify --allow-empty -m "chore: a stand-in for the tests of setting up a clone"
+put tools/setup-fail "x"
+put tools/setup-clone.sh "$(printf '#!/bin/sh\n# changed\n')"
+commit "tools/setup-clone.sh staged, its tests fail: refused" fail "chore: break setting up a clone"
+put tools/setup-clone.sh "$(printf '#!/bin/sh\n# changed\n')"
+commit "tools/setup-clone.sh staged, its tests pass: goes through" pass "chore: change setting up a clone"
+put tools/setup-fail "x"
+put tools/beside-setup.txt "x"
+commit "tools/ staged outside setting up a clone: its tests do not run" pass "chore: a note beside setting up"
 # A stand-in for the needle runner tests that fails when tools/needles-fail is in the snapshot.
 # shellcheck disable=SC2016 # the stand-in is text; $0 must stay literal
 put tools/test-needles.sh '#!/bin/sh
