@@ -350,6 +350,16 @@ git commit -q --no-verify --allow-empty -m "chore: a stand-in for the tests of b
 put tools/sync-fail "x"
 printf '# changed\n' >>tools/sync-core.sh && git add tools/sync-core.sh
 commit "tools/sync-core.sh staged, its tests fail: refused" fail "chore: break bringing the core"
+# A stand-in for the tests of the forbidden words in CI that fails when tools/ciwords-fail is in the snapshot.
+# shellcheck disable=SC2016 # the stand-in is text; $0 must stay literal
+put tools/test-ci-forbidden-words.sh '#!/bin/sh
+# Test stand-in for the tests of the forbidden words in CI: fails when tools/ciwords-fail is next to it.
+[ ! -e "$(dirname "$0")/ciwords-fail" ]'
+chmod +x tools/test-ci-forbidden-words.sh && git add tools/test-ci-forbidden-words.sh
+git commit -q --no-verify --allow-empty -m "chore: a stand-in for the tests of the forbidden words in CI"
+put tools/ciwords-fail "x"
+printf '# changed\n' >>tools/ci-forbidden-words.sh && git add tools/ci-forbidden-words.sh
+commit "tools/ci-forbidden-words.sh staged, its tests fail: refused" fail "chore: break the words in CI"
 # A stand-in for the needle runner tests that fails when tools/needles-fail is in the snapshot.
 # shellcheck disable=SC2016 # the stand-in is text; $0 must stay literal
 put tools/test-needles.sh '#!/bin/sh

@@ -1,0 +1,89 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+#
+# Tests tools/ci-forbidden-words.sh in throwaway repositories, with a decoy word list in the secret's
+# place and the variables CI sets from the event made up for each case.
+#
+# Usage: tools/test-ci-forbidden-words.sh       exit 0 when every case behaves, 1 otherwise
+# Needs git, base64.
+set -eu
+export LC_ALL=C
+root=$(cd "$(dirname "$0")/.." && pwd)
+for t in git base64; do
+	command -v "$t" >/dev/null || { echo "test-ci-forbidden-words: $t is missing: tested nothing" >&2; exit 2; }
+done
+work=$(mktemp -d "${TMPDIR:-/tmp}/test-ci-forbidden-words.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+failures=0
+ok() { echo "PASS $*"; }
+bad() { echo "FAIL $*"; failures=$((failures + 1)); }
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+unset DODOTUX_FORBIDDEN_WORDS DODOTUX_EVENT DODOTUX_FORK DODOTUX_FROM DODOTUX_TO
+words=$(printf '# decoys\nzebrafinch\nlyrebird\n' | base64 | tr -d '\n')
+cyr=$(printf '\320\224\320\276\320\264\320\276')
+zero=0000000000000000000000000000000000000000
+
+n=0
+# A new repository with the tools of this tree, origin/main at its first commit: its path in $r, that
+# commit in $base.
+fresh() {
+	n=$((n + 1))
+	r=$work/repo$n
+	git init -q "$r"
+	mkdir -p "$r/tools"
+	cp "$root/tools/ci-forbidden-words.sh" "$root/tools/check-text.sh" "$root/tools/checks-conf.sh" "$r/tools/"
+	printf 'cyrillic-allowed site/ru/\n' >"$r/checks.conf"
+	printf 'plain\n' >"$r/README"
+	gc add -A
+	gc commit -q -m "chore: start"
+	base=$(git -C "$r" rev-parse HEAD)
+	git -C "$r" update-ref refs/remotes/origin/main "$base"
+}
+gc() { git -C "$r" -c user.name=test -c user.email=test@example.org -c commit.gpgsign=false "$@"; }
+add() { mkdir -p "$r/$(dirname "$1")" && printf '%s\n' "$2" >"$r/$1" && gc add "$1" && gc commit -q -m "$3"; }
+# <label> <want exit> [text the output must hold]; the secret comes in $secret, the event in the
+# variables set before.
+expect() {
+	out=$(cd "$r" && DODOTUX_FORBIDDEN_WORDS=$secret sh tools/ci-forbidden-words.sh 2>&1) && rc=0 || rc=$?
+	if [ "$rc" = "$2" ] && { [ -z "${3:-}" ] || printf '%s\n' "$out" | grep -qF -- "$3"; } &&
+		! printf '%s\n' "$out" | grep -qi -e zebrafinch -e lyrebird; then ok "$1"
+	else bad "$1 (exit $rc, want $2): $(printf '%s' "$out" | tail -n 3 | tr '\n' ' ')"; fi
+}
+push() { export DODOTUX_EVENT=push DODOTUX_FROM="$1" DODOTUX_TO="$2" DODOTUX_FORK=false; }
+
+fresh; add docs/a.md "plain" "docs: add a"
+push "$base" HEAD; secret=$words; expect "a clean push goes through, saying how many words" 0 "2 words loaded"
+fresh; add docs/a.md "a Zebrafinch" "docs: add a"
+push "$base" HEAD; secret=$words; expect "a word in the tree: refused, the word not printed" 1 "docs/a.md:1"
+fresh; add docs/a.md "plain" "docs: add a for lyrebird"
+push "$base" HEAD; secret=$words; expect "a word in a pushed message: refused" 1 "(message)"
+fresh; add docs/a.md "plain" "docs: add a"
+git -C "$r" -c user.name="Lyrebird" -c user.email=test@example.org commit -q --allow-empty -m "docs: nothing"
+push "$base" HEAD; secret=$words; expect "a word in a pushed author: refused" 1 "(author and committer)"
+fresh; add docs/a.md "a zebrafinch" "docs: add a"; git -C "$r" rm -q docs/a.md; gc commit -q -m "docs: drop a"
+push "$base" HEAD; secret=$words; expect "a word added and removed within the push: refused" 1 "(added lines)"
+fresh; add docs/a.md "a zebrafinch" "docs: add a"; git -C "$r" rm -q docs/a.md; gc commit -q -m "docs: drop a"
+add docs/b.md "plain" "docs: add b"
+push "$(git -C "$r" rev-parse HEAD~1)" HEAD; secret=$words; expect "only the pushed commits: an older word is not this push's" 0
+fresh; add docs/a.md "a zebrafinch" "docs: add a"; git -C "$r" rm -q docs/a.md; gc commit -q -m "docs: drop a"
+push "$zero" HEAD; secret=$words; expect "a new branch: its commits beyond origin/main" 1 "(added lines)"
+fresh; add site/ru/a.md "$cyr" "docs: add a"
+push "$base" HEAD; secret=$words; expect "Cyrillic where checks.conf allows it: goes through" 0
+fresh; add docs/a.md "plain" "docs: add a"
+push "$base" HEAD; secret=; expect "a push without the secret: refused" 1 "NOT checked"
+export DODOTUX_EVENT=workflow_dispatch DODOTUX_FROM='' DODOTUX_TO=HEAD DODOTUX_FORK=false
+secret=; expect "a manual run without the secret: refused" 1 "NOT checked"
+export DODOTUX_EVENT=pull_request DODOTUX_FROM="$base" DODOTUX_TO=HEAD DODOTUX_FORK=true
+secret=; expect "a pull request from a fork without the secret: goes through, saying it skipped the words" 0 "SKIPPED the forbidden words"
+fresh; add docs/a.md "text with $cyr" "docs: add a"
+export DODOTUX_EVENT=pull_request DODOTUX_FROM="$base" DODOTUX_TO=HEAD DODOTUX_FORK=true
+secret=; expect "a pull request from a fork: Cyrillic still refused" 1 "Cyrillic"
+export DODOTUX_EVENT=pull_request DODOTUX_FROM="$base" DODOTUX_TO=HEAD DODOTUX_FORK=false
+secret=; expect "a pull request from this repository without the secret: refused" 1 "NOT checked"
+fresh; add docs/a.md "plain" "docs: add a"
+push "$base" HEAD; secret='not base64!'; expect "a secret that is not base64: could not check" 2 "not base64"
+secret=$(printf '# a comment only\n' | base64 | tr -d '\n'); expect "a secret without words: could not check" 2 "holds no words"
+
+echo "== $failures failed"
+[ "$failures" = 0 ]

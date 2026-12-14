@@ -11,11 +11,13 @@ docs/shell.md
 tools/check-core.sh
 tools/check-text.sh
 tools/checks-conf.sh
+tools/ci-forbidden-words.sh
 tools/core-files
 tools/needles.py
 tools/setup-clone.sh
 tools/shellcheck-all.sh
 tools/sync-core.sh
+tools/test-ci-forbidden-words.sh
 tools/test-hooks.sh
 tools/test-needles.sh
 tools/test-setup-clone.sh

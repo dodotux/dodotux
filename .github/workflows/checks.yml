@@ -5,8 +5,10 @@
 # calls it with `uses: ./.github/workflows/checks.yml` and `secrets: inherit`, so its run is part of that
 # lint run and a release that waits for a green lint.yml waits for it too. CI is the copy of the hooks
 # that cannot be left unwired on a fresh clone: shellcheck over every script (tools/shellcheck-all.sh
-# owns the list), the text rules (tools/check-text.sh, with the paths checks.conf allows), a secret scan
-# of the history, and the tests of the hooks and of the needle runner. Tools are pinned to the versions
+# owns the list), the text rules with the forbidden words from the organisation's secret
+# (tools/ci-forbidden-words.sh: the tree and the commits of the event), a secret scan of the history, the
+# pin of the core (tools/check-core.sh against the source at the pinned commit), and the tests of the
+# core's scripts. Tools are pinned to the versions
 # developers run: shellcheck's codes change between versions.
 name: checks
 
@@ -40,8 +42,15 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: shellcheck
         run: tools/shellcheck-all.sh
-      - name: Text rules
-        run: tools/check-text.sh
+      - name: Text rules, with the forbidden words from the secret
+        env:
+          # The words in base64 on one line (docs/checks.md); GitHub gives a fork's pull request none.
+          DODOTUX_FORBIDDEN_WORDS: ${{ secrets.DODOTUX_FORBIDDEN_WORDS }}
+          DODOTUX_EVENT: ${{ github.event_name }}
+          DODOTUX_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          DODOTUX_FROM: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          DODOTUX_TO: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: tools/ci-forbidden-words.sh
       - name: Secrets in the history
         run: gitleaks git --redact --no-banner .
       - name: Tests of the git hooks
@@ -52,6 +61,8 @@ jobs:
         run: tools/test-setup-clone.sh
       - name: Tests of bringing the core
         run: tools/test-sync-core.sh
+      - name: Tests of the forbidden words in CI
+        run: tools/test-ci-forbidden-words.sh
       - name: The commit the core is pinned to
         id: pin
         run: |
