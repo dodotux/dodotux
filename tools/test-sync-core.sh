@@ -24,10 +24,18 @@ unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_C
 export DODOTUX_HOOK_TEST=1
 export DODOTUX_IN_TEST="${DODOTUX_IN_TEST:-} tools/test-sync-core.sh"
 gc() { d=$1; shift; git -C "$d" -c user.name=test -c user.email=test@example.org -c commit.gpgsign=false "$@"; }
+# <dir>: a throwaway repository with a committer of its own: tools/sync-core.sh commits in it with plain
+# git, and CI has no identity of its own.
+init() {
+	git init -q "$1"
+	git -C "$1" config user.name test
+	git -C "$1" config user.email test@example.org
+	git -C "$1" config commit.gpgsign false
+}
 
 # The source: the core of this tree and checks.conf saying it is the source; its remote's dev holds it.
 src=$work/src
-git init -q "$src"
+init "$src"
 grep -v -e '^#' -e '^[[:space:]]*$' "$root/tools/core-files" | while IFS= read -r f; do
 	mkdir -p "$src/$(dirname "$f")" && cp -p "$root/$f" "$src/$f"
 done
@@ -45,7 +53,7 @@ n=0
 target() {
 	n=$((n + 1))
 	t=$work/target$n
-	git init -q "$t"
+	init "$t"
 	printf 'zebrafinch\n' >"$t/.git/info/forbidden-words"
 	printf '# the target\n' >"$t/checks.conf"
 	printf 'a target\n' >"$t/README"
