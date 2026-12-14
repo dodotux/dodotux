@@ -10,6 +10,8 @@
 # Usage: tools/checks-conf.sh KEY   print the values of KEY, one per line (none: prints nothing)
 # Keys:  cyrillic-allowed <path prefix>   Cyrillic is allowed in files under it
 #        core-source yes                  this repository is the source of the core
+#        own-part yes                     this repository has a part of its own,
+#                                         .githooks/pre-commit-repo: a commit without it is refused
 # Exit: 0 read, 2 could not: no checks.conf, a malformed line, an unknown key or value, a bad usage.
 set -eu
 export LC_ALL=C
@@ -17,7 +19,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 conf=$root/checks.conf
 die() { echo "checks-conf: $*" >&2; exit 2; }
 [ "$#" = 1 ] || die "usage: tools/checks-conf.sh KEY"
-case $1 in cyrillic-allowed | core-source) ;; *) die "no such key: $1" ;; esac
+case $1 in cyrillic-allowed | core-source | own-part) ;; *) die "no such key: $1" ;; esac
 [ -f "$conf" ] || die "no checks.conf at the top of the repository: nothing that reads it was checked (docs/checks.md)"
 tab=$(printf '\t')
 n=0
@@ -31,7 +33,7 @@ while IFS= read -r line || [ -n "$line" ]; do
 	[ "$key" != "$line" ] && [ -n "$value" ] || die "checks.conf:$n: not '<key> <value>': $line"
 	case $key in
 	cyrillic-allowed) ;;
-	core-source) [ "$value" = yes ] || die "checks.conf:$n: core-source takes only yes: $line" ;;
+	core-source | own-part) [ "$value" = yes ] || die "checks.conf:$n: $key takes only yes: $line" ;;
 	*) die "checks.conf:$n: unknown key $key (docs/checks.md lists the keys)" ;;
 	esac
 	if [ "$key" = "$1" ]; then out="$out$value

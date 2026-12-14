@@ -85,5 +85,25 @@ fresh; add docs/a.md "plain" "docs: add a"
 push "$base" HEAD; secret='not base64!'; expect "a secret that is not base64: could not check" 2 "not base64"
 secret=$(printf '# a comment only\n' | base64 | tr -d '\n'); expect "a secret without words: could not check" 2 "holds no words"
 
+fresh; add docs/a.md "plain" "docs: add a"
+export DODOTUX_EVENT=pull_request DODOTUX_FROM="$base" DODOTUX_TO=HEAD DODOTUX_FORK=true
+secret=; expect "a fork's pull request leaves the clone's config as it was" 0 "SKIPPED the forbidden words"
+if git -C "$r" config --get dodotux.forbiddenWords >/dev/null; then bad "the opt-out is not written to the clone's config"
+else ok "the opt-out is not written to the clone's config"; fi
+fresh; add docs/a.md "plain" "docs: add a"
+printf 'other\n' >"$r/.git/info/forbidden-words"
+push "$base" HEAD; secret=$words; expect "a word list already in the clone: could not, and left as it was" 2 "already here"
+if [ "$(cat "$r/.git/info/forbidden-words")" = other ]; then ok "a word list already in the clone is not overwritten"
+else bad "a word list already in the clone is not overwritten"; fi
+fresh; add "docs/::warning::x.md" "a zebrafinch" "docs: add a"
+push "$base" HEAD; secret=$words
+out=$(cd "$r" && GITHUB_ACTIONS=true DODOTUX_FORBIDDEN_WORDS=$secret sh tools/ci-forbidden-words.sh 2>&1) && rc=0 || rc=$?
+tok=$(printf '%s\n' "$out" | sed -n 's/^::stop-commands::\([0-9a-f]\{32\}\)$/\1/p')
+first=$(printf '%s\n' "$out" | grep -n -m 1 '::warning::' | cut -d: -f1)
+start=$(printf '%s\n' "$out" | grep -n -m 1 '^::stop-commands::' | cut -d: -f1)
+if [ "$rc" = 1 ] && [ -n "$tok" ] && [ -n "$first" ] && [ "$start" -lt "$first" ] && printf '%s\n' "$out" | grep -qx "::$tok::"; then
+	ok "in GitHub Actions, commands stop before any file name is printed"
+else bad "in GitHub Actions, commands stop before any file name is printed (exit $rc): $(printf '%s' "$out" | head -n 3 | tr '\n' ' ')"; fi
+
 echo "== $failures failed"
 [ "$failures" = 0 ]

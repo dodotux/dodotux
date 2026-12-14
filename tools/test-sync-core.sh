@@ -82,6 +82,11 @@ check --against "$src"
 if [ "$rc" = 0 ]; then ok "the copy matches its source at the pinned commit"; else bad "the copy matches its source at the pinned commit (exit $rc): $out"; fi
 sync
 if [ "$rc" = 0 ] && said "already has the core"; then ok "nothing new: no commit"; else bad "nothing new: no commit (exit $rc): $out"; fi
+# The core's own hook tests, in a repository that holds a copy and no part of its own. Inside them the
+# tests of bringing the core are stand-ins, so they may run with no mark of this test.
+out=$(cd "$t" && env -u DODOTUX_HOOK_TEST -u DODOTUX_IN_TEST sh tools/test-hooks.sh 2>&1) && rc=0 || rc=$?
+if [ "$rc" = 0 ] && said "== 0 failed"; then ok "the hook tests pass in a copy of the core"
+else bad "the hook tests pass in a copy of the core (exit $rc): $(printf '%s\n' "$out" | grep '^FAIL' | head -n 3 | tr '\n' ' ')"; fi
 
 git -C "$t" config core.hooksPath .githooks
 printf '# an edit\n' >>"$t/tools/check-text.sh" && git -C "$t" add tools/check-text.sh
@@ -142,6 +147,33 @@ sync
 if [ "$rc" = 0 ] && [ ! -e "$t/tools/test-needles.sh" ] && sh "$t/tools/check-core.sh" >/dev/null 2>&1; then
 	ok "a file the core no longer lists leaves the copy"
 else bad "a file the core no longer lists leaves the copy (exit $rc): $out"; fi
+
+target
+ln -s "$t" "$work/link$n"
+out=$(sh "$src/tools/sync-core.sh" "$work/link$n" 2>&1) && rc=0 || rc=$?
+if [ "$rc" = 0 ] && [ -f "$t/.core/source" ]; then ok "a target reached through a symbolic link takes the core"
+else bad "a target reached through a symbolic link takes the core (exit $rc): $out"; fi
+
+target
+mkdir -p "$t/docs" && printf 'notes of mine\n' >"$t/docs/shell.md"
+sync
+if [ "$rc" = 1 ] && said "is there and not tracked" && [ "$(cat "$t/docs/shell.md")" = "notes of mine" ]; then
+	ok "an untracked file at a core path in the target: refused, kept"
+else bad "an untracked file at a core path in the target: refused, kept (exit $rc): $out"; fi
+rm -f "$t/docs/shell.md"
+sync
+printf '# mine\n' >>"$t/docs/shell.md"
+gc "$src" commit -q --allow-empty --no-verify -m "chore: nothing" && gc "$src" push -q origin HEAD:dev && gc "$src" fetch -q origin
+sync
+if [ "$rc" = 1 ] && said "has uncommitted changes" && tail -n 1 "$t/docs/shell.md" | grep -qx '# mine'; then
+	ok "an edited core file in the target: refused, kept"
+else bad "an edited core file in the target: refused, kept (exit $rc): $out"; fi
+git -C "$t" checkout -q -- docs/shell.md
+cp "$src/checks.conf" "$work/conf" && printf 'core-source maybe\n' >"$src/checks.conf"
+sync
+if [ "$rc" = 2 ] && said "could not read checks.conf"; then ok "a source whose checks.conf cannot be read: could not, not refused"
+else bad "a source whose checks.conf cannot be read: could not, not refused (exit $rc): $out"; fi
+cp "$work/conf" "$src/checks.conf"
 
 target
 printf 'core-source yes\n' >"$t/checks.conf"

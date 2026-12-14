@@ -24,6 +24,8 @@
 # skipped with a line saying so (docs/checks.md).
 set -eu
 export LC_ALL=C
+# A file name is a name, never a pathspec (":(glob)x", "*"): every path below is meant literally.
+export GIT_LITERAL_PATHSPECS=1
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 command -v git >/dev/null || { echo "check-text: git is missing: checked nothing" >&2; exit 2; }
@@ -32,33 +34,58 @@ cyr=$(printf '[\320\321][\200-\277]')
 found=0
 
 # One file: <name to print> <Cyrillic allowed: yes|no> <path of its text>. Runs in this shell, never
-# at the end of a pipe: a pipe would run it in a subshell, and what it found would be lost.
+# at the end of a pipe: a pipe would run it in a subshell, and what it found would be lost. Only the
+# label and the line numbers are printed, never the line: the output may go to a public CI log.
 check() {
 	if [ "$2" = no ]; then
-		# grep -I skips binary content; exit 1 means "no match", 2 "could not read".
+		# grep -I skips binary content, where bytes of Cyrillic letters occur by chance; exit 1 means
+		# "no match", 2 "could not read".
 		rc=0; grep -I -n -- "$cyr" "$3" >"$hit" || rc=$?
 		[ "$rc" -le 1 ] || { echo "check-text: could not read $1" >&2; exit 2; }
-		if [ -s "$hit" ]; then sed "s|^\([0-9]*\):.*|$1:\1   <- Cyrillic outside the paths checks.conf allows|" "$hit"; found=1; fi
+		if [ -s "$hit" ]; then report "$1" "Cyrillic outside the paths checks.conf allows"; fi
 	fi
 	if [ -n "$patterns" ]; then
-		rc=0; grep -I -n -i -F -f "$patterns" "$3" >"$hit" || rc=$?
+		# -a: a word in binary content (an image's text chunk, a file with one NUL byte) is published too.
+		rc=0; grep -a -n -i -F -f "$patterns" "$3" >"$hit" || rc=$?
 		[ "$rc" -le 1 ] || { echo "check-text: could not read $1" >&2; exit 2; }
-		if [ -s "$hit" ]; then sed "s|^\([0-9]*\):.*|$1:\1   <- a word from the local forbidden list|" "$hit"; found=1; fi
+		if [ -s "$hit" ]; then report "$1" "a word from the local forbidden list"; fi
 	fi
 	return 0
 }
+# <label> <why>: one line per line number in $hit.
+report() {
+	found=1
+	cut -d: -f1 "$hit" | while IFS= read -r n; do printf '%s:%s   <- %s\n' "$1" "$n" "$2"; done
+}
+# <path>: the path as it may be printed: a name that holds a forbidden word is not printed (the word
+# would reach a public log); it is named by its place in the list being checked.
+shown() {
+	if [ -n "$patterns" ] && printf '%s\n' "$1" | grep -q -a -i -F -f "$patterns"; then
+		printf 'a file whose name holds a forbidden word (number %s of the files checked)' "$count"
+	else printf '%s' "$1"; fi
+}
+# <list0> <list>: the NUL-separated names as lines; a name that holds a newline cannot be read as a
+# line, so nothing is checked (docs/shell.md rule 22).
+lines() {
+	if [ "$(tr -cd '\n' <"$1" | wc -c | tr -d ' ')" != 0 ]; then
+		echo "check-text: a file name holds a newline: checked nothing (docs/shell.md rule 22)" >&2
+		exit 2
+	fi
+	tr '\0' '\n' <"$1" >"$2"
+}
 
-work=$(mktemp -d "${TMPDIR:-/tmp}/check-text.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/check-text.XXXXXX") || { echo "check-text: cannot make a work directory: checked nothing" >&2; exit 2; }
 trap 'rm -rf "$work"' EXIT
 hit=$work/hit
 # The prefixes under which Cyrillic is allowed, one per line; a checks.conf that cannot be read checks nothing.
 "$root/tools/checks-conf.sh" cyrillic-allowed >"$work/cyr-allowed" ||
 	{ echo "check-text: could not read checks.conf (above): checked nothing" >&2; exit 2; }
-# A file's name is published as much as its text: <name to print> <path>.
+# A file's name is published as much as its text: <label prefix> <path>.
 name() {
 	printf '%s\n' "$2" >"$work/name"
 	check "$1 (its name)" "$(cyr_allowed "$2")" "$work/name"
 }
+count=0
 cyr_allowed() {
 	while IFS= read -r p; do
 		case $1 in "$p"*) echo yes; return 0 ;; esac
@@ -67,7 +94,14 @@ cyr_allowed() {
 }
 patterns=
 if [ -s "$words" ]; then
-	grep -v -e '^#' -e '^[[:space:]]*$' "$words" >"$work/words" || true
+	# A word is its line without the blanks around it, CR among them: a list saved with CRLF or a
+	# trailing space would otherwise match nothing, in silence.
+	sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' "$words" | grep -v -e '^#' -e '^$' >"$work/words" || true
+	# grep -i folds only ASCII letters under LC_ALL=C: a word of other letters would miss its other cases.
+	if grep -q '[^ -~]' "$work/words"; then
+		echo "check-text: a word of the list holds a letter outside ASCII, whose other cases grep cannot match: checked nothing; write it in ASCII (docs/checks.md)" >&2
+		exit 2
+	fi
 	[ -s "$work/words" ] && patterns=$work/words
 fi
 if [ -z "$patterns" ]; then
@@ -87,22 +121,28 @@ case ${1:-} in
 	check "commit message" no "$f"
 	;;
 --staged)
-	git diff --cached --name-only --diff-filter=ACMR -z >"$work/list0" ||
+	# T: a link that became a file (or back) is new text as much as an added file.
+	git diff --cached --name-only --diff-filter=ACMRT -z >"$work/list0" ||
 		{ echo "check-text: could not list the staged files" >&2; exit 2; }
-	tr '\0' '\n' <"$work/list0" >"$work/list"
+	lines "$work/list0" "$work/list"
 	while IFS= read -r f; do
-		git show ":$f" >"$work/blob" || { echo "check-text: could not read $f from the index" >&2; exit 2; }
-		name "$f" "$f"
-		check "$f" "$(cyr_allowed "$f")" "$work/blob"
+		count=$((count + 1))
+		# :0:<path> is the staged blob of exactly that path, whatever colons the name holds.
+		git show ":0:$f" >"$work/blob" || { echo "check-text: could not read $(shown "$f") from the index" >&2; exit 2; }
+		label=$(shown "$f")
+		name "$label" "$f"
+		check "$label" "$(cyr_allowed "$f")" "$work/blob"
 	done <"$work/list"
 	;;
 '')
 	git ls-files -z >"$work/list0" || { echo "check-text: could not list the files" >&2; exit 2; }
-	tr '\0' '\n' <"$work/list0" >"$work/list"
+	lines "$work/list0" "$work/list"
 	while IFS= read -r f; do
-		name "$f" "$f"
+		count=$((count + 1))
+		label=$(shown "$f")
+		name "$label" "$f"
 		[ -f "$f" ] || continue
-		check "$f" "$(cyr_allowed "$f")" "$f"
+		check "$label" "$(cyr_allowed "$f")" "$f"
 	done <"$work/list"
 	;;
 --commits)
@@ -120,16 +160,19 @@ case ${1:-} in
 			{ echo "check-text: could not read the author of commit $c" >&2; exit 2; }
 		check "commit $short (author and committer)" no "$work/blob"
 		parent=$(git rev-parse -q --verify "$c^1") || parent=$empty
-		git diff --no-renames --name-only --diff-filter=ACMR -z "$parent" "$c" >"$work/list0" ||
+		git diff --no-renames --name-only --diff-filter=ACMRT -z "$parent" "$c" >"$work/list0" ||
 			{ echo "check-text: could not list the files of commit $c" >&2; exit 2; }
-		tr '\0' '\n' <"$work/list0" >"$work/list"
+		lines "$work/list0" "$work/list"
 		while IFS= read -r f; do
-			git diff --no-ext-diff --no-textconv --no-color --no-renames -U0 "$parent" "$c" -- "$f" >"$work/diff" ||
-				{ echo "check-text: could not read what commit $c adds to $f" >&2; exit 2; }
+			count=$((count + 1))
+			label=$(shown "$f")
+			# --text: an attribute (-diff, binary) must not turn the added lines into "Binary files differ".
+			git diff --text --no-ext-diff --no-textconv --no-color --no-renames -U0 "$parent" "$c" -- "$f" >"$work/diff" ||
+				{ echo "check-text: could not read what commit $c adds to $label" >&2; exit 2; }
 			# Added lines are the "+" lines after the first hunk header; the "+++" line before it names the file.
 			awk '/^@@/ { h = 1; next } h && /^\+/ { print substr($0, 2) }' "$work/diff" >"$work/blob"
-			name "commit $short $f" "$f"
-			check "commit $short $f (added lines)" "$(cyr_allowed "$f")" "$work/blob"
+			name "commit $short $label" "$f"
+			check "commit $short $label (added lines)" "$(cyr_allowed "$f")" "$work/blob"
 		done <"$work/list"
 	done <"$work/commits"
 	;;

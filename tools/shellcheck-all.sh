@@ -19,7 +19,7 @@ list() {
 		[ -f "$f" ] || continue
 		case $f in
 		*.sh) echo "$f" ;;
-		*) head -n 1 "$f" 2>/dev/null | grep -Eq '^#!.*(/|env )(ba|da)?sh( |$)' && echo "$f" || true ;;
+		*) head -n 1 "$f" 2>/dev/null | grep -Eq '^#!.*(/|env (-S )?)(ba|da)?sh( |$)' && echo "$f" || true ;;
 		esac
 	done
 }
@@ -28,8 +28,9 @@ command -v git >/dev/null || { echo "shellcheck-all: git is missing: could not l
 files=$(list)
 if [ "${1:-}" = --list ]; then printf '%s\n' "$files"; exit 0; fi
 [ -n "$files" ] || { echo "shellcheck-all: found no shell scripts: checked nothing" >&2; exit 2; }
-# Named through a variable so tools/test-hooks.sh can point it at a missing binary.
+# Named through a variable so tools/test-hooks.sh can point it at a missing binary; a replacement says so.
 shellcheck=${DODOTUX_SHELLCHECK:-shellcheck}
+[ -z "${DODOTUX_SHELLCHECK:-}" ] || echo "shellcheck-all: shellcheck is replaced by '$DODOTUX_SHELLCHECK' (DODOTUX_SHELLCHECK)" >&2
 if ! command -v "$shellcheck" >/dev/null; then
 	echo "shellcheck-all: shellcheck is missing: checked NOTHING. Install it (Debian: apt install shellcheck)." >&2
 	exit 2

@@ -20,7 +20,8 @@ set -eu
 export LC_ALL=C
 die() { echo "setup-clone: $*" >&2; exit 2; }
 no() { echo "setup-clone: $*" >&2; exit 1; }
-root=$(cd "$(dirname "$0")/.." && pwd)
+# -P: git names the top by its physical path (on macOS $TMPDIR is under /var, a link to /private/var).
+root=$(cd "$(dirname "$0")/.." && pwd -P)
 cd "$root"
 command -v git >/dev/null || die "git is missing: set up nothing"
 listed=1
@@ -77,12 +78,12 @@ if [ -f "$extra" ]; then
 	echo "setup-clone: $n line(s) of $extra added to .git/info/exclude"
 fi
 
-"$hook_tests" >"${TMPDIR:-/tmp}/setup-clone.$$" 2>&1 && rc=0 || rc=$?
-tail -n 1 "${TMPDIR:-/tmp}/setup-clone.$$"
+log=$(mktemp "${TMPDIR:-/tmp}/setup-clone.XXXXXX") || die "cannot make a file for the log: the hook tests did NOT run"
+trap 'rm -f "$log"' EXIT
+"$hook_tests" >"$log" 2>&1 && rc=0 || rc=$?
+tail -n 1 "$log"
 if [ "$rc" != 0 ]; then
-	grep '^FAIL' "${TMPDIR:-/tmp}/setup-clone.$$" >&2 || true
-	rm -f "${TMPDIR:-/tmp}/setup-clone.$$"
+	grep '^FAIL' "$log" >&2 || true
 	no "the hook tests failed (above, exit $rc): the hooks are on, but do not trust them until $hook_tests ends with 0 failed"
 fi
-rm -f "${TMPDIR:-/tmp}/setup-clone.$$"
 echo "setup-clone: done"

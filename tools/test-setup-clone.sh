@@ -107,5 +107,11 @@ if [ "$rc" = 2 ] && [ -z "$(git -C "$c" config core.hooksPath)" ] && [ ! -e "$li
 	ok "not at the top of a clone: could not, and changed nothing in the clone around it"
 else bad "not at the top of a clone: could not, and changed nothing in the clone around it (exit $rc): $out"; fi
 
+fresh; machine_list zebrafinch
+ln -s "$c" "$work/link$n"
+out=$(sh "$work/link$n/tools/setup-clone.sh" 2>&1) && rc=0 || rc=$?
+if [ "$rc" = 0 ] && linked; then ok "a clone reached through a symbolic link is set up"
+else bad "a clone reached through a symbolic link is set up (exit $rc): $out"; fi
+
 echo "== $failures failed"
 [ "$failures" = 0 ]

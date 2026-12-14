@@ -43,8 +43,9 @@ if [ -z "${DODOTUX_FROM_INDEX:-}" ]; then
 fi
 snap=$DODOTUX_FROM_INDEX
 unset DODOTUX_FROM_INDEX
-# Named through a variable so tools/test-hooks.sh can point it at a missing binary.
+# Named through a variable so tools/test-hooks.sh can point it at a missing binary; a replacement says so.
 gitleaks=${DODOTUX_GITLEAKS:-gitleaks}
+[ -z "${DODOTUX_GITLEAKS:-}" ] || echo "pre-commit: gitleaks is replaced by '$DODOTUX_GITLEAKS' (DODOTUX_GITLEAKS)" >&2
 blocked=0
 refuse() { echo "pre-commit: $*" >&2; blocked=1; }
 stop() { echo "pre-commit: $*" >&2; echo "pre-commit: commit refused" >&2; exit 1; }
@@ -123,8 +124,8 @@ core_test() {
 }
 core_test "the needle runner's tests" tools/test-needles.sh tools/needles.py tools/test-needles.sh
 core_test "the tests of setting up a clone" tools/test-setup-clone.sh tools/setup-clone.sh tools/test-setup-clone.sh
-core_test "the tests of bringing the core" tools/test-sync-core.sh tools/sync-core.sh tools/check-core.sh tools/core-files tools/test-sync-core.sh
-core_test "the tests of the forbidden words in CI" tools/test-ci-forbidden-words.sh tools/ci-forbidden-words.sh tools/check-text.sh tools/test-ci-forbidden-words.sh
+core_test "the tests of bringing the core" tools/test-sync-core.sh tools/sync-core.sh tools/check-core.sh tools/checks-conf.sh tools/core-files tools/test-sync-core.sh
+core_test "the tests of the forbidden words in CI" tools/test-ci-forbidden-words.sh tools/ci-forbidden-words.sh tools/check-text.sh tools/checks-conf.sh tools/test-ci-forbidden-words.sh
 
 # 5. The check core as this commit holds it.
 GIT_WORK_TREE=$snap sh "$snap/tools/check-core.sh" >/dev/null 2>"$logs/core" && rc=0 || rc=$?
@@ -143,7 +144,16 @@ if [ -f "$snap/.githooks/pre-commit-repo" ]; then
 	*) refuse "the repository's own checks could not run (exit $rc): .githooks/pre-commit-repo" ;;
 	esac
 else
-	echo "pre-commit: .githooks/pre-commit-repo is not in this commit: the repository has no checks of its own" >&2
+	# checks.conf as the commit holds it says whether there must be a part: a commit that drops the part
+	# also drops own-part from checks.conf, in plain sight.
+	part=$(GIT_WORK_TREE=$snap sh "$snap/tools/checks-conf.sh" own-part) && rc=0 || rc=$?
+	if [ "$rc" != 0 ]; then
+		refuse "could not read checks.conf (exit $rc): the repository's own checks were NOT run"
+	elif [ -n "$part" ]; then
+		refuse ".githooks/pre-commit-repo is not in this commit, and checks.conf says the repository has a part of its own (own-part yes): its checks were NOT run"
+	else
+		echo "pre-commit: .githooks/pre-commit-repo is not in this commit: the repository has no checks of its own" >&2
+	fi
 fi
 
 [ "$blocked" = 0 ] || { echo "pre-commit: commit refused" >&2; exit 1; }

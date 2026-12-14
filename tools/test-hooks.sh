@@ -25,7 +25,15 @@ bad() { echo "FAIL $*"; failures=$((failures + 1)); }
 git init -q "$r"
 cp -r "$root/.githooks" "$root/tools" "$r/"
 cp "$root/.shellcheckrc" "$r/" 2>/dev/null || true
-cp "$root/checks.conf" "$r/"
+# The repository's own checks.conf, with the throwaway repository as the source of the core in every
+# repository: its cases put stand-ins in place of core files, which a copy's pin would refuse. How a copy
+# keeps its pin is tested by tools/test-sync-core.sh.
+# The core's cases also expect Cyrillic allowed under site/ru/, as the monorepo has it.
+{
+	grep -v -e '^core-source ' -e '^cyrillic-allowed site/ru/$' "$root/checks.conf" || true
+	echo 'core-source yes'
+	echo 'cyrillic-allowed site/ru/'
+} >"$r/checks.conf"
 # The rest of the check core, which the pre-commit hook asks for (tools/check-core.sh).
 grep -v -e '^#' -e '^[[:space:]]*$' "$root/tools/core-files" | while IFS= read -r f; do
 	[ -e "$r/$f" ] || { mkdir -p "$r/$(dirname "$f")" && cp -p "$root/$f" "$r/$f"; }
@@ -103,7 +111,8 @@ put docs/b.md "text with $cyr"
 commit "Cyrillic outside site/ru/ refused" fail "docs: add b"
 put site/ru/b.md "text with $cyr"
 commit "Cyrillic in site/ru/ goes through" pass "docs: add b"
-put checks.conf "$(printf 'cyrillic-allowed site/ru/\ncyrillic-allowed po/\ncore-source yes\n')"
+# The repository's own checks.conf and one more prefix, so a copy stays a copy and the source the source.
+put checks.conf "$(cat checks.conf; printf 'cyrillic-allowed po/\n')"
 put po/ru.po "msgstr $cyr"
 commit "a second prefix in checks.conf allows Cyrillic there" pass "chore: a translation"
 put checks.conf "$(printf '# settings\ncyrillic-alowed site/ru/\n')"
@@ -113,6 +122,9 @@ commit "a line of checks.conf with two values refused" fail "chore: two values o
 put checks.conf "cyrillic-allowed"
 commit "a key without a value in checks.conf refused" fail "chore: a key alone" "not '<key> <value>'"
 put checks.conf "core-source no"
+out=$(sh tools/check-text.sh 2>&1) && rc=0 || rc=$?
+if [ "$rc" = 2 ] && printf '%s' "$out" | grep -q 'could not read checks.conf'; then ok "check-text with a checks.conf it cannot read: checked nothing (exit 2)"
+else bad "check-text with a checks.conf it cannot read: checked nothing (exit 2) (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
 commit "core-source other than yes refused" fail "chore: core-source no" "core-source takes only yes"
 git rm -q --ignore-unmatch checks.conf
 put docs/i.md "plain"
@@ -131,6 +143,9 @@ commit "a shell warning refused" fail "chore: add bad"
 # shellcheck disable=SC2016 # the test scripts are text; $1 must stay literal
 put tools/good.sh "$(printf '#!/bin/sh\necho "$1"\n')"
 commit "a clean shell script goes through" pass "chore: add good"
+# shellcheck disable=SC2016 # the test scripts are text; $1 must stay literal
+put tools/env-s "$(printf '#!/usr/bin/env -S bash -e\necho $1\n')"
+commit "a script started by env -S with a warning: refused" fail "chore: add env-s"
 token=$(printf 'gh%s_%s' p "$(printf '%s' "Q7mK2vR9xT4nB8cW1zL6yH3jF5sD0aP" | cut -c1-30)abCDef")
 put config/f.txt "token = $token"
 commit "a secret refused" fail "chore: add f"
@@ -142,6 +157,52 @@ put docs/g.md "fine"
 export DODOTUX_SHELLCHECK=no-such-shellcheck
 commit "shellcheck missing: refused" fail "docs: add g"
 export DODOTUX_SHELLCHECK="$work/shellcheck"
+echo "== the text rules: what review round 1 found"
+ln -s a.md docs/link.md && git add docs/link.md && git commit -q --no-verify -m "docs: a link"
+rm docs/link.md && put docs/link.md "a zebrafinch"
+commit "a link that becomes a file with a word: refused" fail "docs: the link becomes a file"
+printf 'plain\nzebrafinch\0tail\n' >docs/nul.txt && git add docs/nul.txt
+commit "a word in a file with a NUL byte: refused" fail "docs: add nul"
+put "$(printf 'docs/two\nlines.md')" "plain"
+commit "a file name with a newline: could not check, refused" fail "docs: add two lines" "a file name holds a newline"
+put x.md "plain"
+git commit -q --no-verify -m "docs: add x"
+put "0:x.md" "a zebrafinch"
+commit "a name that reads as a revision (0:path) is read as itself: refused" fail "docs: add a colon"
+put "docs/:(glob)y.md" "a zebrafinch"
+commit "a name that reads as a pathspec is read as itself: refused" fail "docs: add a glob"
+put "docs/zebrafinch-notes.md" "plain"
+out=$(git commit -q -m "docs: add notes" 2>&1) && rc=0 || rc=$?
+if [ "$rc" != 0 ] && printf '%s' "$out" | grep -q 'a file whose name holds a forbidden word' && ! printf '%s' "$out" | grep -qi zebrafinch; then
+	ok "a name with a forbidden word: refused, the name not printed"
+else bad "a name with a forbidden word: refused, the name not printed (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
+git reset -q --hard HEAD && git clean -qfd
+put "docs/a&b.md" "a zebrafinch here"
+out=$(git commit -q -m "docs: add ampersand" 2>&1) && rc=0 || rc=$?
+if [ "$rc" != 0 ] && ! printf '%s' "$out" | grep -qi zebrafinch; then ok "a name with & in it: refused, no line printed"
+else bad "a name with & in it: refused, no line printed (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
+git reset -q --hard HEAD && git clean -qfd
+# Put into a sed script as the replacement, this name runs "printf RAN%s 42" (the e flag) and prints
+# what it printed, RAN42, which the name itself does not hold.
+put "printf RAN%s 42|e;#" "a zebrafinch"
+out=$(git commit -q -m "docs: add sed" 2>&1) && rc=0 || rc=$?
+if [ "$rc" != 0 ]; then ok "a name that would be a sed command: refused"
+else bad "a name that would be a sed command: refused (exit $rc)"; fi
+if printf '%s' "$out" | grep -q RAN42; then bad "a name that would be a sed command runs nothing"
+else ok "a name that would be a sed command runs nothing"; fi
+git reset -q --hard HEAD && git clean -qfd
+list=$(git rev-parse --git-path info/forbidden-words)
+cp "$list" "$work/list"
+printf 'zebrafinch\r\n' >"$list"
+put docs/s.md "a zebrafinch"
+commit "a word list saved with CRLF still matches: refused" fail "docs: add s" "a word from the local forbidden list"
+printf '  zebrafinch  \n' >"$list"
+put docs/s.md "a zebrafinch"
+commit "a word with blanks around it still matches: refused" fail "docs: add s" "a word from the local forbidden list"
+printf 'zebrafinch\n%s\n' "$cyr" >"$list"
+put docs/s.md "plain"
+commit "a word outside ASCII in the list: could not check, refused" fail "docs: add s" "outside ASCII"
+cp "$work/list" "$list"
 echo "== the forbidden-word list: no list, no commit"
 list=$(git rev-parse --git-path info/forbidden-words)
 cp "$list" "$work/list"
@@ -217,6 +278,19 @@ GITLEAKS_CONFIG=$work/no-rules.toml commit "a secret refused, whatever GITLEAKS_
 put docs/m.md "plain"
 cp "$work/no-rules.toml" .gitleaks.toml
 commit "gitleaks settings in the working tree not as committed: refused" fail "docs: add m" ".gitleaks.toml in the working tree"
+put .gitleaks.toml '[extend]
+useDefault = true'
+git commit -q --no-verify -m "chore: gitleaks settings"
+put docs/m.md "plain"
+cp "$work/no-rules.toml" .gitleaks.toml
+commit "committed gitleaks settings edited in the working tree: refused" fail "docs: add m" ".gitleaks.toml in the working tree"
+git rm -q .gitleaks.toml && git commit -q --no-verify -m "chore: no gitleaks settings"
+put config/f3.txt "token = $token"
+GITLEAKS_CONFIG_TOML=$(cat "$work/no-rules.toml") commit "a secret refused, whatever GITLEAKS_CONFIG_TOML says" fail "chore: add f3"
+put docs/m.md "plain"
+DODOTUX_GITLEAKS=gitleaks commit "a replaced gitleaks is named" pass "docs: add m" "gitleaks is replaced by"
+put docs/m2.md "plain"
+DODOTUX_SHELLCHECK=shellcheck commit "a replaced shellcheck is named" pass "docs: add m2" "shellcheck is replaced by"
 # git commit -a and git commit <path> commit through an index of their own (GIT_INDEX_FILE).
 git cat-file -e HEAD:docs/a.md 2>/dev/null || bad "setup: docs/a.md is not in HEAD"
 git cat-file -e HEAD:docs/a.md 2>/dev/null && for how in -a docs/a.md; do
@@ -312,6 +386,41 @@ past docs/q8.md "plain" "docs: add q8"
 pushed "a new branch: only the commits the remote lacks are checked" pass feature
 pushed "a deleted branch publishes nothing: goes through" pass :feature
 git branch -q -D feature
+# Review round 1: what a push publishes besides branches of plain commits.
+git -c user.name=test tag -a v1 -m "release for zebrafinch"
+pushed "an annotated tag with a word in its message: refused" fail v1
+git tag -d v1 >/dev/null
+git -c user.name="Zebrafinch Fan" tag -a v2 -m "a release"
+pushed "an annotated tag with a word in its tagger: refused" fail v2
+git tag -d v2 >/dev/null
+git tag v3 "$(printf 'a zebrafinch\n' | git hash-object -w --stdin)"
+pushed "a tag of a blob: refused, nothing checks it" fail v3 "pushes a blob"
+git tag -d v3 >/dev/null
+git tag -a v4 -m "a release"
+pushed "a clean annotated tag goes through" pass v4
+ln -s q1.md docs/q-link.md && git add docs/q-link.md && git commit -q --no-verify -m "docs: a link"
+rm docs/q-link.md && put docs/q-link.md "a zebrafinch" && git commit -q --no-verify -m "docs: the link becomes a file"
+git rm -q docs/q-link.md && git commit -q --no-verify -m "docs: drop it"
+pushed "a link that became a file with a word, then gone, in one push: refused" fail "$trunk"
+past .gitattributes "*.md -diff" "chore: no diffs of markdown"
+past docs/q10.md "a zebrafinch" "docs: add q10"
+git rm -q docs/q10.md && git commit -q --no-verify -m "docs: drop q10"
+pushed "a word in a file .gitattributes keeps out of diffs: refused" fail "$trunk"
+# Pathspec magic is read only at the start of a path: the name is at the top, and added literally.
+printf 'a zebrafinch\n' >":(glob)q11.md" && git --literal-pathspecs add -- ":(glob)q11.md" && git commit -q --no-verify -m "docs: add q11"
+git --literal-pathspecs rm -q -- ":(glob)q11.md" && git commit -q --no-verify -m "docs: drop q11"
+pushed "a name that reads as a pathspec, added and removed in one push: refused" fail "$trunk"
+# A remote-tracking ref from another address: what the old remote had is not what the new one has.
+git init -q --bare "$work/other.git"
+past docs/q12.md "a zebrafinch" "docs: add q12"
+git push -q --no-verify origin "$trunk:refs/heads/private"
+git fetch -q origin
+git remote set-url origin "$work/other.git"
+out=$(git push -q origin "$trunk:refs/heads/fresh" 2>&1) && rc=0 || rc=$?
+if [ "$rc" != 0 ]; then ok "a stale remote-tracking ref counts for nothing at a new address: refused"
+else bad "a stale remote-tracking ref counts for nothing at a new address: refused (exit $rc)"; fi
+git remote set-url origin "$work/remote.git"
+git reset -q --hard "origin/$trunk"
 list=$(git rev-parse --git-path info/forbidden-words)
 mv "$list" "$work/list"
 past docs/q9.md "plain" "docs: add q9"
@@ -349,6 +458,10 @@ commit "the repository's part passes: goes through" pass "docs: passed by the pa
 printf '#!/bin/sh\nexit 3\n' >.githooks/pre-commit-repo && git add .githooks/pre-commit-repo
 commit "the repository's part cannot run: refused" fail "chore: a broken repository part" "could not run (exit 3)"
 git rm -q --ignore-unmatch .githooks/pre-commit-repo
+grep -qx 'own-part yes' checks.conf || { printf 'own-part yes\n' >>checks.conf && git add checks.conf; }
+commit "a commit without the repository part, which checks.conf says there is: refused" fail "chore: drop the part" "own-part yes"
+git rm -q --ignore-unmatch .githooks/pre-commit-repo
+grep -v '^own-part ' checks.conf >"$work/conf" && cat "$work/conf" >checks.conf && git add checks.conf
 out=$(git commit -q -m "chore: no repository part" 2>&1) && rc=0 || rc=$?
 if [ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'has no checks of its own'; then
 	ok "no repository part in the commit: goes through, saying so"

@@ -32,6 +32,18 @@ from=${DODOTUX_FROM:-}
 command -v git >/dev/null || die "git is missing: checked nothing"
 command -v base64 >/dev/null || die "base64 is missing: checked nothing"
 list=$(git rev-parse --git-path info/forbidden-words) || die "could not find .git/info"
+# CI's checkout has no list; one here is a developer's (often a link to the machine's list), which
+# writing the secret would overwrite.
+if [ -e "$list" ] || [ -L "$list" ]; then
+	die "$list is already here: this script runs in CI, on a checkout without a word list; checked nothing"
+fi
+# GitHub reads a line "::<command>::" of a step's output as a command: no file name may become one.
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+	stop=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+	[ "${#stop}" = 32 ] || die "no token to stop commands with: checked nothing"
+	echo "::stop-commands::$stop"
+fi
+optout=
 
 if [ -n "$secret" ]; then
 	umask 077
@@ -41,14 +53,21 @@ if [ -n "$secret" ]; then
 	echo "ci-forbidden-words: $n words loaded from the secret"
 elif [ "$event" = pull_request ] && [ "${DODOTUX_FORK:-}" = true ]; then
 	echo "ci-forbidden-words: SKIPPED the forbidden words: a pull request from a fork gets no secrets; the push to dev checks them"
-	git config dodotux.forbiddenWords none || die "could not say that the words are skipped"
+	# For the checks below only, never written to the clone's config.
+	optout=1
 else
 	echo "ci-forbidden-words: the secret DODOTUX_FORBIDDEN_WORDS is not set: the forbidden words were NOT checked (docs/checks.md)" >&2
 	exit 1
 fi
 
+# <args>: the text check, with the words skipped on purpose when there are none to check.
+text() {
+	if [ -n "$optout" ]; then
+		env GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=dodotux.forbiddenWords GIT_CONFIG_VALUE_0=none sh tools/check-text.sh "$@"
+	else sh tools/check-text.sh "$@"; fi
+}
 found=0
-sh tools/check-text.sh && rc=0 || rc=$?
+text && rc=0 || rc=$?
 case $rc in 0) ;; 1) found=1 ;; *) die "could not check the tree (exit $rc)" ;; esac
 
 # The commits the event brings. A sha of zeros or none: what the branch holds beyond origin/main.
@@ -61,8 +80,9 @@ else
 	die "no commit to start from: neither $from nor origin/main is here (fetch-depth: 0?)"
 fi
 echo "ci-forbidden-words: the commits $1"
-sh tools/check-text.sh --commits "$@" && rc=0 || rc=$?
+text --commits "$@" && rc=0 || rc=$?
 case $rc in 0) ;; 1) found=1 ;; *) die "could not check the commits $1 (exit $rc)" ;; esac
 
+[ -z "${stop:-}" ] || echo "::$stop::"
 [ "$found" = 0 ] || { echo "ci-forbidden-words: the lines above break the text rules" >&2; exit 1; }
 echo "ci-forbidden-words: clean"

@@ -18,15 +18,17 @@ die() { echo "sync-core: $*" >&2; exit 2; }
 # Only the two repositories named here: none of the caller's git variables may point at a third.
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
 no() { echo "sync-core: $*" >&2; exit 1; }
-root=$(cd "$(dirname "$0")/.." && pwd)
+# -P: git names the top by its physical path (on macOS $TMPDIR is under /var, a link to /private/var).
+root=$(cd "$(dirname "$0")/.." && pwd -P)
 cd "$root"
 [ "$#" = 1 ] || die "usage: tools/sync-core.sh TARGET"
 command -v git >/dev/null || die "git is missing: brought nothing"
 if command -v sha256sum >/dev/null; then sum() { sha256sum <"$1" | cut -d' ' -f1; }
 elif command -v shasum >/dev/null; then sum() { shasum -a 256 <"$1" | cut -d' ' -f1; }
 else die "neither sha256sum nor shasum is installed: brought nothing"; fi
-[ "$("$root/tools/checks-conf.sh" core-source)" = yes ] || no "this repository is not the source of the core (checks.conf: core-source yes): run it from the monorepo"
-target=$(cd "$1" 2>/dev/null && pwd) || die "no directory $1"
+src=$("$root/tools/checks-conf.sh" core-source) || die "could not read checks.conf (above): brought nothing"
+[ "$src" = yes ] || no "this repository is not the source of the core (checks.conf: core-source yes): run it from the monorepo"
+target=$(cd "$1" 2>/dev/null && pwd -P) || die "no directory $1"
 [ "$(git -C "$target" rev-parse --show-toplevel 2>/dev/null)" = "$target" ] || die "$target is not the top of a git clone"
 [ "$target" != "$root" ] || no "the target is this repository"
 
@@ -44,6 +46,14 @@ grep -v -e '^#' -e '^[[:space:]]*$' "$work/core-files" | sort -u >"$work/list" |
 # shellcheck disable=SC2046 # plain paths, one per line, checked by tools/check-core.sh
 git diff --quiet HEAD -- $(cat "$work/list") || no "core files differ from HEAD here (above: git status): commit them, push, and run this again"
 git -C "$target" diff --cached --quiet || no "$target has staged changes: commit or unstage them first"
+# A core path in the target that is not as its last commit has it (edited, or untracked) would be lost.
+while IFS= read -r f; do
+	if git -C "$target" ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then
+		git -C "$target" diff --quiet -- "$f" || no "$target/$f has uncommitted changes, which the core would overwrite: commit or drop them first"
+	elif [ -e "$target/$f" ] || [ -L "$target/$f" ]; then
+		no "$target/$f is there and not tracked, and the core would overwrite it: move it away first"
+	fi
+done <"$work/list"
 
 { echo "source $head"; } >"$work/source"
 while IFS= read -r f; do
