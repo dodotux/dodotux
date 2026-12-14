@@ -14,7 +14,10 @@
 #        tools/check-text.sh --message F  a commit message file, every line: `git commit -m` keeps
 #                                         lines starting with #, so they are checked too
 # Exit: 0 clean, 1 found something (printed as file:line), 2 could not check.
-# Binary files are skipped. Without a local word list that check is skipped, and says so.
+# Binary files are skipped. A clone without a word list (or with comments only) checks nothing and exits
+# 2: a skipped list would read as clean. A clone without a list on purpose says so,
+# `git config dodotux.forbiddenWords none` (tools/setup-clone.sh --no-word-list), and the words are
+# skipped with a line saying so (docs/checks.md).
 set -eu
 export LC_ALL=C
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -58,7 +61,16 @@ if [ -s "$words" ]; then
 	grep -v -e '^#' -e '^[[:space:]]*$' "$words" >"$work/words" || true
 	[ -s "$work/words" ] && patterns=$work/words
 fi
-[ -n "$patterns" ] || echo "check-text: SKIPPED the forbidden words: no list in $words" >&2
+if [ -z "$patterns" ]; then
+	# git config exits 1 for a key that is not set; anything else is an error, not "not set".
+	optout=$(git config --get dodotux.forbiddenWords) && rc=0 || rc=$?
+	case $rc:$optout in
+	0:none) echo "check-text: SKIPPED the forbidden words: this clone has no list on purpose (git config dodotux.forbiddenWords none)" >&2 ;;
+	0:*) echo "check-text: git config dodotux.forbiddenWords is '$optout'; only none is known: checked nothing" >&2; exit 2 ;;
+	1:) echo "check-text: no forbidden-word list in $words (or comments only): checked nothing. Run tools/setup-clone.sh; a clone that has no list on purpose: tools/setup-clone.sh --no-word-list (docs/checks.md)" >&2; exit 2 ;;
+	*) echo "check-text: could not read git config dodotux.forbiddenWords (exit $rc): checked nothing" >&2; exit 2 ;;
+	esac
+fi
 case ${1:-} in
 --message)
 	f=${2:?usage: tools/check-text.sh --message FILE}

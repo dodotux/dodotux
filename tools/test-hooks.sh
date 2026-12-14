@@ -101,6 +101,30 @@ put docs/g.md "fine"
 export DODOTUX_SHELLCHECK=no-such-shellcheck
 commit "shellcheck missing: refused" fail "docs: add g"
 unset DODOTUX_SHELLCHECK
+echo "== the forbidden-word list: no list, no commit"
+list=$(git rev-parse --git-path info/forbidden-words)
+cp "$list" "$work/list"
+rm -f "$list"
+put docs/o.md "plain"
+commit "no word list: refused" fail "docs: add o" "no forbidden-word list"
+printf '# only a comment\n' >"$list"
+put docs/o.md "plain"
+commit "a word list of comments only: refused" fail "docs: add o"
+rm -f "$list" && ln -s "$work/no-such-list" "$list"
+put docs/o.md "plain"
+commit "a word list that links to nothing: refused" fail "docs: add o"
+printf 'docs: add o\n' >"$work/msg"
+out=$(sh .githooks/commit-msg "$work/msg" 2>&1) && rc=0 || rc=$?
+if [ "$rc" != 0 ] && printf '%s' "$out" | grep -qF "no forbidden-word list"; then ok "commit-msg without a word list: refused"
+else bad "commit-msg without a word list: refused (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
+git config dodotux.forbiddenWords none
+put docs/o.md "plain"
+commit "no word list on purpose (dodotux.forbiddenWords none): goes through, saying so" pass "docs: add o" "SKIPPED the forbidden words"
+git config dodotux.forbiddenWords off
+put docs/p.md "plain"
+commit "dodotux.forbiddenWords other than none: refused" fail "docs: add p" "dodotux.forbiddenWords"
+git config --unset dodotux.forbiddenWords
+rm -f "$list" && cp "$work/list" "$list"
 echo "== pre-commit and commit-msg: run from the index"
 # An unstaged edit of a core tool, of checks.conf or of a hook below its first lines does not judge.
 put docs/j.md "a zebrafinch"
