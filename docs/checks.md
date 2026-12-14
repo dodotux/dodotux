@@ -29,7 +29,8 @@ the archive ([CONTRIBUTING.md](../CONTRIBUTING.md)).
 
 Data, never sourced as shell: one setting per line, `<key> <value>`; blank lines and lines starting with
 `#` are skipped. A missing `checks.conf`, an unknown key or a malformed line refuses the commit, so a typo
-cannot weaken a check.
+cannot weaken a check. An error names the line by its number and never quotes it: a line may hold a
+forbidden word, and the error reaches the log of every tool that reads the file.
 
 | Key | Value | Meaning |
 |---|---|---|
