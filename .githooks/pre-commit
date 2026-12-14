@@ -49,6 +49,11 @@ gitleaks=${DODOTUX_GITLEAKS:-gitleaks}
 blocked=0
 refuse() { echo "pre-commit: $*" >&2; blocked=1; }
 stop() { echo "pre-commit: $*" >&2; echo "pre-commit: commit refused" >&2; exit 1; }
+# Logs outside the snapshot, made by mktemp and removed on exit: nothing written from the index decides
+# where they go, and no other user can name them first.
+logs=$(mktemp -d "${TMPDIR:-/tmp}/pre-commit-logs.XXXXXX") || stop "cannot make a directory for logs: nothing was checked"
+trap 'rm -rf "$logs"' EXIT
+trap 'exit 130' INT TERM HUP
 
 # The core's tools as the commit holds them; GIT_WORK_TREE points their git at the snapshot.
 GIT_WORK_TREE=$snap sh "$snap/tools/check-text.sh" --staged && rc=0 || rc=$?
@@ -69,12 +74,11 @@ done
 if [ -n "$leaks_settings" ]; then
 	refuse "$leaks_settings in the working tree is not as the commit holds it, and gitleaks would read it: staged changes were NOT scanned for secrets. Stage or remove it."
 elif command -v "$gitleaks" >/dev/null; then
-	env -u GITLEAKS_CONFIG -u GITLEAKS_CONFIG_TOML "$gitleaks" git --pre-commit --staged --redact --no-banner . >/dev/null 2>"${TMPDIR:-/tmp}/pre-commit-gitleaks.$$" && rc=0 || rc=$?
+	env -u GITLEAKS_CONFIG -u GITLEAKS_CONFIG_TOML "$gitleaks" git --pre-commit --staged --redact --no-banner . >/dev/null 2>"$logs/gitleaks" && rc=0 || rc=$?
 	if [ "$rc" != 0 ]; then
-		cat "${TMPDIR:-/tmp}/pre-commit-gitleaks.$$" >&2
+		cat "$logs/gitleaks" >&2
 		refuse "gitleaks found a secret in the staged changes, or could not scan them (exit $rc)"
 	fi
-	rm -f "${TMPDIR:-/tmp}/pre-commit-gitleaks.$$"
 else
 	refuse "gitleaks is missing: staged changes were NOT scanned for secrets. Install gitleaks."
 fi
@@ -96,10 +100,6 @@ clean_env() {
 }
 hooks=
 if changes .githooks/ tools/; then hooks=1; fi
-# Logs outside the snapshot: nothing written from the index decides where they go.
-logs=$(mktemp -d "${TMPDIR:-/tmp}/pre-commit-logs.XXXXXX") || stop "cannot make a directory for logs: the tests did NOT run"
-trap 'rm -rf "$logs"' EXIT
-trap 'exit 130' INT TERM HUP
 if [ -n "$hooks" ]; then
 	if [ -n "${DODOTUX_HOOK_TEST:-}" ]; then
 		echo "pre-commit: hook tests skipped: DODOTUX_HOOK_TEST is set (inside tools/test-hooks.sh)" >&2
