@@ -96,6 +96,12 @@ if [ -f "$dir/test-with" ]; then
     case $s in [!a-z0-9]* | ?) echo "build.sh: $dir/test-with: '$s' is not a package name" >&2; exit 2 ;; esac
   done
 fi
+# <url> <file>: a download over https. A slow server is waited for, a stalled one is not: under 1 KiB/s
+# for a minute ends it, and half an hour ends any. A whole download used to get 5 minutes, and on 14.12 a
+# release host serving 80 KB/s failed every build of a 57 MB tarball.
+fetch() {
+  curl -fsSL --proto '=https' --speed-limit 1024 --speed-time 60 --max-time 1800 -o "$2" "$1"
+}
 # Is <package> built in build/? As the install test counts it: a .deb that is not debug symbols.
 built() {
   for f in "$root/build/$1/"*.deb; do
@@ -158,7 +164,7 @@ if [ -z "$test_only" ]; then
     case $url in *"$uver"*) ;; *) echo "$dir/upstream: url does not name version $uver of debian/changelog" >&2; exit 1 ;; esac
     case $url in *.tar.gz) ext=gz ;; *.tar.xz) ext=xz ;; *) echo "$dir/upstream: url is not a .tar.gz or .tar.xz" >&2; exit 1 ;; esac
     orig="$out/${pkg}_${uver}.orig.tar.$ext"
-    curl -fsSL --proto '=https' --max-time 300 -o "$orig" "$url"
+    fetch "$url" "$orig"
     echo "$sum  $orig" | sha256sum -c --quiet - || { echo "$url: sha256 differs from $dir/upstream" >&2; rm -f "$orig"; exit 1; }
   fi
   if [ "$kind" = binary ]; then
@@ -197,7 +203,7 @@ if [ -z "$test_only" ]; then
       # "0.9.50"): a url bumped without a changelog entry would put other bytes under the old orig name.
       case $url in */"$uver"/* | */v"$uver"/*) ;; *) echo "$dir/binary: $arch: url does not name version $uver of debian/changelog as a directory" >&2; exit 1 ;; esac
       f="$out/.bin/$arch"
-      curl -fsSL --proto '=https' --max-time 300 -o "$f" "$url" || { echo "$url: could not fetch it" >&2; rm -f "$f"; exit 1; }
+      fetch "$url" "$f" || { echo "$url: could not fetch it" >&2; rm -f "$f"; exit 1; }
       echo "$sum  $f" | sha256sum -c --quiet - || { echo "$url: sha256 differs from $dir/binary" >&2; rm -f "$f"; exit 1; }
     done < "$dir/binary"
     # shellcheck disable=SC2086 # $archs holds architecture names separated by spaces, split on purpose
@@ -256,7 +262,7 @@ if [ -z "$test_only" ]; then
       if grep -q "^$name/" "$out/.main-lines"; then echo "packages/$pkg/$name/ is in git: it would clash with the $name component" >&2; exit 1; fi
       case $url in *.tar.gz) ext=gz ;; *.tar.xz) ext=xz ;; *) echo "$dir/components: $name: url is not a .tar.gz or .tar.xz" >&2; exit 1 ;; esac
       f="$out/${pkg}_${uver}.orig-$name.tar.$ext"
-      curl -fsSL --proto '=https' --max-time 300 -o "$f" "$url"
+      fetch "$url" "$f"
       echo "$sum  $f" | sha256sum -c --quiet - || { echo "$url: sha256 differs from $dir/components" >&2; rm -f "$f"; exit 1; }
     done < "$dir/components"
     [ -n "$names" ] || { echo "$dir/components: no component listed" >&2; exit 1; }
