@@ -102,6 +102,12 @@ if [ -s "$words" ]; then
 		echo "check-text: a word of the list holds a letter outside ASCII, whose other cases grep cannot match: checked nothing; write it in ASCII (docs/checks.md)" >&2
 		exit 2
 	fi
+	# A short word matches by chance: in the bytes of an image (any case: 2 in 256 a byte) a word of three
+	# letters turns up a few times in a few megabytes, and in text it hides inside other words.
+	if awk 'length($0) < 5 { short = 1 } END { exit !short }' "$work/words"; then
+		echo "check-text: a word of the list is shorter than 5 characters and would match by chance (in images, inside other words): checked nothing; lengthen it (docs/checks.md)" >&2
+		exit 2
+	fi
 	[ -s "$work/words" ] && patterns=$work/words
 fi
 if [ -z "$patterns" ]; then
@@ -114,6 +120,17 @@ if [ -z "$patterns" ]; then
 	*) echo "check-text: could not read git config dodotux.forbiddenWords (exit $rc): checked nothing" >&2; exit 2 ;;
 	esac
 fi
+# git, with what it says on stderr held back: a message about a path can hold a file's name, and a name
+# with a forbidden word must not reach a public log. Shown after, unless it holds a word.
+git_() {
+	rc=0; git "$@" 2>"$work/git-said" || rc=$?
+	if [ -s "$work/git-said" ]; then
+		if [ -n "$patterns" ] && grep -q -a -i -F -f "$patterns" "$work/git-said"; then
+			echo "check-text: git said something that holds a forbidden word: not shown" >&2
+		else cat "$work/git-said" >&2; fi
+	fi
+	return "$rc"
+}
 case ${1:-} in
 --message)
 	f=${2:?usage: tools/check-text.sh --message FILE}
@@ -122,20 +139,20 @@ case ${1:-} in
 	;;
 --staged)
 	# T: a link that became a file (or back) is new text as much as an added file.
-	git diff --cached --name-only --diff-filter=ACMRT -z >"$work/list0" ||
+	git_ diff --cached --name-only --diff-filter=ACMRT -z >"$work/list0" ||
 		{ echo "check-text: could not list the staged files" >&2; exit 2; }
 	lines "$work/list0" "$work/list"
 	while IFS= read -r f; do
 		count=$((count + 1))
 		# :0:<path> is the staged blob of exactly that path, whatever colons the name holds.
-		git show ":0:$f" >"$work/blob" || { echo "check-text: could not read $(shown "$f") from the index" >&2; exit 2; }
+		git_ show ":0:$f" >"$work/blob" || { echo "check-text: could not read $(shown "$f") from the index" >&2; exit 2; }
 		label=$(shown "$f")
 		name "$label" "$f"
 		check "$label" "$(cyr_allowed "$f")" "$work/blob"
 	done <"$work/list"
 	;;
 '')
-	git ls-files -z >"$work/list0" || { echo "check-text: could not list the files" >&2; exit 2; }
+	git_ ls-files -z >"$work/list0" || { echo "check-text: could not list the files" >&2; exit 2; }
 	lines "$work/list0" "$work/list"
 	while IFS= read -r f; do
 		count=$((count + 1))
@@ -148,26 +165,26 @@ case ${1:-} in
 --commits)
 	shift
 	[ "$#" -gt 0 ] || { echo "usage: tools/check-text.sh --commits REV..." >&2; exit 2; }
-	git rev-list --reverse "$@" >"$work/commits" || { echo "check-text: could not list the commits $*" >&2; exit 2; }
+	git_ rev-list --reverse "$@" >"$work/commits" || { echo "check-text: could not list the commits $*" >&2; exit 2; }
 	# A commit with no parent adds its whole tree: it is compared with the empty tree.
-	empty=$(git hash-object -t tree /dev/null) || { echo "check-text: git cannot name the empty tree" >&2; exit 2; }
+	empty=$(git_ hash-object -t tree /dev/null) || { echo "check-text: git cannot name the empty tree" >&2; exit 2; }
 	while IFS= read -r c; do
-		short=$(git rev-parse --short "$c") || { echo "check-text: could not name commit $c" >&2; exit 2; }
-		git cat-file commit "$c" >"$work/raw" || { echo "check-text: could not read commit $c" >&2; exit 2; }
+		short=$(git_ rev-parse --short "$c") || { echo "check-text: could not name commit $c" >&2; exit 2; }
+		git_ cat-file commit "$c" >"$work/raw" || { echo "check-text: could not read commit $c" >&2; exit 2; }
 		sed '1,/^$/d' "$work/raw" >"$work/blob"
 		check "commit $short (message)" no "$work/blob"
-		git log -1 --format='%an%n%ae%n%cn%n%ce' "$c" >"$work/blob" ||
+		git_ log -1 --format='%an%n%ae%n%cn%n%ce' "$c" >"$work/blob" ||
 			{ echo "check-text: could not read the author of commit $c" >&2; exit 2; }
 		check "commit $short (author and committer)" no "$work/blob"
-		parent=$(git rev-parse -q --verify "$c^1") || parent=$empty
-		git diff --no-renames --name-only --diff-filter=ACMRT -z "$parent" "$c" >"$work/list0" ||
+		parent=$(git_ rev-parse -q --verify "$c^1") || parent=$empty
+		git_ diff --no-renames --name-only --diff-filter=ACMRT -z "$parent" "$c" >"$work/list0" ||
 			{ echo "check-text: could not list the files of commit $c" >&2; exit 2; }
 		lines "$work/list0" "$work/list"
 		while IFS= read -r f; do
 			count=$((count + 1))
 			label=$(shown "$f")
 			# --text: an attribute (-diff, binary) must not turn the added lines into "Binary files differ".
-			git diff --text --no-ext-diff --no-textconv --no-color --no-renames -U0 "$parent" "$c" -- "$f" >"$work/diff" ||
+			git_ diff --text --no-ext-diff --no-textconv --no-color --no-renames -U0 "$parent" "$c" -- "$f" >"$work/diff" ||
 				{ echo "check-text: could not read what commit $c adds to $label" >&2; exit 2; }
 			# Added lines are the "+" lines after the first hunk header; the "+++" line before it names the file.
 			awk '/^@@/ { h = 1; next } h && /^\+/ { print substr($0, 2) }' "$work/diff" >"$work/blob"

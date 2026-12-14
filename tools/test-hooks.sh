@@ -177,6 +177,13 @@ if [ "$rc" != 0 ] && printf '%s' "$out" | grep -q 'a file whose name holds a for
 	ok "a name with a forbidden word: refused, the name not printed"
 else bad "a name with a forbidden word: refused, the name not printed (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
 git reset -q --hard HEAD && git clean -qfd
+# A staged blob git cannot read: git names the path in its error, and the name holds the word.
+git update-index --add --cacheinfo "100644,$(printf '1%.0s' $(seq 40)),docs/zebrafinch-lost.md"
+out=$(sh tools/check-text.sh --staged 2>&1) && rc=0 || rc=$?
+if [ "$rc" = 2 ] && printf '%s' "$out" | grep -q 'not shown' && ! printf '%s' "$out" | grep -qi zebrafinch; then
+	ok "git's own error about a name with a forbidden word: not shown"
+else bad "git's own error about a name with a forbidden word: not shown (exit $rc): $(printf '%s' "$out" | grep -vi zebrafinch | tail -n 1)"; fi
+git update-index --force-remove docs/zebrafinch-lost.md
 put "docs/a&b.md" "a zebrafinch here"
 out=$(git commit -q -m "docs: add ampersand" 2>&1) && rc=0 || rc=$?
 if [ "$rc" != 0 ] && ! printf '%s' "$out" | grep -qi zebrafinch; then ok "a name with & in it: refused, no line printed"
@@ -199,6 +206,9 @@ commit "a word list saved with CRLF still matches: refused" fail "docs: add s" "
 printf '  zebrafinch  \n' >"$list"
 put docs/s.md "a zebrafinch"
 commit "a word with blanks around it still matches: refused" fail "docs: add s" "a word from the local forbidden list"
+printf 'zebrafinch\nwren\n' >"$list"
+put docs/s.md "plain"
+commit "a word shorter than 5 characters in the list: could not check, refused" fail "docs: add s" "shorter than 5 characters"
 printf 'zebrafinch\n%s\n' "$cyr" >"$list"
 put docs/s.md "plain"
 commit "a word outside ASCII in the list: could not check, refused" fail "docs: add s" "outside ASCII"
