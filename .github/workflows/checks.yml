@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+#
+# The core's CI job, the same in every Dodotux repository (docs/checks.md): each repository's lint.yml
+# calls it with `uses: ./.github/workflows/checks.yml` and `secrets: inherit`, so its run is part of that
+# lint run and a release that waits for a green lint.yml waits for it too. CI is the copy of the hooks
+# that cannot be left unwired on a fresh clone: shellcheck over every script (tools/shellcheck-all.sh
+# owns the list), the text rules (tools/check-text.sh, with the paths checks.conf allows), a secret scan
+# of the history, and the tests of the hooks and of the needle runner. Tools are pinned to the versions
+# developers run: shellcheck's codes change between versions.
+name: checks
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install shellcheck 0.11.0 and gitleaks 8.30.1
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/bin" && cd "$RUNNER_TEMP"
+          # shellcheck publishes no checksums: this one was taken from the release on first download.
+          curl -fsSLO https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz
+          echo "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198  shellcheck-v0.11.0.linux.x86_64.tar.xz" | sha256sum -c
+          tar -xJf shellcheck-v0.11.0.linux.x86_64.tar.xz && mv shellcheck-v0.11.0/shellcheck bin/
+          # From gitleaks_8.30.1_checksums.txt of the release.
+          curl -fsSLO https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks_8.30.1_linux_x64.tar.gz" | sha256sum -c
+          tar -xzf gitleaks_8.30.1_linux_x64.tar.gz gitleaks && mv gitleaks bin/
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: shellcheck
+        run: tools/shellcheck-all.sh
+      - name: Text rules
+        run: tools/check-text.sh
+      - name: Secrets in the history
+        run: gitleaks git --redact --no-banner .
+      - name: Tests of the git hooks
+        run: tools/test-hooks.sh
+      - name: Tests of the needle runner
+        run: tools/test-needles.sh

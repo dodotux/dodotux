@@ -1,13 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 The Dodotux authors
 #
-# The checks of the pre-commit hook, for the whole tree: CI is the copy of the hook that cannot be
-# left unwired on a fresh clone. shellcheck over every script (tools/shellcheck-all.sh owns the
-# list), the text rules (tools/check-text.sh: Cyrillic only in site/ru/; the forbidden-word list is
-# local to each clone, so CI says it skipped it), the kinds of the files of our packages
-# (tools/check-file-kinds.sh, docs/settings.md), a secret scan of the history, and the tests of the
-# hooks themselves. Tools are pinned to the versions developers run: shellcheck's codes change
-# between versions.
+# The checks of the pre-commit hook, for the whole tree. The core's job (.github/workflows/checks.yml,
+# the same in every Dodotux repository: shellcheck, the text rules, a secret scan of the history, the
+# tests of the hooks and of the needle runner) runs as part of this workflow; the monorepo's own steps
+# follow: the kinds of the files of our packages (tools/check-file-kinds.sh, docs/settings.md) and the
+# tests of the theme tool, the watch, CI's own scripts and the file-kind check.
 name: lint
 
 on:
@@ -24,6 +22,10 @@ permissions:
 # run would hold the commit back for good, and the advice to rerun or start one must be safe to follow.
 
 jobs:
+  core:
+    uses: ./.github/workflows/checks.yml
+    secrets: inherit
+
   lint:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -32,29 +34,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Install shellcheck 0.11.0 and gitleaks 8.30.1
-        run: |
-          set -eu
-          mkdir -p "$RUNNER_TEMP/bin" && cd "$RUNNER_TEMP"
-          # shellcheck publishes no checksums: this one was taken from the release on first download.
-          curl -fsSLO https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz
-          echo "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198  shellcheck-v0.11.0.linux.x86_64.tar.xz" | sha256sum -c
-          tar -xJf shellcheck-v0.11.0.linux.x86_64.tar.xz && mv shellcheck-v0.11.0/shellcheck bin/
-          # From gitleaks_8.30.1_checksums.txt of the release.
-          curl -fsSLO https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
-          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks_8.30.1_linux_x64.tar.gz" | sha256sum -c
-          tar -xzf gitleaks_8.30.1_linux_x64.tar.gz gitleaks && mv gitleaks bin/
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: shellcheck
-        run: tools/shellcheck-all.sh
-      - name: Text rules
-        run: tools/check-text.sh
       - name: Kinds of the files of our packages
         run: tools/check-file-kinds.sh
-      - name: Secrets in the history
-        run: gitleaks git --redact --no-banner .
-      - name: Tests of the git hooks
-        run: tools/test-hooks.sh
       - name: Tests of the theme tool
         run: brand/tools/test-theme.sh
       - name: Tests of the watch
@@ -63,7 +44,5 @@ jobs:
         run: packages/test-ci-take-artifacts.sh
       - name: Tests of building only what changed
         run: packages/test-ci-plan.sh
-      - name: Tests of the needle runner
-        run: tools/test-needles.sh
       - name: Tests of the file-kind check
         run: tools/test-check-file-kinds.sh
