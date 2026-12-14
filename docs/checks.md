@@ -81,7 +81,8 @@ line, case-insensitive, in `.git/info/forbidden-words` of each clone: inside `.g
 Naming them in the repository would publish them. On a developer's machine that file is a link to one
 list for every clone, `~/.config/dodotux/forbidden-words`, so a word is added once.
 
-A word is its line without the blanks around it; `#` starts a comment. Words are in ASCII (case folding
+A word is its line without the blanks around it; a line that starts with `#` is a comment, and a `#`
+anywhere else is refused, as a comment the check would not read. Words are in ASCII (case folding
 covers only ASCII letters) and at least 5 characters long: a word is searched in every byte of a file,
 images included, where a text chunk may hold a home path, and a word of three letters turns up there by
 chance in a few megabytes. A short name is written longer (a path, an address), so it matches only
@@ -94,8 +95,9 @@ none` (what `tools/setup-clone.sh --no-word-list` does): the check then prints t
 CI reads the same list from the organisation's secret `DODOTUX_FORBIDDEN_WORDS` (the list in base64, one
 line). It checks the whole tree and the commits of the push: messages, authors, added lines. It prints
 `file:line` and commit ids, never a word: a file whose name holds a word is named by its number in the
-list, what git itself says about a path is shown only when it holds no word, and GitHub's workflow
-commands are stopped while names are printed. A push without the secret fails; a pull request from a fork,
+list, and everything the check prints, with what git, grep and awk say inside it, is held back until it
+ends and shown with each line that holds a word replaced (when that filter fails, nothing is shown).
+GitHub's workflow commands are stopped while names are printed. A push without the secret fails; a pull request from a fork,
 which gets no secrets, says that it skipped the words.
 
 ## Setting up a clone
