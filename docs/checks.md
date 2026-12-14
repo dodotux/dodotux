@@ -104,13 +104,14 @@ when the machine has none; two lists that differ are refused, nothing is lost), 
 ## How the core reaches another repository
 
 `.core/source` pins the copy: the line `source <commit of dodotux/dodotux>`, then `<sha256>  <path>` for
-every file of `tools/core-files`. Three checks hold it:
+every file of `tools/core-files`. Two checks hold it, and a third comes with the first repository that
+takes a copy:
 
 1. `pre-commit` compares the staged bytes of every core file with `.core/source` and refuses an edit; a
    repository whose `checks.conf` does not say `core-source yes` and has no `.core/source` is refused.
 2. CI fetches `dodotux/dodotux` at the pinned commit and compares the bytes. A fetch that fails is red.
-3. The monorepo's daily watch reads `.core/source` of each repository listed in `tools/core-repos` and
-   opens an issue when its copy is behind the core on `main`.
+3. The monorepo's daily watch will read `.core/source` of each repository that holds a copy and open an
+   issue when its copy is behind the core on `main`.
 
 To update a copy, from the monorepo, once the core's change is pushed to `dev`:
 

@@ -15,31 +15,42 @@ our archive and its defaults. Everything lives in this one repository.
 | `apt/` | the APT archive: creating its key and releasing packages to it |
 | `site/` | the website |
 | `docs/` | public documentation |
-| `tools/` | checks of the repository itself: shellcheck over every script, the text rules, the kinds of the files of our packages ([docs/settings.md](docs/settings.md)), tests of the hooks, and the needle runner (`needles.py`, [docs/shell.md](docs/shell.md) rule 33) |
-| `.githooks/` | the pre-commit and commit-msg hooks |
+| `tools/` | checks of the repository itself: the check core ([docs/checks.md](docs/checks.md): shellcheck over every script, the text rules, setting up a clone, the pin of the core, the needle runner `needles.py` of [docs/shell.md](docs/shell.md) rule 33) and the kinds of the files of our packages ([docs/settings.md](docs/settings.md)) |
+| `.githooks/` | the hooks: pre-commit, commit-msg, pre-merge-commit, pre-push, and the monorepo's own part of pre-commit |
 | `.github/workflows/` | CI |
 
 ## Before the first commit
 
-Enable the hooks in every clone; git does not do it for you:
+Set up every clone; git does not turn hooks on for you:
 
 ```sh
-git config core.hooksPath .githooks
-git config core.hooksPath      # must print .githooks
-tools/test-hooks.sh            # must end with "0 failed": proves the hooks run and refuse
+tools/setup-clone.sh                  # must end with "0 failed": proves the hooks run and refuse
+tools/setup-clone.sh --no-word-list   # the same, for a clone without a forbidden-word list
 ```
 
-The pre-commit hook checks what is staged: no Cyrillic outside `site/ru/`, no secrets (it needs
-[gitleaks](https://github.com/gitleaks/gitleaks) and refuses without it), shellcheck over every
-script (it needs shellcheck), and that every file of our own packages is named in
-`packages/file-kinds` with its kind (`tools/check-file-kinds.sh`, [docs/settings.md](docs/settings.md)).
-It also runs the tests that take seconds on a snapshot of what is being committed: the theme check when `brand/` or `packages/` change (with the contrast of the role pairs
-in `brand/palette.json`), the tests of the theme tool when `brand/tools/` changes, the hook tests
-when `.githooks/` or `tools/` change, the tests of the needle runner when it changes, the tests of the file-kind check when it changes; and the archive tests (`apt/test.sh`, docker, a few minutes) when the paths
-`apt.yml` watches on pull requests change (`apt/`, `packages/build.sh` and `packages/brand-list.sh`, the keyring package, `apt.yml`); those
-tests run on the working tree, so the hook refuses them while any file is unstaged or untracked, or
-ignored in the keyring package, which is built by copying its directory. The
-commit-msg hook checks the Conventional Commits form below. CI runs the same checks on the whole tree,
+It sets `core.hooksPath` to `.githooks`, links the clone's forbidden-word list to the machine's one
+list, and runs `tools/test-hooks.sh`. The checks themselves are the check core, the same in every
+Dodotux repository, and are described in [docs/checks.md](docs/checks.md).
+
+The pre-commit hook judges what is staged, with the hooks and tools the commit holds: no Cyrillic outside
+the paths `checks.conf` allows (`site/ru/`) and none of the clone's forbidden words, in files and in
+their names; no secrets (it needs [gitleaks](https://github.com/gitleaks/gitleaks) and refuses without
+it); shellcheck over every script (it needs shellcheck); and the check core as its list says. The
+monorepo's own part (`.githooks/pre-commit-repo`) then checks that every file of our own packages is
+named in `packages/file-kinds` with its kind (`tools/check-file-kinds.sh`,
+[docs/settings.md](docs/settings.md)). Both run the tests that take seconds on a snapshot of what is
+being committed: the theme check when `brand/` or `packages/` change (with the contrast of the role
+pairs in `brand/palette.json`), the tests of the theme tool when `brand/tools/` changes, the hook tests
+when `.githooks/` or `tools/` change, the tests of each tool of the core and of the file-kind check when
+they change; and the archive tests (`apt/test.sh`, docker, a few minutes) when the paths `apt.yml`
+watches on pull requests change (`apt/`, `packages/build.sh` and `packages/brand-list.sh`, the keyring
+package, `apt.yml`); those tests run on the working tree, so the hook refuses them while any file is
+unstaged or untracked, or ignored in the keyring package, which is built by copying its directory.
+
+The commit-msg hook checks the Conventional Commits form below and the text rules on the message; the
+pre-merge-commit hook runs pre-commit for a merge git makes on its own; the pre-push hook checks the
+messages, authors, added lines and file names of every commit the remote does not have yet. CI runs the
+same checks on the whole tree and on the commits of each push, with the forbidden words from a secret,
 so an unwired hook is caught there.
 
 ## How a change reaches users
