@@ -45,7 +45,7 @@ when `.githooks/` or `tools/` change, the tests of each tool of the core and of 
 they change; and the archive tests (`apt/test.sh`, docker, a few minutes) when the paths `apt.yml`
 watches on pull requests change (`apt/`, `packages/build.sh` and `packages/brand-list.sh`, the keyring
 package, `apt.yml`); those tests run on the working tree, so the hook refuses them while any file is
-unstaged or untracked, or ignored in the keyring package, which is built by copying its directory.
+unstaged or untracked.
 
 The commit-msg hook checks the Conventional Commits form below and the text rules on the message; the
 pre-merge-commit hook runs pre-commit for a merge git makes on its own; the pre-push hook checks the

@@ -14,7 +14,7 @@
 #      second) for that check and its test, all on the snapshot of what is being committed, never on the
 #      working tree; and the archive tests (apt/test.sh, docker, a few minutes) for the paths CI's
 #      apt.yml watches on pull requests, which need git and so run on the working tree, refused while any
-#      file is unstaged or untracked, or ignored in the keyring package (built by copying its directory).
+#      file is unstaged or untracked.
 set -eu
 export LC_ALL=C
 cd "$(git rev-parse --show-toplevel)"
@@ -92,11 +92,10 @@ fi
 if [ -n "$archive" ]; then
 	# The archive tests run on the working tree and read beyond apt/ (packages/build.sh checks the
 	# theme over brand/ and packages/), so the whole tree must be what is staged: no unstaged or
-	# untracked files anywhere, and no ignored ones in the keyring package, which is built by copying
-	# its directory as it is.
-	if ! git diff --quiet || [ -n "$(git ls-files --others --exclude-standard)" ] ||
-		[ -n "$(git ls-files --others -- packages/dodotux-archive-keyring/)" ]; then
-		refuse "unstaged or untracked files (or ignored ones in packages/dodotux-archive-keyring/): the archive tests run on the working tree, so stage, stash or remove them"
+	# untracked files anywhere. An ignored file reaches no package: packages/build.sh takes only the
+	# files git knows.
+	if ! git diff --quiet || [ -n "$(git ls-files --others --exclude-standard)" ]; then
+		refuse "unstaged or untracked files: the archive tests run on the working tree, so stage, stash or remove them"
 	elif [ ! -f apt/test.sh ]; then
 		echo "pre-commit: apt/test.sh is not in this commit: the archive tests did NOT run" >&2
 	elif ! clean_env apt/test.sh >"$logs/apt" 2>&1; then

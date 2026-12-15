@@ -118,7 +118,7 @@ commit "apt/ staged with an ignored file in apt/ (an editor's swap file): goes t
 rm -f apt/stray.ign
 put apt/other.txt "z"
 mkdir -p packages/dodotux-archive-keyring && printf 'x\n' >packages/dodotux-archive-keyring/stray.ign
-commit "apt/ staged with an ignored file in the keyring package: refused" fail "chore: apt and an ignored key file"
+commit "apt/ staged with an ignored file in the keyring package (its build takes only what git knows): goes through" pass "chore: apt and an ignored key file"
 rm -f packages/dodotux-archive-keyring/stray.ign
 put apt/fail "x"
 git commit -q --no-verify --allow-empty -m "chore: the archive tests fail from here on"
