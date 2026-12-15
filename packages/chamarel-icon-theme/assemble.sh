@@ -41,6 +41,12 @@ hex folder "$folder"
 hex paper "$paper"
 
 [ ! -e "$out" ] || die "$out exists: assemble into a fresh directory"
+# Put together beside <out> and moved into place whole once done: a run that fails leaves no half
+# theme there for programs to find, and does not make the next run refused.
+final=$out out=$out.new
+trap 'rm -rf "$out"' EXIT
+trap 'exit 130' INT TERM HUP
+rm -rf "$out"
 mkdir -p "$out"
 
 # Kora whole, its symlinks kept; its cache and cache script are not ours to ship, its index.theme
@@ -82,7 +88,7 @@ places=$out/places/scalable
 taken=$(mktemp "${TMPDIR:-/tmp}/chamarel-taken.XXXXXX")
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/chamarel-links.XXXXXX")
 list=$(mktemp "${TMPDIR:-/tmp}/chamarel-list.XXXXXX")
-trap 'rm -rf "$taken" "$scratch" "$list"' EXIT
+trap 'rm -rf "$taken" "$scratch" "$list" "$out"' EXIT
 for f in "$tela"/src/scalable/places/default-*.svg "$tela"/src/scalable/places/folder-*.svg; do
 	n=${f##*/}
 	case $n in
@@ -168,4 +174,5 @@ while IFS= read -r d; do
 done < "$list"
 # Kora ships its icons executable; they are data.
 find "$out" -type f -exec chmod 0644 {} +
-echo "assemble.sh: Chamarel in $out, folders in $folder"
+mv "$out" "$final" || die "could not move the theme into $final"
+echo "assemble.sh: Chamarel in $final, folders in $folder"

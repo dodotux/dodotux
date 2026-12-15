@@ -1,6 +1,15 @@
 #!/usr/bin/make -f
+include /usr/share/dpkg/pkg-info.mk
+
 %:
 	dh $@
+
+# The version is the component's own, in meson.build; the changelog must name the same one, or
+# the package would carry another version than its source says.
+execute_before_dh_auto_configure:
+	v=$$(sed -n "s/^  version: '\([^']*\)',\$$/\1/p" meson.build); \
+	[ -n "$$v" ] && [ "$$v" = "$(DEB_VERSION_UPSTREAM)" ] || \
+		{ echo "meson.build has version '$$v', debian/changelog $(DEB_VERSION_UPSTREAM)" >&2; exit 1; }
 
 # The theme is put together by its own meson install (assemble.sh) from the Kora and Tela releases
 # (component tarballs, unpacked into kora/ and tela/, meson's defaults) and our icons, into

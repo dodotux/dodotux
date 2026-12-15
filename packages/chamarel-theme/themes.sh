@@ -4,11 +4,16 @@
 #
 # themes.sh OUTDIR : build the Chamarel theme directories listed in themes.list into OUTDIR, from
 # the layers brand/tools/theme.py generated (gtk/apps-*.css, gtk/shell-*.css, labwc/frames-*,
-# labwc/shell-*). Run from this package's directory at package build; writes only under OUTDIR.
+# labwc/shell-*). Run from this package's directory (meson install does); writes only under OUTDIR.
+# The themes are built in a scratch directory and copied into OUTDIR only when every one is whole:
+# a run that fails leaves OUTDIR as it was.
 set -eu
 
 out=${1:?usage: themes.sh OUTDIR}
 base=/usr/share/themes
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/chamarel-themes.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 130' INT TERM HUP
 
 n=0
 while read -r theme apps shell; do
@@ -16,7 +21,7 @@ while read -r theme apps shell; do
 	n=$((n + 1))
 	case $apps in light) adw='adw-gtk3' ;; night) adw='adw-gtk3-dark' ;; *) echo "themes.list: $theme: apps is $apps" >&2; exit 1 ;; esac
 	case $shell in light | night) ;; *) echo "themes.list: $theme: shell is $shell" >&2; exit 1 ;; esac
-	d=$out/$theme
+	d=$tmp/$theme
 	mkdir -p "$d/gtk-3.0" "$d/gtk-4.0" "$d/labwc"
 
 	cat > "$d/index.theme" <<-THEME
@@ -53,3 +58,5 @@ while read -r theme apps shell; do
 	' "labwc/buttons-$apps"
 done < themes.list
 [ "$n" -gt 0 ] || { echo "themes.sh: no theme in themes.list" >&2; exit 1; }
+mkdir -p "$out"
+cp -R "$tmp/." "$out/"
