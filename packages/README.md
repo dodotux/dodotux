@@ -86,8 +86,9 @@ checks it against its `.changes` (`ci-check-taken.sh`) and uploads it as its own
 finds every package in one run. A taken package whose `test-with` names a package that builds, or is
 tested again, is tested again with it (`build.sh --test-only`: the install test alone, of the
 packages already in `build/<package>`): a change of the theme builds the theme and tests Ghostty,
-it does not build Ghostty. Every package builds when
-`build.sh`, a `ci-*.sh` script, the workflow, the palette or the theme tool changed, when a changed
+it does not build Ghostty. A change of the palette, of `brand/theme-targets.json` or of the theme tool
+builds the packages the theme writes into, the outputs both lists name. Every package builds when
+`build.sh`, a `ci-*.sh` script, the workflow or another brand tool changed, when a changed
 path is one `ci-plan.sh` does not know (a new top-level directory goes into its lists), when no base
 is found or GitHub cannot be asked, while a manual run started after the base is not green (a rebuild
 of the watch that failed, was cancelled or is still going: what it rebuilds may be old in the base

@@ -15,11 +15,17 @@
 # A package that does not build but whose test-with names a package that builds, or is tested again,
 # however deep, is tested again: its bytes are taken as above and only its install test runs
 # (packages/build.sh --test-only), with the new bytes of the others it is installed with.
+# The palette (brand/palette.json), its targets in this monorepo (brand/theme-targets.json) and the
+# theme tool (brand/tools/theme.py) build the packages the theme writes into: the package of each
+# output either file lists, read from the commit built. Outputs are generated and committed with the
+# change (the hooks refuse a stale one, and packages/build.sh checks the theme before any build), so
+# no other package takes anything of them. A list that cannot be read, an output outside packages/
+# or in no package builds every package.
 # A changed path that is none of these either reaches no package (the list under "reach no package"
-# below) or builds every package: packages/build.sh, the CI scripts, the workflow, the palette, its
-# targets in this monorepo and the theme tool (packages/build.sh checks the theme before any build), and any path this script
-# does not know. Every package builds too on any event but a push (the watch's daily and weekly
-# rebuilds and a manual start are workflow_dispatch runs; a pull request), and whenever the base
+# below) or builds every package: packages/build.sh, the CI scripts, the workflow, the other brand
+# tools, and any path this script does not know. Every package builds too on any event but a push
+# (the watch's daily and weekly rebuilds and a manual start are workflow_dispatch runs; a pull
+# request), and whenever the base
 # cannot be had: no green push or manual run of the last 7 days (half of the 14 days an artifact is
 # kept) whose commit is in the history of the commit built, gh missing, failing or not answering;
 # and while a manual run (the watch's rebuilds) started after the base is not green - red, cancelled
@@ -190,6 +196,19 @@ EOF
 
 build=
 add() { case " $build " in *" $1 "*) ;; *) build="$build $1" ;; esac; }
+theme=
+# <path of brand/>: build each package whose brand.list names it, as packages/brand-list.sh reads the
+# list for packages/build.sh too.
+listed() {
+	for p in $all; do
+		names=$(sh packages/brand-list.sh "$p") || everything "packages/$p/brand.list is refused by packages/brand-list.sh"
+		while IFS= read -r l; do
+			[ "$l" != "$1" ] || add "$p"
+		done <<-NAMES
+		$names
+		NAMES
+	done
+}
 while IFS= read -r f; do
 	[ -n "$f" ] || continue
 	case $f in \"*) everything "a changed path git had to quote: $f" ;; esac
@@ -203,25 +222,19 @@ while IFS= read -r f; do
 	$leads
 	EOF
 	case $f in
+	# Into the packages the theme writes into (below, once).
+	# A brand.list may name the palette or its targets too.
+	brand/palette.json | brand/theme-targets.json | brand/tools/theme.py) theme="$theme $f"; listed "$f" ;;
 	# Into every build.
-	packages/build.sh | packages/ci-*.sh | .github/workflows/packages.yml | brand/palette.json | brand/theme-targets.json | brand/tools/*)
+	packages/build.sh | packages/ci-*.sh | .github/workflows/packages.yml | brand/tools/*)
 		everything "$f changed: it goes into every build" ;;
 	# Reach no package: the watch, its tests and the other tests of packages/, the list of file kinds.
 	packages/README.md | packages/file-kinds | packages/watch.sh | packages/watch-*.sh | packages/test-*.sh) ;;
 	packages/*/*)
 		p=${f#packages/} p=${p%%/*}
 		case "$all " in *" $p "*) add "$p" ;; *) everything "$f changed, and packages/$p is no package now" ;; esac ;;
-	brand/*)
-		# Only a package whose brand.list names it takes a file of brand/, as packages/brand-list.sh
-		# reads the list for packages/build.sh too.
-		for p in $all; do
-			names=$(sh packages/brand-list.sh "$p") || everything "packages/$p/brand.list is refused by packages/brand-list.sh"
-			while IFS= read -r l; do
-				[ "$l" != "$f" ] || add "$p"
-			done <<-NAMES
-			$names
-			NAMES
-		done ;;
+	# Only a package whose brand.list names it takes a file of brand/.
+	brand/*) listed "$f" ;;
 	# Reach no package: the site, the documents, the archive tooling, the repository's checks and
 	# hooks, the labwc tools, the other workflows, the files at the top (checks.conf: settings of the checks).
 	site/* | docs/* | apt/* | tools/* | .githooks/* | labwc/tools/* | .github/workflows/*) ;;
@@ -232,6 +245,32 @@ while IFS= read -r f; do
 done <<EOF
 $changed
 EOF
+
+# The packages the theme writes into, when the palette, its targets or the tool changed.
+if [ -n "$theme" ]; then
+	command -v python3 >/dev/null 2>&1 || everything "${theme# } changed, and python3 is missing to read where the theme writes"
+	# One output a line, from both lists of the commit built; a list that is not one fails.
+	outs=$(python3 -c 'import json, subprocess, sys
+for j in ("brand/palette.json", "brand/theme-targets.json"):
+    blob = subprocess.run(["git", "cat-file", "blob", sys.argv[1] + ":" + j], capture_output=True, check=True).stdout
+    for t in json.loads(blob)["targets"]:
+        o = t["output"]
+        if not isinstance(o, str) or not o or any(c < " " for c in o):
+            sys.exit(f"{j}: an output that is no path")
+        print(o)' "$head") || everything "${theme# } changed, and the outputs of the theme cannot be read"
+	[ -n "$outs" ] || everything "${theme# } changed, and the theme lists no output"
+	while IFS= read -r o; do
+		case $o in
+		packages/*/*)
+			p=${o#packages/} p=${p%%/*}
+			case "$all " in *" $p "*) add "$p" ;; *) everything "the theme writes $o, and packages/$p is no package" ;; esac ;;
+		*) everything "the theme writes $o, outside packages/" ;;
+		esac
+	done <<-EOF
+	$outs
+	EOF
+	say "the theme changed (${theme# }): it writes into$build"
+fi
 
 # A package is tested again when a package its test-with names builds or is tested again, however
 # deep.

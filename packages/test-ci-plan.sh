@@ -7,7 +7,8 @@
 #     naming mm, no newline at the end), bb (test-with "cc" and a tab), cc, mm, dd (brand.list
 #     names svg/x.svg) and ll (a link packages/ll/patches to ll-src/patches, written with ., .. and
 #     an empty part) - test-with leads against the order of the names, so a package two steps away
-#     takes a second pass - against a stand-in gh that answers runs from a file through jq, as gh -q
+#     takes a second pass - and a palette whose outputs lie in aa and bb, its targets file one in cc
+#     (the theme writes into aa, bb and cc), against a stand-in gh that answers runs from a file through jq, as gh -q
 #     does;
 #   - packages/ci-check-taken.sh on a directory like the one packages/build.sh leaves.
 #
@@ -67,11 +68,17 @@ fresh() {
 	printf '# mm is not one of them\nbb' >"$r/packages/aa/test-with"
 	printf 'cc\t\n' >"$r/packages/bb/test-with"
 	printf 'svg/x.svg\n' >"$r/packages/dd/brand.list"
+	printf '%s\n' '{ "targets": [ { "output": "packages/aa/f" }, { "output": "packages/bb/f" } ] }' >"$r/brand/palette.json"
+	printf '%s\n' '{ "targets": [ { "output": "packages/cc/f" } ] }' >"$r/brand/theme-targets.json"
 	ln -s ./..//../ll-src/patches "$r/packages/ll/patches"
 	g add -A && g commit -q -m base
 	base0=$(g rev-parse HEAD)
 	printf '[]\n' >"$work/runs"
 }
+# <path of a JSON object>: change it and keep it JSON (a key added at its start), commit.
+jchange() { sed 's/^{/{ "n": 1,/' "$r/$1" >"$r/$1.new" && mv "$r/$1.new" "$r/$1" && g add -A && g commit -q -m change; }
+# <path> <text>: put the text in place of the file, commit.
+rewrite() { printf '%s\n' "$2" >"$r/$1" && g add -A && g commit -q -m change; }
 # <path>...: change each (a new line), commit; HEAD is the new commit.
 change() {
 	for c in "$@"; do mkdir -p "$(dirname "$r/$c")" && echo y >>"$r/$c"; done
@@ -163,9 +170,9 @@ runs 7 "$base0" push 1 success
 plan "a link to a brand file another package lists: a change there builds both" push 7 " dd mm " " "
 fresh
 linkbase packages/mm/p.json ../../brand/palette.json
-change brand/palette.json
+jchange brand/palette.json
 runs 7 "$base0" push 1 success
-plan "a link to the palette: a change of it still builds everything" push "" all " "
+plan "a link to the palette: a change of it builds that package and those the theme writes into" push 7 " aa bb cc mm " " "
 fresh
 linkbase packages/mm/root ../..
 change site/index.html
@@ -264,12 +271,65 @@ plan "a run older than 7 days cannot be the base, even the only one in the histo
 echo "== every package builds"
 # fresh and change use f and c: the loop has a name of its own.
 for into in packages/build.sh packages/ci-take-artifacts.sh packages/ci-plan.sh .github/workflows/packages.yml \
-	brand/palette.json brand/theme-targets.json brand/tools/theme.py; do
+	brand/tools/export.py; do
 	fresh
 	change "$into"
 	runs 7 "$base0" push 1 success
 	plan "$into changed: every package builds, as a path that goes into every build" push "" all " " "$into changed: it goes into every build"
 done
+
+echo "== the theme: the packages it writes into"
+for into in brand/palette.json brand/theme-targets.json; do
+	fresh
+	jchange "$into"
+	runs 7 "$base0" push 1 success
+	plan "$into changed: the packages the theme writes into build, no other" push 7 " aa bb cc " " " "it writes into aa bb cc"
+done
+fresh
+change brand/tools/theme.py
+runs 7 "$base0" push 1 success
+plan "brand/tools/theme.py changed: the packages the theme writes into build, no other" push 7 " aa bb cc " " "
+fresh
+printf 'palette.json\n' >"$r/packages/dd/brand.list" && g add -A && g commit -q -m list && base0=$(g rev-parse HEAD)
+jchange brand/palette.json
+runs 7 "$base0" push 1 success
+plan "a palette a brand.list names builds that package too" push 7 " aa bb cc dd " " "
+fresh
+change brand/palette.json
+runs 7 "$base0" push 1 success
+plan "a palette that is no JSON: every package builds, and says why" push "" all " " "the outputs of the theme cannot be read"
+fresh
+rewrite brand/theme-targets.json '{ "list": [] }'
+runs 7 "$base0" push 1 success
+plan "a targets file without targets: every package builds" push "" all " " "the outputs of the theme cannot be read"
+fresh
+rewrite brand/palette.json '{ "targets": [ { "output": 7 } ] }'
+runs 7 "$base0" push 1 success
+plan "an output that is no path: every package builds" push "" all " " "the outputs of the theme cannot be read"
+fresh
+rewrite brand/palette.json '{ "targets": [ { "output": "site/theme.css" } ] }'
+runs 7 "$base0" push 1 success
+plan "an output outside packages/: every package builds, and names it" push "" all " " "the theme writes site/theme.css, outside packages/"
+fresh
+rewrite brand/palette.json '{ "targets": [ { "output": "packages/zz/f" } ] }'
+runs 7 "$base0" push 1 success
+plan "an output in no package: every package builds, and names it" push "" all " " "packages/zz is no package"
+fresh
+rewrite brand/palette.json '{ "targets": [] }' && rewrite brand/theme-targets.json '{ "targets": [] }'
+runs 7 "$base0" push 1 success
+plan "a theme without outputs: every package builds" push "" all " " "the theme lists no output"
+fresh
+jchange brand/palette.json
+runs 7 "$base0" push 1 success
+only "$work/nopy" git basename dirname tr head timeout jq sh sed
+ln -sf "$work/bin/gh" "$work/nopy/gh"
+: >"$work/ghout"
+(cd "$r" && env GITHUB_REPOSITORY=owner/name GITHUB_OUTPUT="$work/ghout" GH_LOG="$work/ghlog" GH_RUNS="$work/runs" \
+	PATH="$work/nopy" "$sh" packages/ci-plan.sh push HEAD) >"$work/out" 2>&1 && rc=0 || rc=$?
+if [ "$rc" = 0 ] && grep -qx "build=$all" "$work/ghout" && grep -qF "python3 is missing" "$work/out"; then
+	ok "python3 missing when the theme changed: every package builds, and says so"
+else bad "python3 missing when the theme changed: every package builds, and says so: exit $rc; $(tail -n 1 "$work/out")"; fi
+
 fresh
 change newdir/f
 runs 7 "$base0" push 1 success
