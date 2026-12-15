@@ -295,6 +295,11 @@ jchange brand/palette.json
 runs 7 "$base0" push 1 success
 plan "a palette a brand.list names builds that package too" push 7 " aa bb cc dd " " "
 fresh
+printf 'raise SystemExit(3)\n' >"$r/json.py" && g add -A && g commit -q -m json && base0=$(g rev-parse HEAD)
+jchange brand/palette.json
+runs 7 "$base0" push 1 success
+plan "a json.py at the top of the repository is not what reads the theme" push 7 " aa bb cc " " "
+fresh
 change brand/palette.json
 runs 7 "$base0" push 1 success
 plan "a palette that is no JSON: every package builds, and says why" push "" all " " "the outputs of the theme cannot be read"

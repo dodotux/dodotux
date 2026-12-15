@@ -249,8 +249,9 @@ EOF
 # The packages the theme writes into, when the palette, its targets or the tool changed.
 if [ -n "$theme" ]; then
 	command -v python3 >/dev/null 2>&1 || everything "${theme# } changed, and python3 is missing to read where the theme writes"
-	# One output a line, from both lists of the commit built; a list that is not one fails.
-	outs=$(python3 -c 'import json, subprocess, sys
+	# One output a line, from both lists of the commit built; a list that is not one fails. -I: no
+	# module is taken from the repository or the environment.
+	outs=$(python3 -I -c 'import json, subprocess, sys
 for j in ("brand/palette.json", "brand/theme-targets.json"):
     blob = subprocess.run(["git", "cat-file", "blob", sys.argv[1] + ":" + j], capture_output=True, check=True).stdout
     for t in json.loads(blob)["targets"]:
