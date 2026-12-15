@@ -2,7 +2,8 @@
 # Copyright (C) 2026 The Dodotux authors
 #
 # The Chamarel icon theme, put together and installed with meson, as any distribution packages it:
-#   meson setup build [-Dkora=<dir>] [-Dtela=<dir>] && meson install -C build [--destdir <dir>]
+#   meson setup <builddir> [-Dkora=<dir>] [-Dtela=<dir>] && meson install -C <builddir> [--destdir <dir>] [--dry-run]
+# with <builddir> outside this directory, so that no file of a build is ever packed with the source.
 # Install runs assemble.sh, which puts the theme together straight into
 # <destdir><prefix>/<datadir>/icons/Chamarel from the Kora and Tela releases (meson_options.txt;
 # components lists the ones it is made for) and our icons. Nothing is fetched, built or kept in the
@@ -20,5 +21,6 @@ icondir = get_option('prefix') / get_option('datadir') / 'icons'
 # A relative directory is taken from the source; an absolute one as it is.
 kora = meson.project_source_root() / get_option('kora')
 tela = meson.project_source_root() / get_option('tela')
+# Not run by meson install --dry-run (no dry_run: true).
 meson.add_install_script(sh, '-c', 'KORA="$2" TELA="$3" exec sh "$1/assemble.sh" "${DESTDIR:-}$4/Chamarel"',
   'sh', meson.project_source_root(), kora, tela, icondir)
