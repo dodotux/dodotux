@@ -43,17 +43,16 @@ paper=$(sed -n 's/^paper=//p' "$src/colours") || die "colours: cannot read $src/
 hex folder "$folder"
 hex paper "$paper"
 
-[ ! -e "$out" ] || die "$out exists: assemble into a fresh directory"
-# Put together in a directory of its own beside <out> (mktemp: a new name, never another's) and moved
-# into place whole once done: a run that fails leaves no half theme there for programs to find, and
-# does not make the next run refused. mktemp makes it 0700; an icon theme is for every user.
-parent=$(dirname -- "$out")
-mkdir -p -- "$parent" || die "cannot make $parent"
-work=$(mktemp -d "$parent/.${out##*/}.XXXXXX") || die "cannot make a directory beside $out"
-final=$out out=$work
-trap 'rm -rf "$out"' EXIT
+# <out> is made here, by one mkdir: a directory that is there already, or that another install made
+# meanwhile, is refused, never written into. The theme is put together in it; a run that fails
+# removes it (made by this run, so nothing of anyone else's), and the next run is not refused.
+made='' done=''
+cleanup() { [ -z "$made" ] || [ -n "$done" ] || rm -rf -- "$out"; }
+trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
-chmod 0755 "$out" || die "cannot set the mode of $out"
+mkdir -p -- "$(dirname -- "$out")" || die "cannot make the directory $out goes into"
+mkdir -- "$out" 2>/dev/null || die "$out exists: assemble into a fresh directory"
+made=1
 
 # Kora whole, its symlinks kept; its cache and cache script are not ours to ship, its index.theme
 # is replaced by ours.
@@ -94,7 +93,7 @@ places=$out/places/scalable
 taken=$(mktemp "${TMPDIR:-/tmp}/chamarel-taken.XXXXXX")
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/chamarel-links.XXXXXX")
 list=$(mktemp "${TMPDIR:-/tmp}/chamarel-list.XXXXXX")
-trap 'rm -rf "$taken" "$scratch" "$list" "$out"' EXIT
+trap 'rm -rf "$taken" "$scratch" "$list"; cleanup' EXIT
 for f in "$tela"/src/scalable/places/default-*.svg "$tela"/src/scalable/places/folder-*.svg; do
 	n=${f##*/}
 	case $n in
@@ -180,7 +179,5 @@ while IFS= read -r d; do
 done < "$list"
 # Kora ships its icons executable; they are data.
 find "$out" -type f -exec chmod 0644 {} +
-# Made meanwhile by another run: never moved into it, which would put this one inside.
-[ ! -e "$final" ] || die "$final exists now: another install ran meanwhile"
-mv "$out" "$final" || die "could not move the theme into $final"
-echo "assemble.sh: Chamarel in $final, folders in $folder"
+done=1
+echo "assemble.sh: Chamarel in $out, folders in $folder"
