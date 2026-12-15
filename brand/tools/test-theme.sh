@@ -309,6 +309,24 @@ palette 'P["given"]["light"].append("bg/4a"); P["alpha-decor"] = {"bg/4A": "a sh
 write
 check "a given translucency in small letters is read as in capitals" pass ""
 consumer
+printf '%s\n' 'x @@bg/40@@' >>"$work/t/b.in"
+palette 'P["given"]["light"].append("bg/40")'
+args=
+check "the palette alone asks that a given translucency is judged" fail "given/light: bg/40 is translucent in light and judged by no pair"
+consumer
+printf '%s\n' 'x @@bg/40@@' >>"$work/t/a.in"
+palette 'P["given"]["light"].append("bg/40"); P["pairs"]["light"].append(["fg", "bg/40 over bg", "text"])'
+write
+check "a given translucency the palette's own templates draw is refused" fail "given/light: bg/40 is drawn by the palette's own templates; remove it from given"
+consumer
+printf '%s\n' 'x @@bg/40@@' >>"$work/t/b.in"
+palette 'P["pairs"]["light"].append(["fg", "bg/40 over bg", "text"])'
+write
+check "a translucency only the consumer draws, not given, is refused" fail "given/light: bg/40 is drawn only by templates of t/c.json; add it to given"
+consumer
+printf '%s\n' '{ "targets": [], "pairs": {} }' >"$work/t/c.json"
+check "a targets file with a key besides targets and about is refused" fail "t/c.json: unknown key 'pairs'"
+consumer
 palette 'P["given"] = ["deep"]'
 check "given that is not an object of lists is refused" fail "given: each variant is a list"
 consumer
@@ -356,7 +374,7 @@ write
 if grep -qxF 'deep #0E6E73 on #FFFFFF' "$work/t/b-light" 2>/dev/null; then echo "PASS write mode writes the consumer's outputs too"
 else fail "write mode writes the consumer's outputs too"; fi
 reset
-for bad in '--bogus' '--targets' '--check --check'; do
+for bad in '--bogus' '--targets' '--check --check' '--targets t/c.json --targets t/c.json'; do
 	# shellcheck disable=SC2086 # bad: words without spaces, split on purpose
 	python3 "$work/brand/tools/theme.py" $bad >"$work/out" 2>&1 && rc=0 || rc=$?
 	if [ "$rc" = 2 ] && grep -q '^usage: theme.py' "$work/out"; then echo "PASS arguments '$bad' are a usage error"

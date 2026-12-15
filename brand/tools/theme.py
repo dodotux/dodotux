@@ -6,17 +6,19 @@
 Run:    python3 brand/tools/theme.py [--check] [--targets FILE]
         without --check: write every target; with it: write nothing, exit 1 if a rule is broken
         --targets FILE: the targets of a consumer of the palette too (this monorepo:
-        brand/theme-targets.json), checked and written with the palette's own; a path from the root
+        brand/theme-targets.json), checked and written with the palette's own; a relative path is
+        taken from the root, never from the working directory
 Input:  brand/palette.json (brand colours, roles, pairs, the palette's own targets), the consumer's
         targets file when given, and the targets' *.in templates
 Output: the targets' output files, e.g. packages/chamarel-theme/labwc/frames-light (stdlib only)
 Exit:   0 passed or written, 1 a rule is broken (nothing written), 2 a usage error
 
 The palette belongs to Chamarel; programs outside it (a terminal, a login screen) take its roles
-through a targets file of their own: {"targets": [...]}, each as in the palette. "given" in the
-palette names, per variant, what only consumers' templates draw, roles and translucent role/AA
-alike: the palette keeps their colours and their pairs, and a check of the palette alone does not
-call them unused. A given entry that the palette's own templates draw is refused. With --targets,
+through a targets file of their own: {"targets": [...]}, each as in the palette ("about" may say
+what it is; any other key is refused). "given" in the palette names, per variant, what only
+consumers' templates draw, roles and translucent role/AA alike: the palette keeps their colours
+and their pairs, and a check of the palette alone does not call them unused, yet still asks that
+a given translucency is judged by a pair or listed in alpha-decor, as if it were drawn. A given entry that the palette's own templates draw is refused. With --targets,
 given must hold exactly what the consumer draws and the palette's templates do not: an entry
 missing or left over is refused.
 
@@ -262,7 +264,10 @@ def check_pairs(palette: dict, roles: dict, drawn: dict, given: dict, errors: li
             ratio = contrast(a, b)
             if ratio < KINDS[kind]:
                 errors.append(f"{variant}: {fg} on {bg} = {ratio:.2f} < {KINDS[kind]} ({kind})")
-        for k, where in sorted(drawn[variant].items()):
+        # A given translucency counts as drawn: the palette alone must judge it too.
+        translucent = {g: f"given/{variant}" for g in given[variant] if "/" in g}
+        translucent.update(drawn[variant])
+        for k, where in sorted(translucent.items()):
             if k not in judged and k not in decor:
                 errors.append(f"{where}: {k} is translucent in {variant} and judged by no pair: add a pair"
                               f" '{k} over <what lies under it>' or list it in alpha-decor with the reason")
@@ -366,6 +371,9 @@ def main() -> int:
         if consumer is not None:
             if not (isinstance(consumer, dict) and isinstance(consumer.get("targets"), list)):
                 errors.append(f"{source}: targets: missing or not a list")
+            elif set(consumer) - {"about", "targets"}:
+                for key in sorted(set(consumer) - {"about", "targets"}):
+                    errors.append(f"{source}: unknown key '{key}': a targets file holds targets (and about)")
             else:
                 check_targets_form(consumer["targets"], f"{source}: targets", errors)
                 extra = consumer["targets"]
