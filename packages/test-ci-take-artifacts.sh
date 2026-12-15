@@ -167,16 +167,19 @@ if [ -e "$work/t/build/m2/m2_1_test.deb" ]; then bad "... empties build/<package
 fakedocker() {
 	mkdir -p "$work/t/brand/tools" "$work/fake"
 	printf 'raise SystemExit(0)\n' >"$work/t/brand/tools/theme.py"
-	# It also writes down the list of brand files build.sh hands the build container in /out, and the
-	# list of the package files, one a line, in main.log.
+	# It also writes down the list of brand files build.sh hands the build container in /out, the
+	# list of the package files, one a line, in main.log, their modes in modes.log and the brand files
+	# git keeps executable in brand-x.log.
 	cat >"$work/fake/docker" <<EOF
 #!/bin/sh
 printf '%s\\n' "\$*" >>"$work/docker.log"
 for a in "\$@"; do case \$a in *:/out) cat "\${a%:/out}/.brand" >>"$work/docker.log" 2>/dev/null || : ;; esac; done
 for a in "\$@"; do case \$a in *:/out) tr '\\0' '\\n' <"\${a%:/out}/.main" >>"$work/main.log" 2>/dev/null || : ;; esac; done
+for a in "\$@"; do case \$a in *:/out) tr '\\0' '\\n' <"\${a%:/out}/.modes" >>"$work/modes.log" 2>/dev/null || : ;; esac; done
+for a in "\$@"; do case \$a in *:/out) cat "\${a%:/out}/.brand-x" >>"$work/brand-x.log" 2>/dev/null || : ;; esac; done
 EOF
 	chmod +x "$work/fake/docker"
-	: >"$work/docker.log" && : >"$work/main.log"
+	: >"$work/docker.log" && : >"$work/main.log" && : >"$work/modes.log" && : >"$work/brand-x.log"
 }
 fresh
 fakedocker
@@ -254,6 +257,9 @@ EOF
 chmod +x "$work/gitfail/git"
 stand
 track
+run "git fails listing the modes of the files: could not" 2 "could not list the modes of the files of m2" env GITFAIL_ON=-s PATH="$work/gitfail:$work/fake:$PATH" sh packages/build.sh m2
+stand
+track
 run "git fails listing the files gone from the tree: could not" 2 "could not list the files of m2 gone from the tree" env GITFAIL_ON=--deleted PATH="$work/gitfail:$work/fake:$PATH" sh packages/build.sh m2
 stand
 mkdir -p "$work/t/brand/svg" && : >"$work/t/brand/svg/x.svg"
@@ -261,6 +267,19 @@ printf 'svg/x.svg\n' >"$work/t/packages/m2/brand.list"
 track
 run "git fails on a brand file: could not" 2 "could not check brand/svg/x.svg" env GITFAIL_ON=brand/svg/x.svg PATH="$work/gitfail:$work/fake:$PATH" sh packages/build.sh m2
 says "... and what git said is shown" "fatal: index file corrupt"
+stand
+mkdir -p "$work/t/brand/svg" && : >"$work/t/brand/svg/x.svg"
+printf 'svg/x.svg\n' >"$work/t/packages/m2/brand.list"
+track
+# Executable as git keeps them, not in the tree: the modes the container is handed are git's.
+git -C "$work/t" update-index --chmod=+x packages/m2/f brand/svg/x.svg
+run "modes as git keeps them: built as far as docker" 1 "--- build" env PATH="$work/fake:$PATH" sh packages/build.sh m2
+tab=$(printf '\t')
+if grep -q "^100755 [0-9a-f]* 0${tab}f\$" "$work/modes.log" && grep -q "^100644 [0-9a-f]* 0${tab}test-with\$" "$work/modes.log"; then
+	ok "... the build container is handed the modes git keeps"
+else bad "... the build container is handed the modes git keeps: $(tr '\n\t' '  ' <"$work/modes.log")"; fi
+if grep -qx brand/svg/x.svg "$work/brand-x.log"; then ok "... and the brand files git keeps executable"
+else bad "... and the brand files git keeps executable: $(cat "$work/brand-x.log")"; fi
 stand
 track
 # Every command of PATH but git.

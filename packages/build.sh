@@ -224,12 +224,15 @@ if [ -z "$test_only" ]; then
   fi
   # Our files in the source: those git knows in this package directory. Nothing untracked or ignored
   # (notes, a build directory, a release unpacked to try assemble.sh) goes into the published source.
-  # NUL-separated and relative to the package directory, as tar reads it (--null --no-recursion).
+  # NUL-separated and relative to the package directory, as tar reads it (--null --no-recursion); in
+  # .modes the same files as git keeps them ("<mode> <object> <stage>\t<path>"), for their modes.
   # Arguments: pathspecs of what is left out (':!debian' for the main tarball of a component).
   main_files() {
     command -v git >/dev/null || { echo "build.sh: git is missing: could not list the files of $pkg" >&2; exit 2; }
     rc=0; git -C "$dir" ls-files -z -- . "$@" > "$out/.main" || rc=$?
     [ "$rc" = 0 ] || { echo "build.sh: git ls-files failed in $dir: could not list the files of $pkg" >&2; exit 2; }
+    rc=0; git -C "$dir" ls-files -z -s -- . "$@" > "$out/.modes" || rc=$?
+    [ "$rc" = 0 ] || { echo "build.sh: git ls-files failed in $dir: could not list the modes of the files of $pkg" >&2; exit 2; }
     [ -s "$out/.main" ] || { echo "build.sh: git knows no files of packages/$pkg to pack${1:+ (besides debian/)}: git add them" >&2; exit 1; }
     # A file git knows that is gone from the tree (removed or moved without git) could not be packed.
     rc=0; gone=$(git -C "$dir" ls-files --deleted -- . "$@") || rc=$?
@@ -286,17 +289,19 @@ if [ -z "$test_only" ]; then
   fi
   # An own package: its files git knows, debian/ with them (a native source holds it), and the files
   # of brand/ it takes, read by packages/brand-list.sh (the one reading of brand.list, which
-  # packages/ci-plan.sh shares), for the container to copy.
+  # packages/ci-plan.sh shares), for the container to copy; those git keeps executable in .brand-x.
   if [ "$kind" = own ]; then
     main_files
     rc=0; sh "$root/packages/brand-list.sh" "$pkg" > "$out/.brand" || rc=$?
     [ "$rc" = 0 ] || exit "$rc"
+    : > "$out/.brand-x"
     # They go into the source too, so git must know them as well: an untracked one would be in this
     # build alone. The paths are plain (brand-list.sh), so git reads no pathspec magic in them.
     while IFS= read -r f; do
-      rc=0; known=$(git -C "$root" ls-files -- "$f") || rc=$?
+      rc=0; known=$(git -C "$root" ls-files -s -- "$f") || rc=$?
       [ "$rc" = 0 ] || { echo "build.sh: git ls-files failed in $root: could not check $f" >&2; exit 2; }
       [ -n "$known" ] || { echo "packages/$pkg/brand.list: git does not know $f: git add it" >&2; exit 1; }
+      case $known in 100755\ *) printf '%s\n' "$f" >> "$out/.brand-x" ;; esac
     done < "$out/.brand"
   fi
   echo "--- build"
@@ -310,19 +315,29 @@ if [ -z "$test_only" ]; then
       apt-get install -y -qq --no-install-recommends build-essential debhelper lintian \
         libxml2-utils jq >/dev/null
       mkdir -p /work && cd /work
+      # <dir>: the files listed on the host (git), not the directory as it lies, as the tree has them,
+      # with the modes git keeps: 0755 for those it keeps executable, 0644 for the others, whatever the
+      # umask of the checkout, a chmod or the file system gave the tree (664, 600, 4755, every file
+      # 755), so a source built anywhere has the modes CI gives it. Through files, not pipes, so that a
+      # failed tar fails the build.
+      take() {
+        tar --null --no-recursion --mode=0644 -C "/src/packages/$PKG" -cf /work/take.tar -T /out/.main
+        mkdir "$1"
+        tar xf /work/take.tar -C "$1"
+        rm /work/take.tar
+        sed -z -n "s/^100755 [0-9a-f]* [0-9]*\t//p" /out/.modes > /work/exec.list
+        (cd "$1" && xargs -0 -r chmod 0755 -- < /work/exec.list)
+        rm /work/exec.list /out/.modes
+      }
       if [ "$KIND" = own ]; then
-        # The files listed on the host (git), not the directory as it lies; through a file, not a
-        # pipe, so that a failed tar fails the build. Modes as git keeps them (644, 755 when executable),
-        # whatever the umask of the checkout or a chmod gave the tree (664, 600, 700), so a source built
-        # anywhere has the modes CI gives it.
-        tar --null --no-recursion --mode=go-w,a+rX -C "/src/packages/$PKG" -cf /work/own.tar -T /out/.main
+        take "/work/$PKG"
         rm /out/.main
-        mkdir "/work/$PKG" && tar xf /work/own.tar -C "/work/$PKG" && rm /work/own.tar
         cd "/work/$PKG"
         if [ -s /out/.brand ]; then
           mkdir -p brand
-          # With the modes of the package files above (cp keeps those of the tree, 600 included).
-          while IFS= read -r f; do cp "/src/$f" brand/; chmod go-w,a+rX "brand/${f##*/}"; done < /out/.brand
+          # With the modes git keeps for them too.
+          while IFS= read -r f; do cp "/src/$f" brand/; chmod 0644 "brand/${f##*/}"; done < /out/.brand
+          while IFS= read -r f; do chmod 0755 "brand/${f##*/}"; done < /out/.brand-x
         fi
         # A broken config starts silently at login, so it must not build.
         bad=0
@@ -381,10 +396,11 @@ if [ -z "$test_only" ]; then
       elif [ "$KIND" = components ] || [ "$KIND" = component ]; then
         # The main tarball is ours: the files listed on the host (git, without debian/), in that sorted
         # order, packed here so that the same files always give the same bytes (one GNU tar; owners
-        # and modes fixed, every time that of the first entry of the version).
-        tar --mtime="@$when" --owner=0 --group=0 --numeric-owner --mode=go-w,a+rX --null --no-recursion \
-          --transform "s,^,$PKG-$uver/," -C "/src/packages/$PKG" -cf "/work/main.tar" -T /out/.main
-        rm /out/.main
+        # fixed, modes as git keeps them, every time that of the first entry of the version).
+        take /work/stage
+        tar --mtime="@$when" --owner=0 --group=0 --numeric-owner --null --no-recursion \
+          --transform "s,^,$PKG-$uver/," -C /work/stage -cf "/work/main.tar" -T /out/.main
+        rm -r /out/.main /work/stage
         xz -9 -T1 -c /work/main.tar > "/work/${PKG}_${uver}.orig.tar.xz"
         rm /work/main.tar
         mkdir "/work/$PKG" && tar xf "/work/${PKG}_${uver}.orig.tar.xz" -C "/work/$PKG" --strip-components=1
@@ -438,7 +454,7 @@ if [ -z "$test_only" ]; then
       chown -R "$HOST_UID:$HOST_GID" /out
       exit "$rc"
     ' || { rc=$?; [ -f "$out/lintian.txt" ] && { echo "--- lintian"; cat "$out/lintian.txt"; }; exit "$rc"; }
-  rm -f "$out/.brand"
+  rm -f "$out/.brand" "$out/.brand-x"
   ls -l "$out"
   echo "--- lintian"; cat "$out/lintian.txt"
 fi
