@@ -2,19 +2,6 @@
 %:
 	dh $@
 
-# The Chamarel theme directories, built from the generated layers by themes.list.
-execute_after_dh_auto_build:
-	sh themes.sh build/themes
-
-# One theme directory per variant, split between the two packages: GTK and labwc parts.
-override_dh_auto_install:
-	for t in build/themes/*; do \
-		n=$$(basename "$$t"); \
-		g=debian/chamarel-gtk-theme/usr/share/themes/$$n; l=debian/chamarel-labwc-theme/usr/share/themes/$$n; \
-		install -d "$$g" "$$l"; \
-		cp -r "$$t/index.theme" "$$t/gtk-3.0" "$$t/gtk-4.0" "$$g/"; \
-		cp -r "$$t/labwc" "$$l/"; \
-	done
-
-execute_after_dh_auto_clean:
-	rm -rf build
+# The theme's own Makefile builds and installs it (make, make install DESTDIR=debian/tmp, make
+# clean); each theme directory is split between the two packages by their .install files: the GTK
+# parts and the labwc part.

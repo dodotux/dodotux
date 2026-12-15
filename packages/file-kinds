@@ -13,6 +13,7 @@
 # settings window moves it into a schema (docs/settings.md, "Today").
 
 # chamarel-icon-theme
+packages/chamarel-icon-theme/Makefile                                                   build
 packages/chamarel-icon-theme/assemble.sh                                                build
 packages/chamarel-icon-theme/colours                                                    build
 packages/chamarel-icon-theme/colours.in                                                 build
@@ -61,6 +62,9 @@ packages/chamarel-icon-theme/links                                              
 packages/chamarel-icon-theme/test.sh                                                    test
 
 # chamarel-theme
+packages/chamarel-theme/Makefile                                                        build
+packages/chamarel-theme/debian/chamarel-gtk-theme.install                               packaging
+packages/chamarel-theme/debian/chamarel-labwc-theme.install                             packaging
 packages/chamarel-theme/debian/changelog                                                packaging
 packages/chamarel-theme/debian/control                                                  packaging
 packages/chamarel-theme/debian/copyright                                                packaging

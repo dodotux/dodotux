@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 The Dodotux authors
 #
-# assemble.sh <out>: put the Chamarel icon theme together in <out> (debian/rules gives it
-# debian/chamarel-icon-theme/usr/share/icons/Chamarel), from the source tree it lives in:
-#   kora/   the Kora release (component tarball): the base, its "kora" variant whole;
-#   tela/   the Tela release (component tarball): only its folders and file types, recoloured;
+# assemble.sh <out>: put the Chamarel icon theme together in <out> (make install gives it
+# <DESTDIR>/usr/share/icons/Chamarel), from the source tree it lives in:
+#   kora/   the Kora release (component tarball): the base, its "kora" variant whole; KORA in the
+#           environment names another directory;
+#   tela/   the Tela release (component tarball): only its folders and file types, recoloured; TELA
+#           in the environment names another directory;
 #   icons/  our own icons, generated from icons-src/ by brand/tools/theme.py, drawn last;
 #   colours the palette roles "folder" and "folder-paper" the Tela folders are recoloured to
 #           (also generated);
@@ -18,10 +20,11 @@ die() { echo "assemble.sh: $*" >&2; exit 1; }
 
 out=${1:?usage: assemble.sh <out>}
 src=$(cd "$(dirname "$0")" && pwd)
-kora=$src/kora/kora
-tela=$src/tela
-[ -d "$kora/places/scalable" ] || die "no Kora release in $src/kora"
-[ -d "$tela/src/scalable/places" ] && [ -d "$tela/links/scalable/places" ] || die "no Tela release in $src/tela"
+# A relative KORA or TELA is taken from where it is run, as make passes it.
+kora=$(cd "${KORA:-$src/kora}" 2>/dev/null && pwd)/kora || die "no Kora release in ${KORA:-$src/kora}"
+tela=$(cd "${TELA:-$src/tela}" 2>/dev/null && pwd) || die "no Tela release in ${TELA:-$src/tela}"
+[ -d "$kora/places/scalable" ] || die "no Kora release in ${KORA:-$src/kora}"
+[ -d "$tela/src/scalable/places" ] && [ -d "$tela/links/scalable/places" ] || die "no Tela release in ${TELA:-$src/tela}"
 
 # The folder colours, from brand/palette.json through theme.py: lines folder=#RRGGBB (the folder)
 # and paper=#RRGGBB (its sheet and symbol).
