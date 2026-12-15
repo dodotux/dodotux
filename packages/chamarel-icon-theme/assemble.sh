@@ -21,8 +21,9 @@ die() { echo "assemble.sh: $*" >&2; exit 1; }
 out=${1:?usage: assemble.sh <out>}
 src=$(cd "$(dirname "$0")" && pwd)
 # A relative KORA or TELA is taken from where it is run, as make passes it.
-kora=$(cd "${KORA:-$src/kora}" 2>/dev/null && pwd)/kora || die "no Kora release in ${KORA:-$src/kora}"
-tela=$(cd "${TELA:-$src/tela}" 2>/dev/null && pwd) || die "no Tela release in ${TELA:-$src/tela}"
+# CDPATH would send a relative cd elsewhere, and make it print where it went.
+kora=$(CDPATH='' cd -- "${KORA:-$src/kora}" 2>/dev/null && pwd)/kora || die "no Kora release in ${KORA:-$src/kora}"
+tela=$(CDPATH='' cd -- "${TELA:-$src/tela}" 2>/dev/null && pwd) || die "no Tela release in ${TELA:-$src/tela}"
 [ -d "$kora/places/scalable" ] || die "no Kora release in ${KORA:-$src/kora}"
 [ -d "$tela/src/scalable/places" ] && [ -d "$tela/links/scalable/places" ] || die "no Tela release in ${TELA:-$src/tela}"
 

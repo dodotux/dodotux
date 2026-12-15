@@ -2,7 +2,8 @@
 # Copyright (C) 2026 The Dodotux authors
 #
 # The Chamarel themes, built and installed with make alone, as any distribution packages them:
-#   make                                   build the theme directories into build/themes (themes.sh)
+#   make                                   build the theme directories into build/themes (themes.sh),
+#                                          anew each time: a few files, copied in a moment
 #   make install DESTDIR=<dir> [PREFIX=/usr]
 #                                          install them into <dir><PREFIX>/share/themes/<theme>/
 #   make clean                             remove build/
@@ -12,14 +13,12 @@
 PREFIX ?= /usr
 themedir = $(DESTDIR)$(PREFIX)/share/themes
 
-all: build/themes
-
-build/themes:
-	rm -rf build/themes.new
+all:
+	rm -rf build/themes build/themes.new
 	sh themes.sh build/themes.new
 	mv build/themes.new build/themes
 
-install: build/themes
+install: all
 	install -d '$(themedir)'
 	cp -R build/themes/. '$(themedir)/'
 
