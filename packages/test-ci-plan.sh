@@ -58,7 +58,7 @@ fresh() {
 		packages/watch.sh packages/watch-build.sh packages/test-zz.sh \
 		packages/aa/f packages/bb/f packages/cc/f packages/mm/f packages/dd/f packages/ll/f \
 		ll-src/patches/0001.patch labwc/tools/probe.c labwc/README \
-		brand/svg/x.svg brand/png/y.png brand/palette.json brand/tools/theme.py \
+		brand/svg/x.svg brand/png/y.png brand/palette.json brand/theme-targets.json brand/tools/theme.py \
 		site/index.html docs/d.md apt/release.sh tools/t.sh .githooks/pre-commit \
 		.github/workflows/packages.yml .github/workflows/lint.yml \
 		README.md CONTRIBUTING.md AUTHORS LICENSE .gitignore .shellcheckrc checks.conf; do
@@ -264,7 +264,7 @@ plan "a run older than 7 days cannot be the base, even the only one in the histo
 echo "== every package builds"
 # fresh and change use f and c: the loop has a name of its own.
 for into in packages/build.sh packages/ci-take-artifacts.sh packages/ci-plan.sh .github/workflows/packages.yml \
-	brand/palette.json brand/tools/theme.py; do
+	brand/palette.json brand/theme-targets.json brand/tools/theme.py; do
 	fresh
 	change "$into"
 	runs 7 "$base0" push 1 success

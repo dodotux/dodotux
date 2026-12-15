@@ -6,9 +6,12 @@
 # .githooks/pre-commit-repo. Read by tools/test-hooks.sh with `.` after the core's cases, in its
 # throwaway repository and with its helpers (put, commit, ok, bad); not run on its own.
 command -v put >/dev/null || { echo "test-hooks-repo: read by tools/test-hooks.sh, not run on its own" >&2; exit 2; }
-# A stand-in theme check that fails when brand/stale exists in the tree it is run from.
+# A stand-in theme check that fails when brand/stale exists in the tree it is run from, or when it is
+# not given the monorepo's own targets: without them the hook would check the palette's targets only.
 put brand/tools/theme.py 'import pathlib, sys
 root = pathlib.Path(__file__).resolve().parents[2]
+if sys.argv[1:] != ["--check", "--targets", "brand/theme-targets.json"]:
+    sys.exit(f"stand-in theme check: called with {sys.argv[1:]}")
 sys.exit(1 if (root / "brand" / "stale").exists() else 0)'
 git commit -q --no-verify --allow-empty -m "chore: a stand-in theme check"
 put brand/palette.json '{}'

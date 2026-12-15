@@ -8,7 +8,7 @@
 # could not check.
 #   1. every file of our own packages is named in packages/file-kinds with its kind, and none is a
 #      configuration format of our own (tools/check-file-kinds.sh, docs/settings.md);
-#   2. tests, by what the commit changes: the theme check (brand/tools/theme.py --check, a fraction of
+#   2. tests, by what the commit changes: the theme check (brand/tools/theme.py --check --targets brand/theme-targets.json, a fraction of
 #      a second) for brand/ and packages/, and the tests of that tool (brand/tools/test-theme.sh,
 #      a second) for brand/tools/, the file-kind check's tests (tools/test-check-file-kinds.sh, a
 #      second) for that check and its test, all on the snapshot of what is being committed, never on the
@@ -68,9 +68,9 @@ fi
 if [ -n "$theme" ]; then
 	if ! command -v python3 >/dev/null; then
 		refuse "python3 is missing: the theme check did NOT run"
-	elif ! python3 "$snap/brand/tools/theme.py" --check >"$logs/theme" 2>&1; then
+	elif ! python3 "$snap/brand/tools/theme.py" --check --targets brand/theme-targets.json >"$logs/theme" 2>&1; then
 		cat "$logs/theme" >&2
-		refuse "the theme check failed (above): fix what it names; an output out of date is regenerated with brand/tools/theme.py and staged"
+		refuse "the theme check failed (above): fix what it names; an output out of date is regenerated with brand/tools/theme.py --targets brand/theme-targets.json and staged"
 	fi
 	if ! changes brand/tools/; then
 		:

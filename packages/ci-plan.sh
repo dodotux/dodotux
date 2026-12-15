@@ -16,8 +16,8 @@
 # however deep, is tested again: its bytes are taken as above and only its install test runs
 # (packages/build.sh --test-only), with the new bytes of the others it is installed with.
 # A changed path that is none of these either reaches no package (the list under "reach no package"
-# below) or builds every package: packages/build.sh, the CI scripts, the workflow, the palette and
-# the theme tool (packages/build.sh checks the theme before any build), and any path this script
+# below) or builds every package: packages/build.sh, the CI scripts, the workflow, the palette, its
+# targets in this monorepo and the theme tool (packages/build.sh checks the theme before any build), and any path this script
 # does not know. Every package builds too on any event but a push (the watch's daily and weekly
 # rebuilds and a manual start are workflow_dispatch runs; a pull request), and whenever the base
 # cannot be had: no green push or manual run of the last 7 days (half of the 14 days an artifact is
@@ -204,7 +204,7 @@ while IFS= read -r f; do
 	EOF
 	case $f in
 	# Into every build.
-	packages/build.sh | packages/ci-*.sh | .github/workflows/packages.yml | brand/palette.json | brand/tools/*)
+	packages/build.sh | packages/ci-*.sh | .github/workflows/packages.yml | brand/palette.json | brand/theme-targets.json | brand/tools/*)
 		everything "$f changed: it goes into every build" ;;
 	# Reach no package: the watch, its tests and the other tests of packages/, the list of file kinds.
 	packages/README.md | packages/file-kinds | packages/watch.sh | packages/watch-*.sh | packages/test-*.sh) ;;

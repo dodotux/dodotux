@@ -53,7 +53,8 @@
 #                               Extra Build-Depends our patches need go in build-depends.
 #
 # Checks:
-#   - theme files are not stale against brand/palette.json (brand/tools/theme.py --check)
+#   - theme files are not stale against brand/palette.json (brand/tools/theme.py --check, with
+#     the monorepo's own targets, brand/theme-targets.json)
 #   - own packages: every *.xml passes xmllint, every *.json passes jq (strict JSON: no comments)
 #   - lintian finds no errors (warnings and info are reported, not fatal)
 #   - the binary packages install, remove and purge in a clean container, leaving no files behind
@@ -145,7 +146,7 @@ fi
 image=${DODOTUX_BUILD_IMAGE:-debian:forky@sha256:f3671d5a279b1ae356c7318ce6cdb84c600c2063d708ee97d3cce607bebfb85a}
 
 # Theme files are generated from brand/palette.json: refuse to build from stale or hand-edited ones.
-python3 "$root/brand/tools/theme.py" --check
+python3 "$root/brand/tools/theme.py" --check --targets brand/theme-targets.json
 # With --test-only nothing is fetched or built: the packages in build/<package> are tested as they are.
 if [ -z "$test_only" ]; then
   if [ "$kind" = upstream ]; then

@@ -1,0 +1,14 @@
+{
+  "about": "The targets of brand/palette.json's roles outside Chamarel: programs of this monorepo whose colours come from the palette. Checked and written with the palette's own by brand/tools/theme.py --targets brand/theme-targets.json; what only these templates draw is listed in the palette's \"given\".",
+  "targets": [
+    { "template": "packages/dodo-theme/waybar/style.css.in",  "output": "packages/dodo-theme/waybar/style.css",  "variant": "light", "comment": "/* */" },
+    { "template": "packages/dodo-theme/xfce4-terminal/xfce4-terminal.xml.in", "output": "packages/dodo-theme/xfce4-terminal/xfce4-terminal.xml", "variant": "night", "comment": "<!--" },
+    { "template": "packages/dodo-theme/ghostty/Chamarel-Night.in", "output": "packages/dodo-theme/ghostty/Chamarel-Night", "variant": "night", "comment": "#" },
+    { "template": "packages/dodo-theme/ghostty/chamarel-night.css.in", "output": "packages/dodo-theme/ghostty/chamarel-night.css", "variant": "night", "comment": "/* */" },
+    { "template": "packages/dodotux-nest/greetd/greeter.in", "output": "packages/dodotux-nest/greetd/greeter", "variant": "night", "comment": "#" },
+    { "template": "packages/dodo-theme/starship/chamarel-night.toml.in", "output": "packages/dodo-theme/starship/chamarel-night.toml", "variant": "night", "comment": "#" },
+    { "template": "packages/dodo-session/zsh/zshrc.in", "output": "packages/dodo-session/zsh/zshrc", "variant": "night", "comment": "#" },
+    { "template": "packages/dodo-session/herdr/config.toml.in", "output": "packages/dodo-session/herdr/config.toml", "variant": "night", "comment": "#" },
+    { "template": "packages/dodo-theme/xfce4-notifyd/xfce4-notifyd.xml.in", "output": "packages/dodo-theme/xfce4-notifyd/xfce4-notifyd.xml", "variant": "night", "comment": "<!--" }
+  ]
+}
