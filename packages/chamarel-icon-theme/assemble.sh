@@ -19,8 +19,11 @@ export LC_ALL
 die() { echo "assemble.sh: $*" >&2; exit 1; }
 
 out=${1:?usage: assemble.sh <out>}
+# The target without slashes at its end; its last part names the directory to make.
+while :; do case $out in ?*/) out=${out%/} ;; *) break ;; esac; done
+case ${out##*/} in '' | . | ..) die "<out> must name a new directory, not '$1'" ;; esac
 src=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
-# A relative KORA or TELA is taken from where it is run, as make passes it.
+# A relative KORA or TELA is taken from where it is run.
 # CDPATH would send a relative cd elsewhere, and make it print where it went.
 kora=$(CDPATH='' cd -- "${KORA:-$src/kora}" 2>/dev/null && pwd)/kora || die "no Kora release in ${KORA:-$src/kora}"
 tela=$(CDPATH='' cd -- "${TELA:-$src/tela}" 2>/dev/null && pwd) || die "no Tela release in ${TELA:-$src/tela}"
@@ -41,13 +44,16 @@ hex folder "$folder"
 hex paper "$paper"
 
 [ ! -e "$out" ] || die "$out exists: assemble into a fresh directory"
-# Put together beside <out> and moved into place whole once done: a run that fails leaves no half
-# theme there for programs to find, and does not make the next run refused.
-final=$out out=$out.new
+# Put together in a directory of its own beside <out> (mktemp: a new name, never another's) and moved
+# into place whole once done: a run that fails leaves no half theme there for programs to find, and
+# does not make the next run refused. mktemp makes it 0700; an icon theme is for every user.
+parent=$(dirname -- "$out")
+mkdir -p -- "$parent" || die "cannot make $parent"
+work=$(mktemp -d "$parent/.${out##*/}.XXXXXX") || die "cannot make a directory beside $out"
+final=$out out=$work
 trap 'rm -rf "$out"' EXIT
 trap 'exit 130' INT TERM HUP
-rm -rf "$out"
-mkdir -p "$out"
+chmod 0755 "$out" || die "cannot set the mode of $out"
 
 # Kora whole, its symlinks kept; its cache and cache script are not ours to ship, its index.theme
 # is replaced by ours.
@@ -174,5 +180,7 @@ while IFS= read -r d; do
 done < "$list"
 # Kora ships its icons executable; they are data.
 find "$out" -type f -exec chmod 0644 {} +
+# Made meanwhile by another run: never moved into it, which would put this one inside.
+[ ! -e "$final" ] || die "$final exists now: another install ran meanwhile"
 mv "$out" "$final" || die "could not move the theme into $final"
 echo "assemble.sh: Chamarel in $final, folders in $folder"
