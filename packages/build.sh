@@ -308,8 +308,9 @@ if [ -z "$test_only" ]; then
       mkdir -p /work && cd /work
       if [ "$KIND" = own ]; then
         # The files listed on the host (git), not the directory as it lies; through a file, not a
-        # pipe, so that a failed tar fails the build.
-        tar --null --no-recursion -C "/src/packages/$PKG" -cf /work/own.tar -T /out/.main
+        # pipe, so that a failed tar fails the build. Modes as git keeps them, whatever the umask of
+        # the checkout (0002 gives 664), so a source built anywhere has the modes CI gives it.
+        tar --null --no-recursion --mode=go-w -C "/src/packages/$PKG" -cf /work/own.tar -T /out/.main
         rm /out/.main
         mkdir "/work/$PKG" && tar xf /work/own.tar -C "/work/$PKG" && rm /work/own.tar
         cd "/work/$PKG"
