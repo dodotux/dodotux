@@ -7,13 +7,18 @@
 #     amd64, yy and vv for all, zz for arm64, m1 a metapackage) go into build/<package>/;
 #   - packages/build.sh with DODOTUX_BUILD_IN_PLACE: two metapackages, m1 and m2, where m2 needs m1
 #     and yy, and m1 needs xx; a package missing from build/ that the variable does not name is refused
-#     before anything is built (the build itself is not reached: there is no docker or brand/ here).
+#     before anything is built (the build itself is not reached: there is no docker or brand/ here);
+#   - packages/build.sh up to the docker it is handed, with a docker standing in: what it hands the build
+#     container of an own package (the files git knows, the brand files, none other) and what it refuses.
+# The tree is a git repository: build.sh takes the files of an own package from git.
 #
-# Usage: packages/test-ci-take-artifacts.sh   exit 0 when every case behaves, 1 otherwise
+# Usage: packages/test-ci-take-artifacts.sh   exit 0 when every case behaves, 1 otherwise; 2 when git
+#        is missing
 set -eu
 export LC_ALL=C
 # The scripts read these: the cases set them, never the caller's environment.
 unset META GITHUB_ACTIONS DODOTUX_BUILD_IN_PLACE meta
+command -v git >/dev/null 2>&1 || { echo "test-ci-take-artifacts: git is missing: nothing tested" >&2; exit 2; }
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/test-ci-take.XXXXXX")
 trap 'rm -rf "$work"' EXIT
@@ -22,9 +27,12 @@ failures=0
 ok() { echo "PASS $*"; }
 bad() { echo "FAIL $*"; failures=$((failures + 1)); }
 
-# A fresh tree in $work/t: the two scripts, packages m1 and m2 with their test-with, and artifacts.
+# A fresh tree in $work/t, a git repository: the two scripts, packages m1 and m2 with their test-with,
+# and artifacts. Nothing is staged: track stages all there is.
 fresh() {
 	rm -rf "$work/t" && mkdir -p "$work/t/packages/m1/debian" "$work/t/packages/m2/debian" "$work/t/art"
+	git -C "$work/t" init -q
+	git -C "$work/t" config user.name test && git -C "$work/t" config user.email test@example.org
 	cp "$root/packages/ci-take-artifacts.sh" "$root/packages/build.sh" "$root/packages/brand-list.sh" "$work/t/packages/"
 	printf '# what m1 installs alongside\n\nxx\n' >"$work/t/packages/m1/test-with"
 	printf 'm1\nyy\n' >"$work/t/packages/m2/test-with"
@@ -41,7 +49,10 @@ run() {
 }
 # <label> <pattern>: the last run's output does not hold the pattern.
 lacks() { if grep -qF -- "$2" "$work/out"; then bad "$1: '$2' in the output"; else ok "$1"; fi; }
+# <label> <pattern>: the last run's output holds the pattern.
+says() { if grep -qF -- "$2" "$work/out"; then ok "$1"; else bad "$1: '$2' not in the output"; fi; }
 has() { [ -e "$work/t/build/$1/$1_1_test.deb" ]; }
+track() { git -C "$work/t" add -A; }
 take() { META=${meta-m1 m2} sh packages/ci-take-artifacts.sh "$@"; }
 
 echo "== taking the artifacts"
@@ -154,14 +165,16 @@ if [ -e "$work/t/build/m2/m2_1_test.deb" ]; then bad "... empties build/<package
 fakedocker() {
 	mkdir -p "$work/t/brand/tools" "$work/fake"
 	printf 'raise SystemExit(0)\n' >"$work/t/brand/tools/theme.py"
-	# It also writes down the list of brand files build.sh hands the build container in /out.
+	# It also writes down the list of brand files build.sh hands the build container in /out, and the
+	# list of the package files, one a line, in main.log.
 	cat >"$work/fake/docker" <<EOF
 #!/bin/sh
 printf '%s\\n' "\$*" >>"$work/docker.log"
 for a in "\$@"; do case \$a in *:/out) cat "\${a%:/out}/.brand" >>"$work/docker.log" 2>/dev/null || : ;; esac; done
+for a in "\$@"; do case \$a in *:/out) tr '\\0' '\\n' <"\${a%:/out}/.main" >>"$work/main.log" 2>/dev/null || : ;; esac; done
 EOF
 	chmod +x "$work/fake/docker"
-	: >"$work/docker.log"
+	: >"$work/docker.log" && : >"$work/main.log"
 }
 fresh
 fakedocker
@@ -174,6 +187,7 @@ fresh
 fakedocker
 mkdir -p "$work/t/build/m1" "$work/t/build/yy"
 : >"$work/t/build/m1/m1_1_test.deb" && : >"$work/t/build/yy/yy_1_test.deb"
+track
 run "a build, docker standing in: stops where the build left nothing" 1 "" env PATH="$work/fake:$PATH" sh packages/build.sh m2
 if grep -q dpkg-buildpackage "$work/docker.log"; then ok "... after asking for the build"; else bad "... after asking for the build"; fi
 fresh
@@ -181,6 +195,7 @@ fakedocker
 mkdir -p "$work/t/build/m1" "$work/t/build/yy" "$work/t/brand/svg"
 : >"$work/t/build/m1/m1_1_test.deb" && : >"$work/t/build/yy/yy_1_test.deb" && : >"$work/t/brand/svg/x.svg"
 printf '# brand\nsvg/x.svg\n' >"$work/t/packages/m2/brand.list"
+track
 run "a package with a brand.list: built as far as docker" 1 "" env PATH="$work/fake:$PATH" sh packages/build.sh m2
 if grep -qx brand/svg/x.svg "$work/docker.log"; then ok "... the build container is handed what brand-list.sh lists"; else bad "... the build container is handed what brand-list.sh lists"; fi
 if [ -e "$work/t/build/m2/.brand" ]; then bad "... and the list is not left in build/"; else ok "... and the list is not left in build/"; fi
@@ -189,8 +204,77 @@ fakedocker
 mkdir -p "$work/t/build/m1" "$work/t/build/yy" "$work/t/brand/svg"
 : >"$work/t/build/m1/m1_1_test.deb" && : >"$work/t/build/yy/yy_1_test.deb" && : >"$work/t/brand/svg/x.svg"
 printf 'svg/x.svg \n' >"$work/t/packages/m2/brand.list"
+track
 run "a brand.list brand-list.sh refuses: no build" 1 "is not a plain path" env PATH="$work/fake:$PATH" sh packages/build.sh m2
 if grep -q dpkg-buildpackage "$work/docker.log"; then bad "... docker is not asked"; else ok "... docker is not asked"; fi
+
+echo "== build.sh: the source of an own package"
+# A tree as far as docker: the packages m2 installs alongside are built, a docker stands in.
+stand() {
+	fresh
+	fakedocker
+	mkdir -p "$work/t/build/m1" "$work/t/build/yy"
+	: >"$work/t/build/m1/m1_1_test.deb" && : >"$work/t/build/yy/yy_1_test.deb"
+	printf 'x\n' >"$work/t/packages/m2/f"
+}
+stand
+track
+printf 'x\n' >"$work/t/packages/m2/NOTES.txt"
+mkdir -p "$work/t/packages/m2/out" && printf 'x\n' >"$work/t/packages/m2/out/x"
+printf 'out/\n' >>"$work/t/.git/info/exclude"
+run "an own package: built as far as docker" 1 "--- build" env PATH="$work/fake:$PATH" sh packages/build.sh m2
+if grep -qx f "$work/main.log" && grep -qx test-with "$work/main.log"; then ok "... the build container is handed the files git knows"
+else bad "... the build container is handed the files git knows: $(tr '\n' ' ' <"$work/main.log")"; fi
+if grep -qx NOTES.txt "$work/main.log"; then bad "... and not an untracked one"; else ok "... and not an untracked one"; fi
+if grep -qx out/x "$work/main.log"; then bad "... nor an ignored one"; else ok "... nor an ignored one"; fi
+stand
+track
+rm "$work/t/packages/m2/f"
+run "a file git knows, gone from the tree: refused, named" 1 "not in the tree: git rm them or restore them" env PATH="$work/fake:$PATH" sh packages/build.sh m2
+if grep -qx f "$work/out"; then ok "... with its name"; else bad "... with its name"; fi
+if grep -q dpkg-buildpackage "$work/docker.log"; then bad "... no docker for a gone file"; else ok "... no docker for a gone file"; fi
+stand
+run "an own package git knows no file of: refused" 1 "git knows no files of packages/m2 to pack: git add them" env PATH="$work/fake:$PATH" sh packages/build.sh m2
+if grep -q dpkg-buildpackage "$work/docker.log"; then bad "... no docker for a package git knows nothing of"; else ok "... no docker for a package git knows nothing of"; fi
+stand
+printf 'svg/x.svg\n' >"$work/t/packages/m2/brand.list"
+track
+mkdir -p "$work/t/brand/svg" && : >"$work/t/brand/svg/x.svg"
+run "a brand file git does not know: refused" 1 "git does not know brand/svg/x.svg: git add it" env PATH="$work/fake:$PATH" sh packages/build.sh m2
+if grep -q dpkg-buildpackage "$work/docker.log"; then bad "... no docker for an unknown brand file"; else ok "... no docker for an unknown brand file"; fi
+# A git that fails, as git fails on a broken repository, when one of its words is $GITFAIL_ON.
+mkdir -p "$work/gitfail"
+cat >"$work/gitfail/git" <<EOF
+#!/bin/sh
+case " \$* " in *" \$GITFAIL_ON "*) echo "fatal: index file corrupt" >&2; exit 128 ;; esac
+exec $(command -v git) "\$@"
+EOF
+chmod +x "$work/gitfail/git"
+stand
+track
+run "git fails listing the files gone from the tree: could not" 2 "could not list the files of m2 gone from the tree" env GITFAIL_ON=--deleted PATH="$work/gitfail:$work/fake:$PATH" sh packages/build.sh m2
+stand
+mkdir -p "$work/t/brand/svg" && : >"$work/t/brand/svg/x.svg"
+printf 'svg/x.svg\n' >"$work/t/packages/m2/brand.list"
+track
+run "git fails on a brand file: could not" 2 "could not check brand/svg/x.svg" env GITFAIL_ON=brand/svg/x.svg PATH="$work/gitfail:$work/fake:$PATH" sh packages/build.sh m2
+says "... and what git said is shown" "fatal: index file corrupt"
+stand
+track
+# Every command of PATH but git.
+mkdir -p "$work/nogit"
+printf '%s\n' "$PATH" | tr : '\n' | while IFS= read -r d; do
+	[ -d "$d" ] || continue
+	for f in "$d"/*; do
+		[ -e "$f" ] || continue
+		b=${f##*/}
+		case $b in git | git-*) continue ;; esac
+		[ -e "$work/nogit/$b" ] || ln -s "$f" "$work/nogit/$b"
+	done
+done
+ln -sf "$work/fake/docker" "$work/nogit/docker"
+if PATH="$work/nogit" command -v git >/dev/null 2>&1; then bad "git is missing: a PATH without git could not be made"
+else run "git is missing: could not" 2 "build.sh: git is missing" env PATH="$work/nogit" sh packages/build.sh m2; fi
 
 echo "== $failures failed"
 [ "$failures" = 0 ]

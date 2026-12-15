@@ -231,6 +231,10 @@ if [ -z "$test_only" ]; then
     rc=0; git -C "$dir" ls-files -z -- . "$@" > "$out/.main" || rc=$?
     [ "$rc" = 0 ] || { echo "build.sh: git ls-files failed in $dir: could not list the files of $pkg" >&2; exit 2; }
     [ -s "$out/.main" ] || { echo "build.sh: git knows no files of packages/$pkg to pack${1:+ (besides debian/)}: git add them" >&2; exit 1; }
+    # A file git knows that is gone from the tree (removed or moved without git) could not be packed.
+    rc=0; gone=$(git -C "$dir" ls-files --deleted -- . "$@") || rc=$?
+    [ "$rc" = 0 ] || { echo "build.sh: git ls-files failed in $dir: could not list the files of $pkg gone from the tree" >&2; exit 2; }
+    [ -z "$gone" ] || { printf 'build.sh: git knows files of packages/%s that are not in the tree: git rm them or restore them:\n%s\n' "$pkg" "$gone" >&2; exit 1; }
   }
   if [ "$kind" = component ]; then
     ver=$(sed -n '1s/^[^ ]* (\([^)]*\)).*/\1/p' "$dir/debian/changelog")
@@ -290,9 +294,9 @@ if [ -z "$test_only" ]; then
     # They go into the source too, so git must know them as well: an untracked one would be in this
     # build alone. The paths are plain (brand-list.sh), so git reads no pathspec magic in them.
     while IFS= read -r f; do
-      rc=0; git -C "$root" ls-files --error-unmatch -- "$f" >/dev/null 2>&1 || rc=$?
-      [ "$rc" = 0 ] || [ "$rc" = 1 ] || { echo "build.sh: git ls-files failed in $root: could not check $f" >&2; exit 2; }
-      [ "$rc" = 0 ] || { echo "packages/$pkg/brand.list: git does not know $f: git add it" >&2; exit 1; }
+      rc=0; known=$(git -C "$root" ls-files -- "$f") || rc=$?
+      [ "$rc" = 0 ] || { echo "build.sh: git ls-files failed in $root: could not check $f" >&2; exit 2; }
+      [ -n "$known" ] || { echo "packages/$pkg/brand.list: git does not know $f: git add it" >&2; exit 1; }
     done < "$out/.brand"
   fi
   echo "--- build"
