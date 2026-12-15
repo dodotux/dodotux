@@ -18,6 +18,8 @@ set -eu
 export LC_ALL=C
 # The scripts read these: the cases set them, never the caller's environment.
 unset META GITHUB_ACTIONS DODOTUX_BUILD_IN_PLACE meta
+# Nor the repository git finds: the tree of the cases is its own, whoever runs this (a hook).
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
 command -v git >/dev/null 2>&1 || { echo "test-ci-take-artifacts: git is missing: nothing tested" >&2; exit 2; }
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/test-ci-take.XXXXXX")
