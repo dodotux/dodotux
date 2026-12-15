@@ -3,8 +3,8 @@
 #
 # The Chamarel themes, built and installed with meson, as any distribution packages them:
 #   meson setup <builddir> && meson install -C <builddir> [--destdir <dir>] [--dry-run]
-# with <builddir> outside this directory: packages/build.sh packs this directory into the published
-# source, and a build directory holds paths of the machine it was set up on.
+# with <builddir> outside this directory, so that no file of a build, with the paths of the machine it
+# was set up on, is ever packed with the source.
 # Install runs themes.sh, which writes the theme directories straight into
 # <destdir><prefix>/<datadir>/themes: nothing is built or kept in the build directory, so an
 # install always takes the sources as they are now and leaves nothing of its own in them. Each theme
