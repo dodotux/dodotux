@@ -312,15 +312,17 @@ if [ -z "$test_only" ]; then
       mkdir -p /work && cd /work
       if [ "$KIND" = own ]; then
         # The files listed on the host (git), not the directory as it lies; through a file, not a
-        # pipe, so that a failed tar fails the build. Modes as git keeps them, whatever the umask of
-        # the checkout (0002 gives 664), so a source built anywhere has the modes CI gives it.
-        tar --null --no-recursion --mode=go-w -C "/src/packages/$PKG" -cf /work/own.tar -T /out/.main
+        # pipe, so that a failed tar fails the build. Modes as git keeps them (644, 755 when executable),
+        # whatever the umask of the checkout or a chmod gave the tree (664, 600, 700), so a source built
+        # anywhere has the modes CI gives it.
+        tar --null --no-recursion --mode=go-w,a+rX -C "/src/packages/$PKG" -cf /work/own.tar -T /out/.main
         rm /out/.main
         mkdir "/work/$PKG" && tar xf /work/own.tar -C "/work/$PKG" && rm /work/own.tar
         cd "/work/$PKG"
         if [ -s /out/.brand ]; then
           mkdir -p brand
-          while IFS= read -r f; do cp "/src/$f" brand/; done < /out/.brand
+          # With the modes of the package files above (cp keeps those of the tree, 600 included).
+          while IFS= read -r f; do cp "/src/$f" brand/; chmod go-w,a+rX "brand/${f##*/}"; done < /out/.brand
         fi
         # A broken config starts silently at login, so it must not build.
         bad=0
@@ -380,7 +382,7 @@ if [ -z "$test_only" ]; then
         # The main tarball is ours: the files listed on the host (git, without debian/), in that sorted
         # order, packed here so that the same files always give the same bytes (one GNU tar; owners
         # and modes fixed, every time that of the first entry of the version).
-        tar --mtime="@$when" --owner=0 --group=0 --numeric-owner --mode=go-w --null --no-recursion \
+        tar --mtime="@$when" --owner=0 --group=0 --numeric-owner --mode=go-w,a+rX --null --no-recursion \
           --transform "s,^,$PKG-$uver/," -C "/src/packages/$PKG" -cf "/work/main.tar" -T /out/.main
         rm /out/.main
         xz -9 -T1 -c /work/main.tar > "/work/${PKG}_${uver}.orig.tar.xz"
