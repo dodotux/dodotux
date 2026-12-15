@@ -14,7 +14,9 @@
 # Needs docker; installs nothing on the host. Any failed check fails the build.
 #
 # Six kinds of package:
-#   packages/<package>/debian/  our own package, built from this directory
+#   packages/<package>/debian/  our own package, built from the files git knows in this directory
+#                               (stage a new one before a build) and the brand/ files its brand.list
+#                               names, which git must know too
 #   packages/<package>/debian/source/format "3.0 (quilt)"
 #                               our own component (docs/components.md): its version is its own and
 #                               the Debian revision ours. The orig tarball holds the files git knows
@@ -220,19 +222,20 @@ if [ -z "$test_only" ]; then
       case " $seen " in *" $a "*) ;; *) echo "$dir/binary: no line for $a, an architecture of debian/control" >&2; exit 1 ;; esac
     done
   fi
-  # The main tarball: the files git knows in this package directory, without debian/. Nothing
-  # untracked (notes, a release unpacked to try assemble.sh) goes into the published source.
+  # Our files in the source: those git knows in this package directory. Nothing untracked or ignored
+  # (notes, a build directory, a release unpacked to try assemble.sh) goes into the published source.
   # NUL-separated and relative to the package directory, as tar reads it (--null --no-recursion).
+  # Arguments: pathspecs of what is left out (':!debian' for the main tarball of a component).
   main_files() {
-    rc=0; git -C "$dir" ls-files -z -- . ':!debian' > "$out/.main" || rc=$?
+    command -v git >/dev/null || { echo "build.sh: git is missing: could not list the files of $pkg" >&2; exit 2; }
+    rc=0; git -C "$dir" ls-files -z -- . "$@" > "$out/.main" || rc=$?
     [ "$rc" = 0 ] || { echo "build.sh: git ls-files failed in $dir: could not list the files of $pkg" >&2; exit 2; }
-    [ -s "$out/.main" ] || { echo "build.sh: git knows no files of packages/$pkg besides debian/" >&2; exit 1; }
+    [ -s "$out/.main" ] || { echo "build.sh: git knows no files of packages/$pkg to pack${1:+ (besides debian/)}: git add them" >&2; exit 1; }
   }
   if [ "$kind" = component ]; then
-    command -v git >/dev/null || { echo "build.sh: git is missing: could not list the files of $pkg" >&2; exit 2; }
     ver=$(sed -n '1s/^[^ ]* (\([^)]*\)).*/\1/p' "$dir/debian/changelog")
     case $ver in *-1) ;; *) echo "$dir/debian/changelog: '$ver': an own component is always revision -1 (its orig holds every file but debian/); change the component's version" >&2; exit 1 ;; esac
-    main_files
+    main_files ':!debian'
   fi
   if [ "$kind" = components ]; then
     echo "--- fetch"
@@ -250,7 +253,7 @@ if [ -z "$test_only" ]; then
     # Words only, so that "kora 2.0.6" is not found inside "kora 2.0.60".
     entry=$(awk 'NR > 1 && /^[^ ]/ { exit } { print }' "$dir/debian/changelog" | tr -c '0-9A-Za-z.+~-' ' ' | tr -s ' ')
     entry=" $(printf '%s' "$entry" | sed 's/\. / /g; s/\.$//') "
-    main_files
+    main_files ':!debian'
     tr '\0' '\n' < "$out/.main" > "$out/.main-lines"
     # Each component: "<name> <version> <url> <sha256>", unpacked into <name>/ of the source.
     names=
@@ -277,11 +280,20 @@ if [ -z "$test_only" ]; then
     [ -n "$names" ] || { echo "$dir/components: no component listed" >&2; exit 1; }
     rm "$out/.main-lines"
   fi
-  # The files of brand/ an own package takes, read by packages/brand-list.sh (the one reading of
-  # brand.list, which packages/ci-plan.sh shares), for the container to copy.
+  # An own package: its files git knows, debian/ with them (a native source holds it), and the files
+  # of brand/ it takes, read by packages/brand-list.sh (the one reading of brand.list, which
+  # packages/ci-plan.sh shares), for the container to copy.
   if [ "$kind" = own ]; then
+    main_files
     rc=0; sh "$root/packages/brand-list.sh" "$pkg" > "$out/.brand" || rc=$?
     [ "$rc" = 0 ] || exit "$rc"
+    # They go into the source too, so git must know them as well: an untracked one would be in this
+    # build alone. The paths are plain (brand-list.sh), so git reads no pathspec magic in them.
+    while IFS= read -r f; do
+      rc=0; git -C "$root" ls-files --error-unmatch -- "$f" >/dev/null 2>&1 || rc=$?
+      [ "$rc" = 0 ] || [ "$rc" = 1 ] || { echo "build.sh: git ls-files failed in $root: could not check $f" >&2; exit 2; }
+      [ "$rc" = 0 ] || { echo "packages/$pkg/brand.list: git does not know $f: git add it" >&2; exit 1; }
+    done < "$out/.brand"
   fi
   echo "--- build"
   docker run --rm -v "$root:/src:ro" -v "$out:/out" -e PKG="$pkg" -e KIND="$kind" \
@@ -295,7 +307,11 @@ if [ -z "$test_only" ]; then
         libxml2-utils jq >/dev/null
       mkdir -p /work && cd /work
       if [ "$KIND" = own ]; then
-        cp -a "/src/packages/$PKG" "/work/$PKG"
+        # The files listed on the host (git), not the directory as it lies; through a file, not a
+        # pipe, so that a failed tar fails the build.
+        tar --null --no-recursion -C "/src/packages/$PKG" -cf /work/own.tar -T /out/.main
+        rm /out/.main
+        mkdir "/work/$PKG" && tar xf /work/own.tar -C "/work/$PKG" && rm /work/own.tar
         cd "/work/$PKG"
         if [ -s /out/.brand ]; then
           mkdir -p brand

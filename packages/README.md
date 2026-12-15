@@ -27,7 +27,8 @@ Sources of our Debian packages. Configs ship as `.deb`, so `apt upgrade` updates
 packages/build.sh dodo-theme
 ```
 
-A directory with `debian/` is our own package. When its `debian/source/format` is `3.0 (quilt)`, it is
+A directory with `debian/` is our own package; its source holds the files git knows in the directory
+(stage a new one before a build), nothing untracked or ignored. When its `debian/source/format` is `3.0 (quilt)`, it is
 a component of ours laid out by [docs/components.md](../docs/components.md): its version is its own
 and the Debian revision ours, and the orig tarball holds the files git knows in the directory,
 without `debian/` (stage them before a build), packed with the time of the first changelog entry of
@@ -50,7 +51,8 @@ ahead of Debian (see the watch, below).
 Builds in a clean `debian:forky` container (Docker, pinned by digest), source and binaries, and leaves
 the result in `build/<package>/`. Nothing is installed on the host. Files a package takes from the
 top-level `brand/` directory are listed in its `brand.list`, one plain path a line, read by
-`brand-list.sh` for both `build.sh` and the plan of CI.
+`brand-list.sh` for both `build.sh` and the plan of CI; git must know each of them, or `build.sh`
+refuses.
 
 Any failed check fails the build:
 
