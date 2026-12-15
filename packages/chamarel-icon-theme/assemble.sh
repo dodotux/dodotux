@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 The Dodotux authors
 #
-# assemble.sh <out>: put the Chamarel icon theme together in <out> (make install gives it
-# <DESTDIR>/usr/share/icons/Chamarel), from the source tree it lives in:
+# assemble.sh <out>: put the Chamarel icon theme together in <out> (meson install gives it
+# <destdir>/usr/share/icons/Chamarel), from the source tree it lives in:
 #   kora/   the Kora release (component tarball): the base, its "kora" variant whole; KORA in the
-#           environment names another directory;
+#           environment (meson option kora) names another directory;
 #   tela/   the Tela release (component tarball): only its folders and file types, recoloured; TELA
-#           in the environment names another directory;
+#           in the environment (meson option tela) names another directory;
 #   icons/  our own icons, generated from icons-src/ by brand/tools/theme.py, drawn last;
 #   colours the palette roles "folder" and "folder-paper" the Tela folders are recoloured to
 #           (also generated);

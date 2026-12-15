@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+option('kora', type: 'string', value: 'kora',
+  description: 'The unpacked Kora release (its kora/ variant inside); relative to the source')
+option('tela', type: 'string', value: 'tela',
+  description: 'The unpacked Tela release; relative to the source')

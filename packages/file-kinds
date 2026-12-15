@@ -13,7 +13,6 @@
 # settings window moves it into a schema (docs/settings.md, "Today").
 
 # chamarel-icon-theme
-packages/chamarel-icon-theme/Makefile                                                   build
 packages/chamarel-icon-theme/assemble.sh                                                build
 packages/chamarel-icon-theme/colours                                                    build
 packages/chamarel-icon-theme/colours.in                                                 build
@@ -59,10 +58,11 @@ packages/chamarel-icon-theme/icons/places/scalable/user-trash-full.svg          
 packages/chamarel-icon-theme/icons/places/scalable/user-trash.svg                       data
 packages/chamarel-icon-theme/index.theme                                                data
 packages/chamarel-icon-theme/links                                                      build
+packages/chamarel-icon-theme/meson.build                                                build
+packages/chamarel-icon-theme/meson_options.txt                                          build
 packages/chamarel-icon-theme/test.sh                                                    test
 
 # chamarel-theme
-packages/chamarel-theme/Makefile                                                        build
 packages/chamarel-theme/debian/chamarel-gtk-theme.install                               packaging
 packages/chamarel-theme/debian/chamarel-labwc-theme.install                             packaging
 packages/chamarel-theme/debian/changelog                                                packaging
@@ -88,6 +88,7 @@ packages/chamarel-theme/labwc/frames.in                                         
 packages/chamarel-theme/labwc/shell-light                                               data
 packages/chamarel-theme/labwc/shell-night                                               data
 packages/chamarel-theme/labwc/shell.in                                                  build
+packages/chamarel-theme/meson.build                                                     build
 packages/chamarel-theme/test-with                                                       build
 packages/chamarel-theme/test.sh                                                         test
 packages/chamarel-theme/themes.list                                                     build

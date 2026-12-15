@@ -1,8 +1,7 @@
 chamarel-theme (0.3.2) unstable; urgency=medium
 
-  * The themes are built and installed by their own Makefile (make, make
-    install DESTDIR=...), so they can be packaged without debian/. No
-    theme changes.
+  * The themes are installed by their own meson build (meson install), so
+    they can be packaged without debian/. No theme changes.
 
  -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Tue, 15 Dec 2026 10:01:25 +0400
 

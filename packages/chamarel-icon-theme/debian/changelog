@@ -1,7 +1,8 @@
 chamarel-icon-theme (0.1.3-1) unstable; urgency=medium
 
-  * The theme is put together by its own make install (KORA and TELA name
-    the Kora and Tela releases), so it can be packaged without debian/.
+  * The theme is put together by its own meson install (options kora and
+    tela name the Kora and Tela releases), so it can be packaged without
+    debian/.
     No icon changes; kora 2.0.6 and tela 2026-07-07 are unchanged.
 
  -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Tue, 15 Dec 2026 10:01:15 +0400

@@ -2,6 +2,5 @@
 %:
 	dh $@
 
-# The theme's own Makefile builds and installs it (make, make install DESTDIR=debian/tmp, make
-# clean); each theme directory is split between the two packages by their .install files: the GTK
-# parts and the labwc part.
+# The theme's own meson build installs it (meson install into debian/tmp); each theme directory is
+# split between the two packages by their .install files: the GTK parts and the labwc part.

@@ -2,6 +2,7 @@
 %:
 	dh $@
 
-# The theme is put together by its own make install (Makefile: assemble.sh) from the Kora and Tela
-# releases (component tarballs) and our icons, into debian/chamarel-icon-theme; dh_icons then adds the
-# trigger that builds its icon cache on the user's machine.
+# The theme is put together by its own meson install (assemble.sh) from the Kora and Tela releases
+# (component tarballs, unpacked into kora/ and tela/, meson's defaults) and our icons, into
+# debian/chamarel-icon-theme; dh_icons then adds the trigger that builds its icon cache on the
+# user's machine.
