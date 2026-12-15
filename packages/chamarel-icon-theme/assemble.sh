@@ -19,7 +19,7 @@ export LC_ALL
 die() { echo "assemble.sh: $*" >&2; exit 1; }
 
 out=${1:?usage: assemble.sh <out>}
-src=$(cd "$(dirname "$0")" && pwd)
+src=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
 # A relative KORA or TELA is taken from where it is run, as make passes it.
 # CDPATH would send a relative cd elsewhere, and make it print where it went.
 kora=$(CDPATH='' cd -- "${KORA:-$src/kora}" 2>/dev/null && pwd)/kora || die "no Kora release in ${KORA:-$src/kora}"

@@ -3,7 +3,7 @@
 #
 # The Chamarel themes, built and installed with make alone, as any distribution packages them:
 #   make                                   build the theme directories into build/themes (themes.sh),
-#                                          anew each time: a few files, copied in a moment
+#                                          again whenever a file it is built from changed
 #   make install DESTDIR=<dir> [PREFIX=/usr]
 #                                          install them into <dir><PREFIX>/share/themes/<theme>/
 #   make clean                             remove build/
@@ -13,12 +13,20 @@
 PREFIX ?= /usr
 themedir = $(DESTDIR)$(PREFIX)/share/themes
 
-all:
-	rm -rf build/themes build/themes.new
+# What themes.sh reads: a change of any of them builds the directories again.
+inputs = themes.sh themes.list $(wildcard gtk/* labwc/*)
+
+all: build/themes
+
+# Built beside the old directory and put in its place whole, so a rebuild never lands inside it.
+build/themes: $(inputs)
+	rm -rf build/themes.new
 	sh themes.sh build/themes.new
+	rm -rf build/themes
 	mv build/themes.new build/themes
 
-install: all
+# Only copies what make built: make, then make install as root, leaves nothing of root's in build/.
+install: build/themes
 	install -d '$(themedir)'
 	cp -R build/themes/. '$(themedir)/'
 
