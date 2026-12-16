@@ -34,6 +34,8 @@
 @define-color theme_unfocused_selected_fg_color #0E2620;
 /* The bar at the start of a selected sidebar row, by name, so the package test can compare. */
 @define-color chamarel_sel_mark #256657;
+/* The border of a toggle that is on, by name, for the package test too. */
+@define-color chamarel_sel_border #256657;
 /* The default button in a title bar, by name, for the package test too. */
 @define-color chamarel_title_btn #BFE1CD;
 @define-color chamarel_title_btn_fg #0E2620;
@@ -111,6 +113,11 @@ treeview.view:selected, iconview:selected, .view:selected, list row:selected, fl
 .view:selected:focus, iconview:selected:focus, .view text:selected, iconview text:selected,
 button.toggle:checked, .linked > button:checked, toolbar button:checked {
   background-color: #E2D5BA; color: #0E2620; }
+/* A toggle that is on also gets a thin border of sel-border: the selection by day is a warm sand
+   close to adw-gtk3's buttons, so the one that is on reads from the border, as a sidebar row reads
+   from its bar. */
+button.toggle:checked, .linked > button:checked, toolbar button:checked {
+  box-shadow: inset 0 0 0 1px #256657; }
 /* adw-gtk3 turns a selected activatable row into a faint tint of the text colour when the pointer
    is over it, while it is pressed and while its window is inactive, with selectors stronger than
    the ones above: the selection keeps its colour in every state. */

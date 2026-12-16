@@ -2,7 +2,10 @@ chamarel-theme (0.3.2) unstable; urgency=medium
 
   * The sea is the accent of the windows, no longer their surface: the
     active title bar keeps the sea; the inactive title bar, the sidebars and
-    the selection take warm sand, and the selection keeps its sea bar.
+    the selection take a warm sand. A selected sidebar row keeps its sea bar,
+    and a toggle that is on gets a thin border of the sea (of sand at night),
+    since sand alone is close to an off button. In Chamarel-Day the
+    selection of the panel and its menus is sand too.
   * The themes are installed by their own meson build (meson install), so
     they can be packaged without debian/.
 

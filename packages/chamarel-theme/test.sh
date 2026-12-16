@@ -210,6 +210,16 @@ places_side.set_location(Gio.File.new_for_path(GLib.get_home_dir()))
 places_window.add(places_side)
 places_window.set_default_size(220, 300)
 places_window.show_all()
+# Two linked toggle buttons, the first on, as a path bar or a view switcher has them
+toggle_window = Gtk.Window()
+toggles = Gtk.Box()
+toggles.get_style_context().add_class("linked")
+toggle_on, toggle_off = Gtk.ToggleButton(label="Grid"), Gtk.ToggleButton(label="List")
+toggles.add(toggle_on)
+toggles.add(toggle_off)
+toggle_window.add(toggles)
+toggle_window.show_all()
+toggle_on.set_active(True)
 # A notification card as xfce4-notifyd builds one (named XfceNotifyWindow, its summary and body
 # labels named, its actions in a button box) and the Applications menu's window, the shell surface
 # the card should share; off screen, read through their style.
@@ -366,6 +376,19 @@ def window_gap(bar):
     return "gap24" if len(gaps) == 2 and all(g == 24 for g in gaps) else "nogap(" + ",".join(map(str, gaps)) + ")"
 
 
+def toggle_border():
+    # "toggle" when the toggle that is on is drawn with sel-border in its first 3 px (adw-gtk3 gives a
+    # button a transparent border, the inset line lies inside it) and the selection colour 6 px in,
+    # both at half its height, and the one beside it, off, is not the selection colour
+    on, off = pixels(toggle_on), pixels(toggle_off)
+    sel, border = named(toggle_on, "theme_selected_bg_color"), named(toggle_on, "chamarel_sel_border")
+    h, h_off = toggle_on.get_allocation().height // 2, toggle_off.get_allocation().height // 2
+    edge, inside, beside = [on(x, h) for x in range(3)], on(6, h), off(6, h_off)
+    if border not in edge or inside != sel or beside == sel:
+        return f"notoggle(edge:{'/'.join(hx(p) for p in edge)},in:{hx(inside)},off:{hx(beside)},sel:{hx(sel)},border:{hx(border)})"
+    return "toggle"
+
+
 def default_button(bar):
     found = [w for w in buttons(bar, []) if w.get_style_context().has_class("suggested-action")]
     return found[0] if found else None
@@ -434,7 +457,7 @@ def report():
     close = close[0].get_allocated_height() if close else "missing"
     out = [" ".join(str(b.get_allocated_height()) for b in bars), where, close,
            row.get_allocated_height(), selection_bar(side.get_row_at_index(0)), selection_bar(tree),
-           selection_bar(selected_row(places_side)), window_gap(places_bar)]
+           selection_bar(selected_row(places_side)), window_gap(places_bar), toggle_border()]
     # Measures a frame after their state is set (GTK restyles a widget whose state changed on its
     # next frame): the chooser's Open (it turns Open off again until a file is chosen, so it is
     # switched on first), with its label, then under the pointer and pressed; the places row pressed.
@@ -913,7 +936,7 @@ case ,$adw_menu,$adw_emoji, in *,,* | *,0,*) echo "no GTK 4 popup measure under 
 	tail -n 5 "$run/adw-gtk3.4.err"; exit 1 ;; esac
 for t in $themes; do
 	measure "$t"
-	read -r room shown chooser stacked subtitle close row mark tree places gap wclose wclosed titlebtn titlehover titleactive press \
+	read -r room shown chooser stacked subtitle close row mark tree places gap toggle wclose wclosed titlebtn titlehover titleactive press \
 		wclosehb whover notify < "$run/$t" || {
 		echo "$t: no measure of the header bars (labwc exit $rc)"; tail -n 5 "$run/$t.err"; exit 1; }
 	bad=
@@ -928,6 +951,7 @@ for t in $themes; do
 	[ "$mark" = bar ] || { echo "$t: a selected sidebar row has no 3 px bar of its own colour at its start: $mark"; exit 1; }
 	[ "$tree" = bar ] || { echo "$t: a selected row of a sidebar tree view has no 3 px bar at its start: $tree"; exit 1; }
 	[ "$places" = bar ] || { echo "$t: a selected row of the places sidebar has no straight 3 px bar at its start: $places"; exit 1; }
+	[ "$toggle" = toggle ] || { echo "$t: a toggle that is on has no border of sel-border around the selection colour: $toggle"; exit 1; }
 	[ "$gap" = gap24 ] || { echo "$t: the window's buttons of a GTK 3 title bar are not 24 px apart: $gap"; exit 1; }
 	[ "$wclose" = wclose ] || { echo "$t: the close button of a GTK 3 title bar is off the theme's close (or faint) and its cross: $wclose"; exit 1; }
 	[ "$wclosed" = wclose ] || { echo "$t: the close button of an unfocused GTK 3 window is off the theme's faint: $wclosed"; exit 1; }
