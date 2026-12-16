@@ -203,6 +203,14 @@ printf 'docs: plain\n' >"$work/msg"
 out=$(PATH="$work/awk-fails:$PATH" sh tools/check-text.sh --message "$work/msg" 2>&1) && rc=0 || rc=$?
 if [ "$rc" = 2 ]; then ok "the output filter fails on a clean check: could not check (exit 2)"
 else bad "the output filter fails on a clean check: could not check (exit 2) (exit $rc)"; fi
+# --commits: a revision that names no commit lists nothing, and must not pass as clean.
+for rev in 'HEAD^{tree}' "HEAD..HEAD^{tree}" --all; do
+	out=$(sh tools/check-text.sh --commits "$rev" 2>&1) && rc=0 || rc=$?
+	if [ "$rc" = 2 ]; then ok "--commits $rev: names no commit, checked nothing (exit 2)"
+	else bad "--commits $rev: names no commit, checked nothing (exit 2) (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
+done
+out=$(sh tools/check-text.sh --commits HEAD..HEAD 2>&1) && rc=0 || rc=$?
+if [ "$rc" = 0 ]; then ok "--commits of an empty range: clean"; else bad "--commits of an empty range: clean (exit $rc): $out"; fi
 # checks.conf is read after the word list: what checks-conf.sh says about a line passes the filter.
 cp checks.conf "$work/conf"
 printf 'cyrillic-allowed docs/zebrafinch/ x\n' >checks.conf
