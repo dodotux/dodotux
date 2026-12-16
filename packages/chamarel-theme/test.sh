@@ -210,8 +210,9 @@ places_side.set_location(Gio.File.new_for_path(GLib.get_home_dir()))
 places_window.add(places_side)
 places_window.set_default_size(220, 300)
 places_window.show_all()
-# Two linked toggle buttons, the first on, as a path bar or a view switcher has them
-toggle_window = Gtk.Window()
+# Two linked toggle buttons, the first on, as a path bar or a view switcher has them; off screen,
+# read through draw(), so the places window stays the one shown last
+toggle_window = Gtk.OffscreenWindow()
 toggles = Gtk.Box()
 toggles.get_style_context().add_class("linked")
 toggle_on, toggle_off = Gtk.ToggleButton(label="Grid"), Gtk.ToggleButton(label="List")
