@@ -1,7 +1,8 @@
 dodo-theme (0.9.1) unstable; urgency=medium
 
-  * Waybar: the active task and desktop take the palette's new selection,
-    a warm sand, as Chamarel does.
+  * Waybar: the active task and desktop and the menu item under the pointer
+    take the palette's new light selection, a warm sand, as the panel of
+    Chamarel-Day does.
 
  -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Wed, 16 Dec 2026 21:13:00 +0400
 
