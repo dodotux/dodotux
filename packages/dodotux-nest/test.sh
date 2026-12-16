@@ -17,7 +17,8 @@
 #   - greetd starts with our config, whose greeter command exists, and logs no one in; the session
 #     offered is dodo-session's file, which starts /usr/bin/dodo-session;
 #     tuigreet, asked what it made of our settings, offers only the Dodotux session (no X
-#     sessions, none remembered), keeps F2 and F4 off its key line and greets with Dodotux Nest;
+#     sessions, none remembered), keeps F2 (the command an older tuigreet let one type; 0.11.2 has
+#     none, which is checked) and F4 off its key line and greets with Dodotux Nest;
 #     the greeter runs tuigreet with them, and on a virtual terminal first puts each login colour
 #     on the console entry tuigreet's colour names use (how the console shows them: by hand, in a VM);
 #   - Firefox ESR opens in compact density by default, and a user's own density wins;
@@ -156,7 +157,7 @@ if grep -q '^\[initial_session\]' /etc/greetd/dodotux.toml; then fail "the packa
 # parse is dropped for its defaults (here it then fails for want of greetd's socket), but unknown
 # keys and misspelled sections are ignored without a word, so the values that matter are checked
 # in the dump: only the sessions of our directory (the Dodotux one), no X sessions, no fixed
-# command, no remembered session (a command typed after F2 would be kept before any login), F2 and
+# command, no remembered session (an older tuigreet kept a command typed after F2 with it), F2 and
 # F4 off the key line, our greeting.
 # Only stdout is read: a warning on stderr would be a line of the dump (and a "[" ends a section).
 tuigreet --config /etc/greetd/dodotux-tuigreet.toml --dump-config >"$tmp/tuigreet.conf" 2>"$tmp/tuigreet.err" ||
@@ -168,14 +169,20 @@ dumped() {
 dumped session 'sessions_dirs = ["/usr/share/dodotux-nest/sessions"]' ||
 	fail "tuigreet does not take its sessions from /usr/share/dodotux-nest/sessions"
 dumped session 'xsessions_dirs = []' || fail "tuigreet offers X sessions"
-dumped remember 'session = false' || fail "tuigreet remembers the session (and so a command typed after F2)"
-dumped remember 'user_session = false' || fail "tuigreet remembers each user's session (and so a command typed after F2)"
-# F2 (a command typed to run instead of the session) is off the key line: an older tuigreet takes
-# show_command = false; the one in forky since 11.12 (0.11.2) has neither the key nor the feature,
-# and its [keybindings] has no command.
-if ! dumped layout.widgets.status_bar 'show_command = false' &&
-	sed -n '/^\[keybindings\]$/,/^\[/p' "$tmp/tuigreet.conf" | grep -q '^command = '; then
-	fail "F2 is on the key line"
+dumped remember 'session = false' || fail "tuigreet remembers the session"
+dumped remember 'user_session = false' || fail "tuigreet remembers each user's session"
+# F2, a command typed to run instead of the session, stays off the key line: an older tuigreet
+# takes show_command = false; tuigreet 0.11.2 (forky since 11.12) dropped the command with that key.
+# Without the setting the program is asked instead, and must answer: its help lists its key options
+# (--kb-sessions), none for a command, and its dumped key bindings hold the sessions key and no
+# command. What cannot be read fails, it does not count as "no F2".
+if ! dumped layout.widgets.status_bar 'show_command = false'; then
+	tuigreet --help >"$tmp/tuigreet.help" 2>&1 || fail "tuigreet --help fails: F2 cannot be checked"
+	grep -q -e '--kb-sessions' "$tmp/tuigreet.help" || fail "tuigreet --help lists no key options: F2 cannot be checked"
+	if grep -q -e '--kb-command' "$tmp/tuigreet.help"; then fail "F2 is on the key line"; fi
+	keys=$(sed -n '/^\[keybindings\]$/,/^\[/p' "$tmp/tuigreet.conf")
+	printf '%s\n' "$keys" | grep -q '^sessions = ' || fail "tuigreet dumps no key bindings: F2 cannot be checked"
+	if printf '%s\n' "$keys" | grep -q '^command = '; then fail "F2 is on the key line"; fi
 fi
 dumped layout.widgets.status_bar 'show_background = false' || fail "F4 is on the key line"
 dumped display 'greeting = "Dodotux Nest"' || fail "the login screen does not greet with Dodotux Nest"
