@@ -19,7 +19,7 @@ failures=0
 ok() { echo "PASS $*"; }
 bad() { echo "FAIL $*"; failures=$((failures + 1)); }
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
-unset DODOTUX_FORBIDDEN_WORDS DODOTUX_EVENT DODOTUX_FORK DODOTUX_FROM DODOTUX_TO
+unset DODOTUX_FORBIDDEN_WORDS DODOTUX_EVENT DODOTUX_FORK DODOTUX_FROM DODOTUX_TO DODOTUX_REF
 words=$(printf '# decoys\nzebrafinch\nlyrebird\n' | base64 | tr -d '\n')
 cyr=$(printf '\320\224\320\276\320\264\320\276')
 zero=0000000000000000000000000000000000000000
@@ -104,6 +104,32 @@ start=$(printf '%s\n' "$out" | grep -n -m 1 '^::stop-commands::' | cut -d: -f1)
 if [ "$rc" = 1 ] && [ -n "$tok" ] && [ -n "$first" ] && [ "$start" -lt "$first" ] && printf '%s\n' "$out" | grep -qx "::$tok::"; then
 	ok "in GitHub Actions, commands stop before any file name is printed"
 else bad "in GitHub Actions, commands stop before any file name is printed (exit $rc): $(printf '%s' "$out" | head -n 3 | tr '\n' ' ')"; fi
+
+# A repository with no main yet: every commit of the push is new.
+fresh; add docs/a.md "a zebrafinch" "docs: add a"; git -C "$r" rm -q docs/a.md; gc commit -q -m "docs: drop a"
+git -C "$r" update-ref -d refs/remotes/origin/main
+push "$zero" HEAD; secret=$words; expect "no main yet: a word anywhere in the history is refused" 1 "(added lines)"
+fresh; add docs/a.md "plain" "docs: add a"; git -C "$r" update-ref -d refs/remotes/origin/main
+push "$zero" HEAD; secret=$words; expect "no main yet: a clean history goes through" 0 "clean"
+
+# A pushed tag (DODOTUX_REF): its own text, through any tags in between, and what it points at.
+tagpush() { export DODOTUX_EVENT=push DODOTUX_FROM=$zero DODOTUX_TO=HEAD DODOTUX_FORK=false DODOTUX_REF="refs/tags/$1"; }
+fresh; add docs/a.md "plain" "docs: add a"; gc tag -a v1 -m "a release"
+tagpush v1; secret=$words; expect "a clean annotated tag goes through, its text checked" 0 "the text of the tag"
+fresh; add docs/a.md "plain" "docs: add a"; gc tag -a v1 -m "a release for lyrebird"
+tagpush v1; secret=$words; expect "a word in a tag's message: refused" 1 "break the text rules"
+fresh; add docs/a.md "plain" "docs: add a"
+git -C "$r" -c user.name=Zebrafinch -c user.email=test@example.org tag -a v1 -m "a release"
+tagpush v1; secret=$words; expect "a word in a tag's tagger: refused" 1 "break the text rules"
+fresh; add docs/a.md "plain" "docs: add a"; gc tag -a inner -m "inner, lyrebird"; gc -c advice.nestedTag=false tag -a v1 -m "outer" inner
+tagpush v1; secret=$words; expect "a word in a tag the tag points at: refused" 1 "break the text rules"
+fresh; add docs/a.md "plain" "docs: add a"; gc tag -a v1 -m "a release" "$(printf 'a blob\n' | git -C "$r" hash-object -w --stdin)"
+tagpush v1; secret=$words; expect "a tag of a blob: refused, nothing checks it" 1 "is a tag of a blob"
+fresh; add docs/a.md "plain" "docs: add a"; gc tag v1
+tagpush v1; secret=$words; expect "a light tag of a clean commit goes through" 0 "clean"
+fresh; add docs/a.md "plain" "docs: add a"
+tagpush none; secret=$words; expect "a tag that is not here: could not check" 2 "cannot read the tag"
+unset DODOTUX_REF
 
 echo "== $failures failed"
 [ "$failures" = 0 ]

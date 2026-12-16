@@ -17,7 +17,12 @@
 #   DODOTUX_EVENT             the event's name: push, pull_request, workflow_dispatch, ...
 #   DODOTUX_FORK              true for a pull request from a fork
 #   DODOTUX_FROM, DODOTUX_TO  the commits before and after: a push's before and after, a pull request's
-#                             base and head; empty or zeros: from where origin/main is
+#                             base and head; empty or zeros: from where origin/main is, or, in a
+#                             repository that has no main yet, every commit DODOTUX_TO holds
+#   DODOTUX_REF               the ref of the event (refs/heads/dev, refs/tags/v0.4.0, ...): a tag publishes
+#                             its own text, so the text of every tag on its way to a commit (message,
+#                             tagger) is checked too, and a tag of a tree or a blob is refused; CI fetches
+#                             the tag itself first, so an annotated tag is not read as a light one
 # Exit: 0 clean, 1 found something or no secret where one is needed, 2 could not check.
 set -eu
 export LC_ALL=C
@@ -76,12 +81,37 @@ if [ -n "$from" ] && git cat-file -e "$from^{commit}" 2>/dev/null; then
 	set -- "$from..$to"
 elif git rev-parse -q --verify origin/main >/dev/null; then
 	set -- "origin/main..$to"
+elif git rev-parse -q --verify "$to^{commit}" >/dev/null; then
+	# A repository with no main yet (its first push, its first release): all of its history is new.
+	set -- "$to"
 else
-	die "no commit to start from: neither $from nor origin/main is here (fetch-depth: 0?)"
+	die "no commit to start from: neither $from, origin/main nor $to is here (fetch-depth: 0?)"
 fi
 echo "ci-forbidden-words: the commits $1"
 text --commits "$@" && rc=0 || rc=$?
 case $rc in 0) ;; 1) found=1 ;; *) die "could not check the commits $1 (exit $rc)" ;; esac
+
+# A tag's own text, through any tags in between, and what it points at.
+case ${DODOTUX_REF:-} in
+refs/tags/?*)
+	tagtext=$(mktemp "${TMPDIR:-/tmp}/ci-forbidden-words.XXXXXX") || die "cannot make a temporary file: the tag was not checked"
+	trap 'rm -f "$tagtext"' EXIT
+	obj=$DODOTUX_REF
+	type=$(git cat-file -t "$obj" 2>/dev/null) || die "cannot read the tag $DODOTUX_REF (fetched?)"
+	while [ "$type" = tag ]; do
+		git cat-file tag "$obj" >"$tagtext" || die "cannot read the tag $obj"
+		echo "ci-forbidden-words: the text of the tag $(git rev-parse "$obj")"
+		text --message "$tagtext" && rc=0 || rc=$?
+		case $rc in 0) ;; 1) found=1 ;; *) die "could not check the text of the tag $obj (exit $rc)" ;; esac
+		obj=$(sed -n '1s/^object //p' "$tagtext")
+		type=$(git cat-file -t "$obj" 2>/dev/null) || die "cannot read $obj, which a tag points at"
+	done
+	if [ "$type" != commit ]; then
+		echo "ci-forbidden-words: $DODOTUX_REF is a tag of a $type, which nothing here checks" >&2
+		found=1
+	fi
+	;;
+esac
 
 [ -z "${stop:-}" ] || echo "::$stop::"
 [ "$found" = 0 ] || { echo "ci-forbidden-words: the lines above break the text rules" >&2; exit 1; }
