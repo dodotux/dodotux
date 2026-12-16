@@ -3,26 +3,27 @@
 # Copyright (C) 2026 The Dodotux authors
 #
 # Keeps the repository's issues of one side of the watch in step with that side's report of
-# packages/watch.sh: one issue per finding, opened once (an issue is known by its title), closed when
-# its finding is gone. Each side has a label of its own, watch-debian or watch-upstream, and the label
+# packages/watch.sh (or, for the side core, of tools/watch-core.sh): one issue per finding, opened once (an issue is known by its title), closed when
+# its finding is gone. Each side has a label of its own, watch-debian, watch-upstream or watch-core, and the label
 # belongs to the watch: an open issue that carries it and is not in that side's report is closed, and
 # the other side's issues are never touched, so a side that could not look leaves its issues as they
 # are. It starts no build: packages/watch-build.sh does, in a job of its own. A report must end with the
-# line "# end of report" that packages/watch.sh writes last; a report cut short changes nothing.
+# line "# end of report" that the watch writes last; a report cut short changes nothing.
 #
-# Usage: packages/watch-issues.sh debian|upstream <report>
+# Usage: packages/watch-issues.sh debian|upstream|core <report>
 # Exit: 0 done, 2 the report is not one packages/watch.sh writes (nothing done), or gh failed.
 # Needs gh, authenticated (CI: GH_TOKEN with issues: write, GH_REPO).
 set -eu
 export LC_ALL=C
 die() { echo "watch-issues: $*" >&2; exit 2; }
-[ "$#" = 2 ] || die "usage: packages/watch-issues.sh debian|upstream <report>"
+[ "$#" = 2 ] || die "usage: packages/watch-issues.sh debian|upstream|core <report>"
 side=$1
 report=$2
 case $side in
 debian) kinds=" rebuild debian uninstallable " ;;
 upstream) kinds=" upstream unreadable " ;;
-*) die "usage: packages/watch-issues.sh debian|upstream <report>" ;;
+core) kinds=" core-behind core-differs core-unreadable " ;;
+*) die "usage: packages/watch-issues.sh debian|upstream|core <report>" ;;
 esac
 label=watch-$side
 command -v gh >/dev/null || die "gh is missing: changed nothing"
@@ -42,6 +43,9 @@ title() { # <kind> <package> <ours> <theirs>
 	upstream) echo "watch: $2 $4 is released upstream (we build $3)" ;;
 	unreadable) echo "watch: the latest release of $2 cannot be read (we build $3)" ;;
 	uninstallable) echo "watch: $2 $3 cannot be installed on Debian forky" ;;
+	core-behind) echo "watch: the check core in $2 is behind main (pinned to $3)" ;;
+	core-differs) echo "watch: $2 does not hold the check core it pins" ;;
+	core-unreadable) echo "watch: the check core in $2 cannot be read" ;;
 	esac
 }
 body() { # <kind> <package> <ours> <theirs>, then the lines of the title on stdin
@@ -74,6 +78,17 @@ body() { # <kind> <package> <ours> <theirs>, then the lines of the title on stdi
 			"Build $2 again as a new version (packages/$2/revision for a Debian rebuild, debian/changelog for" \
 			"one of ours): the archive never replaces a version it has. dose-debcheck, run by packages/watch.sh," \
 			"is the check." ;;
+	core-behind)
+		printf '%s\n' "The copy of the check core in $2 is the core of $3, and the core on main ($4) has changed since." "" \
+			"Bring it from the monorepo: tools/sync-core.sh <its clone> (docs/checks.md), then push to its dev." ;;
+	core-differs)
+		printf '%s\n' "$2 holds files of the check core that are not the core of its pin ($3; - when .core/source names" \
+			"none), or pins a commit the monorepo never published: an edit no hook saw (github.com, a clone with" \
+			"its hooks off). Its own CI says the same. The run of the watch names the files." "" \
+			"Make the change in the monorepo, never in a copy, and bring the core again with tools/sync-core.sh." ;;
+	core-unreadable)
+		printf '%s\n' "The watch could not fetch $2 (gone, renamed, the network), so its copy of the check core went" \
+			"unchecked today. The other copies were judged as usual. If it moved, change tools/core-copies." ;;
 	esac
 	printf '%s\n' "" "Opened by .github/workflows/watch.yml; it closes this issue when the finding is gone."
 }

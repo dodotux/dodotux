@@ -11,8 +11,9 @@
 #   2. tests, by what the commit changes: the theme check (brand/tools/theme.py --check --targets brand/theme-targets.json, a fraction of
 #      a second) for brand/ and packages/, and the tests of that tool (brand/tools/test-theme.sh,
 #      a second) for brand/tools/, the file-kind check's tests (tools/test-check-file-kinds.sh, a
-#      second) for that check and its test, all on the snapshot of what is being committed, never on the
-#      working tree; and the archive tests (apt/test.sh, docker, a few minutes) for the paths CI's
+#      second) for that check and its test, the tests of the watch over the copies of the check core
+#      (tools/test-watch-core.sh, seconds) for the watch, its list and the core's check, all on the
+#      snapshot of what is being committed, never on the working tree; and the archive tests (apt/test.sh, docker, a few minutes) for the paths CI's
 #      apt.yml watches on pull requests, which need git and so run on the working tree, refused while any
 #      file is unstaged or untracked.
 set -eu
@@ -53,13 +54,15 @@ clean_env() {
 		-u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT \
 		-u APT_TEST_RELEASE -u APT_TEST_KEYGEN -u APT_TEST_KEYRING "$@"
 }
-theme=; archive=; kinds=
+theme=; archive=; kinds=; copies=
 if changes brand/ packages/; then theme=1; fi
 if changes tools/check-file-kinds.sh tools/test-check-file-kinds.sh; then kinds=1; fi
+# The watch over the copies of the check core runs the core's own check-core.sh.
+if changes tools/watch-core.sh tools/test-watch-core.sh tools/core-copies tools/check-core.sh tools/core-files; then copies=1; fi
 apt_paths="apt/ packages/build.sh packages/brand-list.sh packages/dodotux-archive-keyring/ .github/workflows/apt.yml" # as apt.yml's pull_request
 # shellcheck disable=SC2086 # paths without spaces
 if changes $apt_paths; then archive=1; fi
-if [ -n "$theme$archive$kinds" ]; then
+if [ -n "$theme$archive$kinds$copies" ]; then
 	# Logs outside the snapshot: nothing written from the index decides where they go.
 	logs=$(mktemp -d "${TMPDIR:-/tmp}/pre-commit-logs.XXXXXX") || stop "cannot make a directory for logs: the tests did NOT run"
 	trap 'rm -rf "$logs"' EXIT
@@ -87,6 +90,14 @@ if [ -n "$kinds" ]; then
 	elif ! clean_env "$snap/tools/test-check-file-kinds.sh" >"$logs/kinds" 2>&1; then
 		grep -e '^FAIL' -e 'failed$' "$logs/kinds" >&2 || tail -n 15 "$logs/kinds" >&2
 		refuse "the file-kind check's tests failed (above): tools/test-check-file-kinds.sh"
+	fi
+fi
+if [ -n "$copies" ]; then
+	if [ ! -f "$snap/tools/test-watch-core.sh" ]; then
+		echo "pre-commit: tools/test-watch-core.sh is not in this commit: the tests of the watch over the core's copies did NOT run" >&2
+	elif ! clean_env "$snap/tools/test-watch-core.sh" >"$logs/copies" 2>&1; then
+		grep -e '^FAIL' -e 'failed$' "$logs/copies" >&2 || tail -n 15 "$logs/copies" >&2
+		refuse "the tests of the watch over the core's copies failed (above): tools/test-watch-core.sh"
 	fi
 fi
 if [ -n "$archive" ]; then

@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 The Dodotux authors
 #
-# The watch over what we carry, every day (packages/README.md, "The watch"). Two sides, each looked
+# The watch over what we carry, every day (packages/README.md, "The watch"). Three sides, each looked
 # at by a job of its own, so a failure of one never hides the findings of the other: debian (a new
-# Debian version of a package we rebuild, a package of ours Debian forky can no longer install) and
-# upstream (a new release of a project we package, on GitHub). Each side's issues are kept by a job of
+# Debian version of a package we rebuild, a package of ours Debian forky can no longer install),
+# upstream (a new release of a project we package, on GitHub) and core (a copy of the check core in
+# another repository of ours that is behind main or not the core it pins: tools/watch-core.sh,
+# docs/checks.md). Each side's issues are kept by a job of
 # their own, under a label of their own (packages/watch-issues.sh). build starts packages.yml on dev
 # (packages/watch-build.sh) every day while Debian has a newer version of a package we rebuild, and on
 # Mondays whatever was found, even when the debian side could not look. Every job has only the rights
@@ -84,6 +86,35 @@ jobs:
           eof=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
           { echo "report<<$eof"; cat "$RUNNER_TEMP/report"; echo "$eof"; } >>"$GITHUB_OUTPUT"
 
+  look-core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      report: ${{ steps.watch.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The source's history: a copy's pin is read from it, and main is what it is compared with.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Watch the copies of the check core
+        id: watch
+        run: |
+          set -eu
+          # Nothing this step prints is a command to the runner: text from outside (the copies' files
+          # and git's answers, a report built from them) may carry one, anywhere in a line. The token is
+          # never printed again.
+          stop=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+          [ "${#stop}" = 32 ] || { echo "no token to stop commands with: nothing run" >&2; exit 1; }
+          echo "::stop-commands::$stop"
+          tools/watch-core.sh >"$RUNNER_TEMP/report" && rc=0 || rc=$?
+          case $rc in 0 | 1) ;; *) exit "$rc" ;; esac
+          cat "$RUNNER_TEMP/report"
+          eof=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+          { echo "report<<$eof"; cat "$RUNNER_TEMP/report"; echo "$eof"; } >>"$GITHUB_OUTPUT"
+
   issues-debian:
     needs: look-debian
     runs-on: ubuntu-24.04
@@ -137,6 +168,33 @@ jobs:
           echo "::stop-commands::$stop"
           printf '%s\n' "$REPORT" >"$RUNNER_TEMP/report"
           packages/watch-issues.sh upstream "$RUNNER_TEMP/report"
+
+  issues-core:
+    needs: look-core
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Issues of the core side
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REPORT: ${{ needs.look-core.outputs.report }}
+        run: |
+          set -eu
+          # Nothing this step prints is a command to the runner: text from outside (answers of GitHub and
+          # of mirrors, a report built from them) may carry one, anywhere in a line. The token is never
+          # printed again.
+          stop=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+          [ "${#stop}" = 32 ] || { echo "no token to stop commands with: nothing run" >&2; exit 1; }
+          echo "::stop-commands::$stop"
+          printf '%s\n' "$REPORT" >"$RUNNER_TEMP/report"
+          packages/watch-issues.sh core "$RUNNER_TEMP/report"
 
   build:
     needs: look-debian

@@ -5,7 +5,8 @@
 # the same in every Dodotux repository: shellcheck, the text rules, a secret scan of the history, the
 # tests of the hooks and of the needle runner) runs as part of this workflow; the monorepo's own steps
 # follow: the kinds of the files of our packages (tools/check-file-kinds.sh, docs/settings.md) and the
-# tests of the theme tool, the watch, CI's own scripts and the file-kind check.
+# tests of the theme tool, the watch (the copies of the check core included), CI's own scripts and the
+# file-kind check.
 name: lint
 
 on:
@@ -46,3 +47,5 @@ jobs:
         run: packages/test-ci-plan.sh
       - name: Tests of the file-kind check
         run: tools/test-check-file-kinds.sh
+      - name: Tests of the watch over the copies of the check core
+        run: tools/test-watch-core.sh

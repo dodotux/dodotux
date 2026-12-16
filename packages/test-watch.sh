@@ -518,6 +518,17 @@ issues "an unreadable upstream: an issue" 0 "unreadable up v1.0 -
 " "" "issue create --label watch-upstream --title watch: the latest release of up cannot be read (we build v1.0)=1"
 issues "a finding of the debian side in the upstream report: refused before gh" 2 "$reb
 " "" "label create=0;issue=0"
+iside=core
+issues "a core copy behind main: an issue of the core side" 0 "core-behind chamarel:dev 0123456789ab 89abcdef0123
+" "" "label create watch-core=1;issue list --label watch-core=1;issue create --label watch-core --title watch: the check core in chamarel:dev is behind main (pinned to 0123456789ab)=1"
+issues "a core copy that differs, one unreadable: two issues" 0 "core-differs chamarel:main - -
+core-unreadable gone - -
+" "" "issue create --label watch-core --title watch: chamarel:main does not hold the check core it pins=1;issue create --label watch-core --title watch: the check core in gone cannot be read=1"
+issues "a finding of the upstream side in the core report: refused before gh" 2 "upstream up v1.0 v1.1
+" "" "label create=0;issue=0"
+iside=upstream
+issues "a finding of the core side in the upstream report: refused before gh" 2 "core-behind chamarel:dev 0123456789ab 89abcdef0123
+" "" "label create=0;issue=0"
 iside=
 issues "a finding of the upstream side in the debian report: refused before gh" 2 "upstream up v1.0 v1.1
 " "" "label create=0;issue=0"
