@@ -170,7 +170,13 @@ dumped session 'sessions_dirs = ["/usr/share/dodotux-nest/sessions"]' ||
 dumped session 'xsessions_dirs = []' || fail "tuigreet offers X sessions"
 dumped remember 'session = false' || fail "tuigreet remembers the session (and so a command typed after F2)"
 dumped remember 'user_session = false' || fail "tuigreet remembers each user's session (and so a command typed after F2)"
-dumped layout.widgets.status_bar 'show_command = false' || fail "F2 is on the key line"
+# F2 (a command typed to run instead of the session) is off the key line: an older tuigreet takes
+# show_command = false; the one in forky since 11.12 (0.11.2) has neither the key nor the feature,
+# and its [keybindings] has no command.
+if ! dumped layout.widgets.status_bar 'show_command = false' &&
+	sed -n '/^\[keybindings\]$/,/^\[/p' "$tmp/tuigreet.conf" | grep -q '^command = '; then
+	fail "F2 is on the key line"
+fi
 dumped layout.widgets.status_bar 'show_background = false' || fail "F4 is on the key line"
 dumped display 'greeting = "Dodotux Nest"' || fail "the login screen does not greet with Dodotux Nest"
 # A command in [session] would run instead of the session chosen ([keybindings] has its own "command").
