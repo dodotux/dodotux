@@ -55,7 +55,7 @@ differs from the commit refuses it.
 | `pre-commit` | on `git commit` | Cyrillic outside `cyrillic-allowed`, forbidden words and secrets in staged files, words and Cyrillic in their names too; shellcheck findings; an edited copy of a core file (`.core/source`); then `pre-commit-repo` |
 | `commit-msg` | on `git commit` and on a merge commit | a subject that is not Conventional Commits; Cyrillic and forbidden words anywhere in the message |
 | `pre-merge-commit` | on `git merge` that needs no conflict resolution | the same as `pre-commit`: such a merge would otherwise reach no check before the commit |
-| `pre-push` | on `git push` | forbidden words and Cyrillic in the messages, the author and committer names and addresses, the added lines and the names of the files of every commit the remote does not hold (it asks the remote, `git ls-remote`); the text and tagger of a tag; a tag or ref of a tree or a blob is refused. A few seconds, no build |
+| `pre-push` | on `git push` | forbidden words and Cyrillic in the messages, the author and committer names and addresses, the added lines and the names of the files of every commit the remote does not hold (it asks the remote, `git ls-remote`); the text and tagger of a tag; a tag or ref of a tree or a blob is refused. A few seconds, no build. CI checks a pushed tag again |
 
 What hooks cannot see: `git commit --no-verify` (never used), commits made by rebase or cherry-pick
 (`pre-push` sees them), edits on github.com and clones whose hooks are off. CI covers those.
@@ -94,7 +94,10 @@ instead of skipping. A contributor who has no list sets that on purpose, `git co
 none` (what `tools/setup-clone.sh --no-word-list` does): the check then prints that it skipped the words.
 
 CI reads the same list from the organisation's secret `DODOTUX_FORBIDDEN_WORDS` (the list in base64, one
-line). It checks the whole tree and the commits of the push: messages, authors, added lines. It prints
+line). It checks the whole tree and the commits of the push: messages, authors, added lines; in a
+repository with no `main` yet, every commit of the branch. For a pushed tag, also the text and tagger of
+every tag on its way to a commit (CI fetches the tag itself, so an annotated tag is not read as a light
+one), and a tag of a tree or a blob fails. It prints
 `file:line` and commit ids, never a word: a file whose name holds a word is named by its number in the
 list, and everything the check prints, with what git, grep and awk say inside it, is held back until it
 ends and shown with each line that holds a word replaced (when that filter fails, nothing is shown).
@@ -117,14 +120,19 @@ when the machine has none; two lists that differ are refused, nothing is lost), 
 ## How the core reaches another repository
 
 `.core/source` pins the copy: the line `source <commit of dodotux/dodotux>`, then `<sha256>  <path>` for
-every file of `tools/core-files`. Two checks hold it, and a third comes with the first repository that
-takes a copy:
+every file of `tools/core-files`. Three checks hold it. The last two are the source's own, so a copy never
+certifies itself:
 
 1. `pre-commit` compares the staged bytes of every core file with `.core/source` and refuses an edit; a
    repository whose `checks.conf` does not say `core-source yes` and has no `.core/source` is refused.
-2. CI fetches `dodotux/dodotux` at the pinned commit and compares the bytes. A fetch that fails is red.
-3. The monorepo's daily watch will read `.core/source` of each repository that holds a copy and open an
-   issue when its copy is behind the core on `main`.
+2. CI fetches `dodotux/dodotux` with its history and runs **its** `tools/check-core.sh --copy .`: the pin
+   must be a commit of the source's `dev` or `main`, and the list and bytes of the core at that commit,
+   read from the source's history, must be what `.core/source` pins and what the copy holds. A fetch
+   that fails is red.
+3. The monorepo's daily watch (`tools/watch-core.sh`, `.github/workflows/watch.yml`) does the same from
+   outside for `dev` and `main` of every repository `tools/core-copies` names, and keeps an issue
+   (label `watch-core`) while a copy is not the core it pins (an edit on github.com, which no hook saw)
+   or is behind the core on `main`. Behind is not red: the copy is brought when it suits.
 
 To update a copy, from the monorepo, once the core's change is pushed to `dev`:
 
@@ -153,6 +161,8 @@ jobs:
 
 It installs shellcheck and gitleaks at pinned versions and checksums, then runs shellcheck over every
 script, the text rules with the word list from the secret, a secret scan of the whole history, the pin of
-the core, and the tests of the hooks, of the needle runner and of the core's tools. The repository's own
+the core (in a copy, by the source's script, above), and the tests of the hooks, of the needle runner and
+of the core's tools. A repository that releases by tags runs its `lint.yml` on them too
+(`push: tags`), so a release's tag passes the same checks as its branch. The repository's own
 steps follow in `lint.yml`. A release takes a commit only when its `lint.yml` run, the core's job
 included, is green.

@@ -11,9 +11,16 @@
 # The pre-commit hook runs it on its snapshot of the index, so an edited copy of a core file cannot be
 # committed; a change to the core is made in the source and brought by tools/sync-core.sh.
 #
+#   - With --copy DIR, run from a clone of the source (at any commit, with origin/dev and origin/main
+#     fetched): DIR is another repository's copy, judged by this script, not by its own. Its pin is a
+#     commit of the source's origin/dev or origin/main; the list and the bytes of every file at that
+#     commit, read from the source's history, are what DIR's .core/source pins and what DIR holds; and
+#     DIR does not call itself the source. A copy's CI runs it so, and so does the source's watch.
+#
 # Usage: tools/check-core.sh                 this tree
 #        tools/check-core.sh --against DIR   also: DIR, the source at the pinned commit (CI fetches it),
 #                                            holds the same list and the same bytes of every file
+#        tools/check-core.sh --copy DIR      only DIR, as a copy of this source (above)
 # Exit: 0 the copy is the core, 1 it is not (said where), 2 could not check.
 set -eu
 export LC_ALL=C
@@ -22,11 +29,17 @@ cd "$root"
 die() { echo "check-core: $*: checked nothing" >&2; exit 2; }
 found=0
 bad() { echo "check-core: $*" >&2; found=1; }
+against='' copy=''
+usage="usage: tools/check-core.sh [--against DIR | --copy DIR]"
 case ${1:-} in
-'') against= ;;
---against) against=${2:?usage: tools/check-core.sh [--against DIR]}; [ -d "$against" ] || die "no directory $against" ;;
-*) die "usage: tools/check-core.sh [--against DIR]" ;;
+'') ;;
+--against | --copy)
+	[ "$#" = 2 ] && [ -n "$2" ] || die "$usage"
+	[ -d "$2" ] || die "no directory $2"
+	if [ "$1" = --copy ]; then copy=$(cd "$2" && pwd) || die "cannot enter $2"; else against=$2; fi ;;
+*) die "$usage" ;;
 esac
+[ "$#" -le 2 ] || die "$usage"
 if command -v sha256sum >/dev/null; then sum() { sha256sum <"$1" | cut -d' ' -f1; }
 elif command -v shasum >/dev/null; then sum() { shasum -a 256 <"$1" | cut -d' ' -f1; }
 else die "neither sha256sum nor shasum is installed"; fi
@@ -41,6 +54,56 @@ if grep -n -v -E '^[A-Za-z0-9._][A-Za-z0-9._/-]*$' "$work/list" >"$work/odd"; th
 fi
 sort -u "$work/list" >"$work/want"
 source=$("$root/tools/checks-conf.sh" core-source) || die "could not read checks.conf (above)"
+
+if [ -n "$copy" ]; then
+	[ "$source" = yes ] || die "--copy runs from a clone of the source of the core (checks.conf: core-source yes)"
+	command -v git >/dev/null || die "git is missing"
+	[ "$copy" != "$root" ] || die "--copy names the source itself"
+	[ -f "$copy/.core/source" ] || { bad "$copy has no .core/source: its copy of the core is not pinned"; exit 1; }
+	head -n 1 "$copy/.core/source" >"$work/head"
+	pin=$(sed -n 's/^source \([0-9a-f]\{40\}\([0-9a-f]\{24\}\)\{0,1\}\)$/\1/p' "$work/head")
+	[ -n "$pin" ] || { bad "$copy/.core/source does not start with 'source <commit>'"; exit 1; }
+	# The pin must be a commit the source published: one only a fork or a local clone holds pins nothing.
+	git -C "$root" cat-file -e "$pin^{commit}" 2>/dev/null ||
+		{ bad "the pinned $pin is not a commit of the source"; exit 1; }
+	refs=0 on=
+	for b in origin/dev origin/main; do
+		git -C "$root" rev-parse -q --verify "$b^{commit}" >/dev/null || continue
+		refs=1
+		if git -C "$root" merge-base --is-ancestor "$pin" "$b"; then on=$b; break; fi
+	done
+	[ "$refs" = 1 ] || die "the source here has neither origin/dev nor origin/main (fetch them)"
+	[ -n "$on" ] || bad "the pinned $pin is on neither origin/dev nor origin/main of the source"
+	git -C "$root" show "$pin:tools/core-files" >"$work/pin-files" 2>/dev/null ||
+		{ bad "the pinned $pin holds no tools/core-files"; exit 1; }
+	grep -v -e '^#' -e '^[[:space:]]*$' "$work/pin-files" | sort -u >"$work/pin-want" || true
+	sed 1d "$copy/.core/source" >"$work/pinned"
+	if grep -n -v -E '^[0-9a-f]{64}  [A-Za-z0-9._][A-Za-z0-9._/-]*$' "$work/pinned" >"$work/odd"; then
+		bad "$copy/.core/source holds a line that is not '<sha256>  <path>': line $(($(cut -d: -f1 "$work/odd" | head -n 1) + 1))"
+		exit 1
+	fi
+	cut -c67- "$work/pinned" | sort >"$work/have"
+	if ! cmp -s "$work/pin-want" "$work/have"; then
+		comm -23 "$work/pin-want" "$work/have" | while IFS= read -r f; do echo "check-core: $f is in the core at $pin and not pinned in $copy/.core/source" >&2; done
+		comm -13 "$work/pin-want" "$work/have" | while IFS= read -r f; do echo "check-core: $f is pinned in $copy/.core/source and not in the core at $pin" >&2; done
+		bad "the files $copy/.core/source pins are not the core's at $pin"
+		exit 1
+	fi
+	# Every path is now one the source listed at the pin: nothing below reads outside the two trees.
+	while IFS= read -r line; do
+		want=${line%%  *} f=${line#*  }
+		git -C "$root" show "$pin:$f" >"$work/theirs" 2>/dev/null || { bad "the pinned $pin holds no $f"; continue; }
+		[ "$(sum "$work/theirs")" = "$want" ] || bad "$f at $pin is not what $copy/.core/source pins"
+		if [ ! -f "$copy/$f" ] || [ -L "$copy/$f" ]; then bad "$f is pinned and not a file in $copy"; continue; fi
+		[ "$(sum "$copy/$f")" = "$want" ] || bad "$f in $copy is not the core's: its bytes differ from the source at $pin"
+	done <"$work/pinned"
+	if [ -f "$copy/checks.conf" ] && grep -q '^core-source ' "$copy/checks.conf"; then
+		bad "$copy/checks.conf says core-source: only the source of the core may"
+	fi
+	[ "$found" = 0 ] || { echo "check-core: $copy is not a copy of the core of its source (above)" >&2; exit 1; }
+	echo "check-core: $copy holds the core of $pin (on $on)"
+	exit 0
+fi
 
 while IFS= read -r f; do
 	[ -f "$f" ] || bad "$f is in tools/core-files and not in this tree"

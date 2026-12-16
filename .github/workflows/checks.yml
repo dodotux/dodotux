@@ -6,9 +6,9 @@
 # lint run and a release that waits for a green lint.yml waits for it too. CI is the copy of the hooks
 # that cannot be left unwired on a fresh clone: shellcheck over every script (tools/shellcheck-all.sh
 # owns the list), the text rules with the forbidden words from the organisation's secret
-# (tools/ci-forbidden-words.sh: the tree and the commits of the event), a secret scan of the history, the
-# pin of the core (tools/check-core.sh against the source at the pinned commit), and the tests of the
-# core's scripts. Tools are pinned to the versions
+# (tools/ci-forbidden-words.sh: the tree, the commits of the event, and a pushed tag's own text), a
+# secret scan of the history, the pin of the core (in a copy, the source's own tools/check-core.sh
+# --copy, run from the source's history), and the tests of the core's scripts. Tools are pinned to the versions
 # developers run: shellcheck's codes change between versions.
 name: checks
 
@@ -42,6 +42,12 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: shellcheck
         run: tools/shellcheck-all.sh
+      - name: The tag of the event, as it was pushed
+        if: startsWith(github.ref, 'refs/tags/')
+        # The checkout may leave an annotated tag as a light one; its text is checked below.
+        env:
+          REF: ${{ github.ref }}
+        run: git fetch --no-tags origin "+$REF:$REF"
       - name: Text rules, with the forbidden words from the secret
         env:
           # The words in base64 on one line (docs/checks.md); GitHub gives a fork's pull request none.
@@ -50,6 +56,7 @@ jobs:
           DODOTUX_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           DODOTUX_FROM: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           DODOTUX_TO: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          DODOTUX_REF: ${{ github.ref }}
         run: tools/ci-forbidden-words.sh
       - name: Secrets in the history
         run: gitleaks git --redact --no-banner .
@@ -63,7 +70,7 @@ jobs:
         run: tools/test-sync-core.sh
       - name: Tests of the forbidden words in CI
         run: tools/test-ci-forbidden-words.sh
-      - name: The commit the core is pinned to
+      - name: Is this the source of the core
         id: pin
         run: |
           set -eu
@@ -71,20 +78,19 @@ jobs:
             # Only the monorepo is the source; a copy that calls itself the source is refused here.
             [ "$GITHUB_REPOSITORY" = dodotux/dodotux ] || { echo "checks.conf says core-source yes outside dodotux/dodotux" >&2; exit 1; }
             echo "source=yes" >> "$GITHUB_OUTPUT"
-          else
-            pin=$(sed -n '1s/^source \([0-9a-f]\{40,64\}\)$/\1/p' .core/source)
-            [ -n "$pin" ] || { echo ".core/source names no commit" >&2; exit 1; }
-            echo "commit=$pin" >> "$GITHUB_OUTPUT"
           fi
-      - name: Fetch the source of the core at the pinned commit
+      - name: Fetch the source of the core, with its history
         if: steps.pin.outputs.source != 'yes'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: dodotux/dodotux
-          ref: ${{ steps.pin.outputs.commit }}
+          fetch-depth: 0
           path: .core-source
           persist-credentials: false
       - name: The core matches its source
         run: |
           set -eu
-          if [ -d .core-source ]; then tools/check-core.sh --against .core-source; else tools/check-core.sh; fi
+          tools/check-core.sh
+          # A copy is judged by its source's script, not by its own: the pin must be a commit of the
+          # source's dev or main, and its files at that commit the copy's bytes.
+          if [ -d .core-source ]; then sh .core-source/tools/check-core.sh --copy .; fi

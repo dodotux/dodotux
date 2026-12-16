@@ -90,6 +90,42 @@ check --against "$src"
 if [ "$rc" = 0 ]; then ok "the copy matches its source at the pinned commit"; else bad "the copy matches its source at the pinned commit (exit $rc): $out"; fi
 sync
 if [ "$rc" = 0 ] && said "already has the core"; then ok "nothing new: no commit"; else bad "nothing new: no commit (exit $rc): $out"; fi
+
+# The copy judged by the source's script (--copy), as its CI and the source's watch judge it.
+sum256() { if command -v sha256sum >/dev/null; then sha256sum <"$1"; else shasum -a 256 <"$1"; fi | cut -d' ' -f1; }
+copycheck() { out=$(sh "$src/tools/check-core.sh" --copy "$t" 2>&1) && rc=0 || rc=$?; }
+# <label> <want exit> [text]: what --copy says now; the copy's files are put back after.
+copyexpect() {
+	copycheck
+	if [ "$rc" = "$2" ] && { [ -z "${3:-}" ] || said "$3"; }; then ok "$1"
+	else bad "$1 (exit $rc, want $2): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
+	git -C "$t" checkout -q -- .
+}
+copyexpect "the source judges its copy: it holds the core of its pin" 0 "holds the core of"
+printf '# an edit\n' >>"$t/tools/check-text.sh"
+copyexpect "a copy whose file differs from the source at its pin: refused, named" 1 "tools/check-text.sh in $t is not the core's"
+# A copy that certifies itself: an edited file and its own sum written into .core/source.
+printf '# an edit\n' >>"$t/tools/check-text.sh"
+sed "s|^[0-9a-f]*  tools/check-text.sh\$|$(sum256 "$t/tools/check-text.sh")  tools/check-text.sh|" "$t/.core/source" >"$work/self"
+cp "$work/self" "$t/.core/source"
+copyexpect "a copy that pins its own edit: refused by the source" 1 "tools/check-text.sh at"
+sed '$d' "$t/.core/source" >"$work/short" && cp "$work/short" "$t/.core/source"
+copyexpect "a copy that pins fewer files than the core at its pin: refused" 1 "not pinned in"
+printf 'core-source yes\n' >>"$t/checks.conf"
+copyexpect "a copy that calls itself the source: refused by the source" 1 "says core-source"
+sed "1s/.*/source $(printf '%040d' 7)/" "$t/.core/source" >"$work/unknown" && cp "$work/unknown" "$t/.core/source"
+copyexpect "a pin the source does not hold: refused" 1 "is not a commit of the source"
+pushed=$(git -C "$src" rev-parse HEAD)
+gc "$src" commit -q --allow-empty --no-verify -m "chore: not pushed"
+sed "1s/.*/source $(git -C "$src" rev-parse HEAD)/" "$t/.core/source" >"$work/local" && cp "$work/local" "$t/.core/source"
+copyexpect "a pin on neither origin/dev nor origin/main of the source: refused" 1 "on neither origin/dev nor origin/main"
+gc "$src" reset -q --hard "$pushed"
+# The source moved on (CI fetches its newest commit, not the pin): an older pin still holds.
+gc "$src" commit -q --allow-empty --no-verify -m "chore: the source moves on" && gc "$src" push -q origin HEAD:dev && gc "$src" fetch -q origin
+copyexpect "the source at a later commit judges an older pin" 0 "holds the core of $pushed"
+git -C "$src" update-ref -d refs/remotes/origin/dev
+copyexpect "a source without origin/dev and origin/main: could not check" 2 "neither origin/dev nor origin/main (fetch"
+gc "$src" fetch -q origin
 # The core's own hook tests, in a repository that holds a copy and no part of its own. Inside them the
 # tests of bringing the core are stand-ins, so they may run with no mark of this test.
 out=$(cd "$t" && env -u DODOTUX_HOOK_TEST -u DODOTUX_IN_TEST sh tools/test-hooks.sh 2>&1) && rc=0 || rc=$?
