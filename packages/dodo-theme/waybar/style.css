@@ -12,14 +12,14 @@ button { border: none; box-shadow: none; text-shadow: none; background: transpar
 #custom-apps:hover, #custom-places:hover, #custom-system:hover, #custom-desktop:hover, #custom-screenshot:hover { background-color: #E6DECB; border-radius: 6px; }
 #taskbar button { margin: 3px 2px; padding: 0 9px; border: 1px solid #D2C8B2; border-bottom-width: 3px; border-radius: 6px; background: #FAF6EE; }
 #taskbar button:hover { background: #E6DECB; }
-#taskbar button.active { background: #BFE1CD; border-color: #256657; border-bottom-color: #256657; color: #0E2620; }
+#taskbar button.active { background: #E2D5BA; border-color: #256657; border-bottom-color: #256657; color: #0E2620; }
 #taskbar button.minimized { background: transparent; color: #676051; font-style: italic; }
 #workspaces button { margin: 3px 1px; padding: 0 10px; border-bottom: 3px solid transparent; border-radius: 6px; }
 #workspaces button:hover { background: #E6DECB; }
-#workspaces button.active { background: #BFE1CD; border-bottom-color: #256657; color: #0E2620; font-weight: bold; }
+#workspaces button.active { background: #E2D5BA; border-bottom-color: #256657; color: #0E2620; font-weight: bold; }
 menu { background: #F5EFE3; color: #0E2620; border: 1px solid #D2C8B2; border-radius: 8px; }
 menuitem { padding: 6px 12px; border-radius: 5px; }
-menuitem:hover { background: #BFE1CD; color: #0E2620; }
+menuitem:hover { background: #E2D5BA; color: #0E2620; }
 tooltip { background: #F5EFE3; border: 1px solid #D2C8B2; border-radius: 6px; }
 tooltip label { color: #0E2620; }
 

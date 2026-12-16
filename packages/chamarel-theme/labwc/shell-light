@@ -7,7 +7,7 @@ menu.width.max: 320
 menu.border.color: #D2C8B2
 menu.items.bg.color: #F5EFE3
 menu.items.text.color: #0E2620
-menu.items.active.bg.color: #BFE1CD
+menu.items.active.bg.color: #E2D5BA
 menu.items.active.text.color: #0E2620
 menu.separator.color: #E0D7C4
 menu.title.bg.color: #256657
@@ -23,7 +23,7 @@ snapping.overlay.edge.border.width: 2
 snapping.overlay.region.border.color: #256657
 snapping.overlay.edge.border.color: #256657
 magnifier.border.color: #256657
-osd.window-switcher.style-classic.item.active.bg.color: #BFE1CD
+osd.window-switcher.style-classic.item.active.bg.color: #E2D5BA
 osd.window-switcher.style-classic.item.active.border.color: #256657
-osd.window-switcher.style-thumbnail.item.active.bg.color: #BFE1CD
+osd.window-switcher.style-thumbnail.item.active.bg.color: #E2D5BA
 osd.window-switcher.style-thumbnail.item.active.border.color: #256657

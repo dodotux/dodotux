@@ -9,13 +9,13 @@ window.button.spacing: 2
 window.button.hover.bg.corner-radius: 13
 window.label.text.justify: left
 window.active.title.bg.color: #256657
-window.inactive.title.bg.color: #BFD7D0
+window.inactive.title.bg.color: #E4D9C3
 window.active.label.text.color: #FFFFFF
-window.inactive.label.text.color: #40544D
+window.inactive.label.text.color: #544D3F
 window.active.border.color: #256657
 window.inactive.border.color: #D2C8B2
 window.active.button.unpressed.image.color: #FFFFFF
-window.inactive.button.unpressed.image.color: #40544D
+window.inactive.button.unpressed.image.color: #544D3F
 window.button.hover.bg.color: #FFFFFF26
 window.active.indicator.toggled-keybind.color: #FFB347
 window.active.shadow.size: 20

@@ -14,11 +14,11 @@
 @define-color view_bg_color #FBF8F1;
 @define-color view_fg_color #0E2620;
 @define-color headerbar_bg_color #256657;
-@define-color headerbar_backdrop_color #BFD7D0;
+@define-color headerbar_backdrop_color #E4D9C3;
 @define-color headerbar_fg_color #FFFFFF;
 @define-color headerbar_border_color #D2C8B2;
-@define-color sidebar_bg_color #DCECE7;
-@define-color sidebar_backdrop_color #BFD7D0;
+@define-color sidebar_bg_color #EFE7D6;
+@define-color sidebar_backdrop_color #E4D9C3;
 @define-color sidebar_fg_color #0E2620;
 @define-color sidebar_border_color #D2C8B2;
 @define-color popover_bg_color #F5EFE3;
@@ -28,9 +28,9 @@
 /* Selection is its own light role everywhere, the action accent stays dark: adw-gtk3 ties the
    selection colours to the accent, and widgets that read them by name (Thunar's icon view)
    would draw selected items in the dark accent. */
-@define-color theme_selected_bg_color #BFE1CD;
+@define-color theme_selected_bg_color #E2D5BA;
 @define-color theme_selected_fg_color #0E2620;
-@define-color theme_unfocused_selected_bg_color #BFE1CD;
+@define-color theme_unfocused_selected_bg_color #E2D5BA;
 @define-color theme_unfocused_selected_fg_color #0E2620;
 /* The bar at the start of a selected sidebar row, by name, so the package test can compare. */
 @define-color chamarel_sel_mark #256657;
@@ -50,7 +50,7 @@
 /* Title bars drawn by the applications themselves follow the labwc ones: the inactive one is
    quiet, so its text takes the quiet colour instead of the active title's. */
 headerbar:backdrop, headerbar:backdrop label, headerbar:backdrop image,
-.titlebar:backdrop, .titlebar:backdrop label, .titlebar:backdrop image { color: #40544D; }
+.titlebar:backdrop, .titlebar:backdrop label, .titlebar:backdrop image { color: #544D3F; }
 /* The default button of a title bar (a dialog's Open or Save) would take the accent, which is the
    title bar's own sea by day: it takes a light sea of its own, day and night. */
 /* adw-gtk3 styles title-bar buttons with stronger selectors; :not(.flat):not(.titlebutton) is
@@ -93,7 +93,7 @@ headerbar button.suggested-action:disabled:backdrop:not(.flat):not(.titlebutton)
    GtkPlacesSidebar draws its list in the content colour unless told otherwise. */
 placessidebar, placessidebar list, placessidebar row:not(:selected),
 .sidebar, .sidebar list, .navigation-sidebar,
-.sidebar treeview.view, .sidebar viewport { background-color: #DCECE7; }
+.sidebar treeview.view, .sidebar viewport { background-color: #EFE7D6; }
 menubar, toolbar, .toolbar, .primary-toolbar { background-color: #F5EFE3; }
 /* The location bar: a light pill with a thin border, and a thin ring when typing in it, not
    adw-gtk3's heavy accent ring. */
@@ -110,13 +110,13 @@ placessidebar row:selected, .sidebar row:selected, .navigation-sidebar row:selec
 treeview.view:selected, iconview:selected, .view:selected, list row:selected, flowboxchild:selected,
 .view:selected:focus, iconview:selected:focus, .view text:selected, iconview text:selected,
 button.toggle:checked, .linked > button:checked, toolbar button:checked {
-  background-color: #BFE1CD; color: #0E2620; }
+  background-color: #E2D5BA; color: #0E2620; }
 /* adw-gtk3 turns a selected activatable row into a faint tint of the text colour when the pointer
    is over it, while it is pressed and while its window is inactive, with selectors stronger than
    the ones above: the selection keeps its colour in every state. */
 row.activatable:selected:hover, row.activatable:selected:active, row.activatable:selected:backdrop,
 row.activatable:selected.has-open-popup {
-  background-color: #BFE1CD; color: #0E2620; }
+  background-color: #E2D5BA; color: #0E2620; }
 /* The bar, also while the row is pressed (adw-gtk3 takes the shadow off a pressed places row). A
    sidebar row is rounded, and an inset shadow follows the curve: the selected row is square at its
    start, so the bar runs straight from top to bottom, as in a tree view. */

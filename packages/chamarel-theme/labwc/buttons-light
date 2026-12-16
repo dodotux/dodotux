@@ -14,12 +14,12 @@
 @file iconify-active.svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26"><path d="M8.5 13.5h9" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round"/></svg>
 @file iconify-inactive.svg
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26"><path d="M8.5 13.5h9" stroke="#40544D" stroke-width="1.9" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26"><path d="M8.5 13.5h9" stroke="#544D3F" stroke-width="1.9" stroke-linecap="round"/></svg>
 @file max-active.svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26"><rect x="8.5" y="8.5" width="9" height="9" rx="1.6" fill="none" stroke="#FFFFFF" stroke-width="1.7"/></svg>
 @file max-inactive.svg
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26"><rect x="8.5" y="8.5" width="9" height="9" rx="1.6" fill="none" stroke="#40544D" stroke-width="1.7"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26"><rect x="8.5" y="8.5" width="9" height="9" rx="1.6" fill="none" stroke="#544D3F" stroke-width="1.7"/></svg>
 @file max_toggled-active.svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26"><path d="M10.5 8.5h5.4a1.6 1.6 0 0 1 1.6 1.6v5.4" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round"/><rect x="8.5" y="10.5" width="7" height="7" rx="1.4" fill="none" stroke="#FFFFFF" stroke-width="1.6"/></svg>
 @file max_toggled-inactive.svg
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26"><path d="M10.5 8.5h5.4a1.6 1.6 0 0 1 1.6 1.6v5.4" fill="none" stroke="#40544D" stroke-width="1.6" stroke-linecap="round"/><rect x="8.5" y="10.5" width="7" height="7" rx="1.4" fill="none" stroke="#40544D" stroke-width="1.6"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26"><path d="M10.5 8.5h5.4a1.6 1.6 0 0 1 1.6 1.6v5.4" fill="none" stroke="#544D3F" stroke-width="1.6" stroke-linecap="round"/><rect x="8.5" y="10.5" width="7" height="7" rx="1.4" fill="none" stroke="#544D3F" stroke-width="1.6"/></svg>

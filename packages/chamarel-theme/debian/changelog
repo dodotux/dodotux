@@ -1,9 +1,12 @@
 chamarel-theme (0.3.2) unstable; urgency=medium
 
+  * The sea is the accent of the windows, no longer their surface: the
+    active title bar keeps the sea; the inactive title bar, the sidebars and
+    the selection take warm sand, and the selection keeps its sea bar.
   * The themes are installed by their own meson build (meson install), so
-    they can be packaged without debian/. No theme changes.
+    they can be packaged without debian/.
 
- -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Tue, 15 Dec 2026 10:01:25 +0400
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Wed, 16 Dec 2026 21:13:00 +0400
 
 chamarel-theme (0.3.1) unstable; urgency=medium
 
