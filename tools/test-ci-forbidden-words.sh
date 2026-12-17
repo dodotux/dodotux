@@ -111,6 +111,19 @@ git -C "$r" update-ref -d refs/remotes/origin/main
 push "$zero" HEAD; secret=$words; expect "no main yet: a word anywhere in the history is refused" 1 "(added lines)"
 fresh; add docs/a.md "plain" "docs: add a"; git -C "$r" update-ref -d refs/remotes/origin/main
 push "$zero" HEAD; secret=$words; expect "no main yet: a clean history goes through" 0 "clean"
+# The first push of main: origin/main is already this commit, and dev may be too (one push of both).
+fresh; add docs/a.md "a zebrafinch" "docs: add a"; git -C "$r" rm -q docs/a.md; gc commit -q -m "docs: drop a"
+git -C "$r" update-ref refs/remotes/origin/main HEAD && git -C "$r" update-ref refs/remotes/origin/dev HEAD
+push "$zero" HEAD; export DODOTUX_REF=refs/heads/main
+secret=$words; expect "the first push of main, dev at the same commit: the whole history, a word refused" 1 "(added lines)"
+fresh; add docs/a.md "plain" "docs: add a"; git -C "$r" update-ref refs/remotes/origin/main HEAD
+push "$zero" HEAD; export DODOTUX_REF=refs/heads/main
+secret=$words; expect "the first push of main: a clean history goes through" 0 "the commits HEAD"
+fresh; add docs/a.md "a zebrafinch" "docs: add a"; git -C "$r" rm -q docs/a.md; gc commit -q -m "docs: drop a"
+git -C "$r" update-ref refs/remotes/origin/main HEAD
+push "$zero" HEAD; export DODOTUX_REF=refs/heads/dev
+secret=$words; expect "a new dev with main at its commit: only what is beyond main (main's own run read the rest)" 0 "the commits origin/main..HEAD"
+unset DODOTUX_REF
 
 # A pushed tag (DODOTUX_REF): its own text, through any tags in between, and what it points at.
 tagpush() { export DODOTUX_EVENT=push DODOTUX_FROM=$zero DODOTUX_TO=HEAD DODOTUX_FORK=false DODOTUX_REF="refs/tags/$1"; }
@@ -127,8 +140,13 @@ fresh; add docs/a.md "plain" "docs: add a"; gc tag -a v1 -m "a release" "$(print
 tagpush v1; secret=$words; expect "a tag of a blob: refused, nothing checks it" 1 "is a tag of a blob"
 fresh; add docs/a.md "plain" "docs: add a"; gc tag v1
 tagpush v1; secret=$words; expect "a light tag of a clean commit goes through" 0 "clean"
+fresh; add docs/a.md "plain" "docs: add a"; gc tag lyrebird-1
+tagpush lyrebird-1; secret=$words; expect "a word in a light tag's name: refused, the name not printed" 1 "break the text rules"
+fresh; add docs/a.md "plain" "docs: add a"; gc tag -a v1 -m "a release"
+git -C "$r" update-ref refs/tags/zebrafinch "$(git -C "$r" rev-parse refs/tags/v1)"
+tagpush zebrafinch; secret=$words; expect "an annotated tag pushed under a name holding a word: refused" 1 "break the text rules"
 fresh; add docs/a.md "plain" "docs: add a"
-tagpush none; secret=$words; expect "a tag that is not here: could not check" 2 "cannot read the tag"
+tagpush none; secret=$words; expect "a tag that is not here: could not check" 2 "cannot read the pushed tag"
 unset DODOTUX_REF
 
 echo "== $failures failed"

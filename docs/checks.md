@@ -95,9 +95,10 @@ none` (what `tools/setup-clone.sh --no-word-list` does): the check then prints t
 
 CI reads the same list from the organisation's secret `DODOTUX_FORBIDDEN_WORDS` (the list in base64, one
 line). It checks the whole tree and the commits of the push: messages, authors, added lines; in a
-repository with no `main` yet, every commit of the branch. For a pushed tag, also the text and tagger of
-every tag on its way to a commit (CI fetches the tag itself, so an annotated tag is not read as a light
-one), and a tag of a tree or a blob fails. It prints
+repository with no `main` yet and on the first push of `main`, every commit of the branch. For a pushed
+tag, also its name and the text and tagger of every tag on its way to a commit (the checkout with the whole
+history fetches tags as they were pushed, so an annotated tag is not read as a light one), and a tag of a
+tree or a blob fails. It prints
 `file:line` and commit ids, never a word: a file whose name holds a word is named by its number in the
 list, and everything the check prints, with what git, grep and awk say inside it, is held back until it
 ends and shown with each line that holds a word replaced (when that filter fails, nothing is shown).

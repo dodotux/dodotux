@@ -6,7 +6,8 @@
 # lint run and a release that waits for a green lint.yml waits for it too. CI is the copy of the hooks
 # that cannot be left unwired on a fresh clone: shellcheck over every script (tools/shellcheck-all.sh
 # owns the list), the text rules with the forbidden words from the organisation's secret
-# (tools/ci-forbidden-words.sh: the tree, the commits of the event, and a pushed tag's own text), a
+# (tools/ci-forbidden-words.sh: the tree, the commits of the event, and a pushed tag's own name and text;
+# the checkout with its whole history fetches tags as they were pushed), a
 # secret scan of the history, the pin of the core (in a copy, the source's own tools/check-core.sh
 # --copy, run from the source's history), and the tests of the core's scripts. Tools are pinned to the versions
 # developers run: shellcheck's codes change between versions.
@@ -42,12 +43,6 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: shellcheck
         run: tools/shellcheck-all.sh
-      - name: The tag of the event, as it was pushed
-        if: startsWith(github.ref, 'refs/tags/')
-        # The checkout may leave an annotated tag as a light one; its text is checked below.
-        env:
-          REF: ${{ github.ref }}
-        run: git fetch --no-tags origin "+$REF:$REF"
       - name: Text rules, with the forbidden words from the secret
         env:
           # The words in base64 on one line (docs/checks.md); GitHub gives a fork's pull request none.
