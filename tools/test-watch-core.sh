@@ -45,7 +45,8 @@ init "$cp"
 printf '# a copy\n' >"$cp/checks.conf"
 gc "$cp" add -A
 gc "$cp" commit -q -m "chore: start"
-sync() { (cd "$cp" && git config user.name test && git config user.email test@example.org && git config core.hooksPath /dev/null) &&
+sync() { (cd "$cp" && git config user.name test && git config user.email test@example.org && git config commit.gpgsign false &&
+	git config core.hooksPath /dev/null) &&
 	sh "$src/tools/sync-core.sh" "$cp" >/dev/null 2>&1; }
 sync || { echo "test-watch-core: the copy did not take the core: tested nothing" >&2; exit 2; }
 git init -q --bare "$work/remotes/chamarel.git"
@@ -99,11 +100,31 @@ expect "a copy without .core/source: differs, no pin named" 1 "core-differs cham
 core-behind chamarel:main $pin $main
 "
 gc "$cp" reset -q --hard origin/main && gc "$cp" push -q -f origin HEAD:dev
+# A pin that cannot be read where the watch runs: a link in the copy's commit to such a file.
+printf 'x\n' >"$work/unreadable" && chmod 000 "$work/unreadable"
+rm "$cp/.core/source"
+ln -s "$work/unreadable" "$cp/.core/source"
+gc "$cp" add .core/source
+gc "$cp" commit -q -m "chore: a pin as a link"
+gc "$cp" push -q origin HEAD:dev
+expect "a copy whose .core/source is a link to a file that cannot be read: differs, the report whole" 1 "core-differs chamarel:dev - -
+core-behind chamarel:main $pin $main
+"
+gc "$cp" reset -q --hard origin/main && gc "$cp" push -q -f origin HEAD:dev
 sync && gc "$cp" push -q origin HEAD:dev HEAD:main
 expect "copies brought up to date: nothing found" 0 ""
+# The core moves on dev only, and the copy is brought from there (before a release): not behind main.
+printf '# ahead\n' >>"$src/docs/shell.md" && gc "$src" commit -q -a -m "docs: ahead on dev"
+gc "$src" push -q origin HEAD:dev && gc "$src" fetch -q origin
+sync && gc "$cp" push -q origin HEAD:dev
+expect "a copy brought from dev ahead of main: not behind" 0 ""
 
 printf 'chamarel\ngone\n' >"$src/tools/core-copies"
 expect "a repository that is not there: unreadable, the others still judged" 1 "core-unreadable gone - -
+"
+git init -q --bare "$work/remotes/empty.git"
+printf 'chamarel\nempty\n' >"$src/tools/core-copies"
+expect "a repository with neither dev nor main: unreadable" 1 "core-unreadable empty - -
 "
 printf 'chamarel\nChamarel/x\n' >"$src/tools/core-copies"
 expect "a line of the list that is not a name: could not check" 2 ""
