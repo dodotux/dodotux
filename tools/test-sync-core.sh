@@ -94,14 +94,43 @@ if [ "$rc" = 0 ] && said "already has the core"; then ok "nothing new: no commit
 # The copy judged by the source's script (--copy), as its CI and the source's watch judge it.
 sum256() { if command -v sha256sum >/dev/null; then sha256sum <"$1"; else shasum -a 256 <"$1"; fi | cut -d' ' -f1; }
 copycheck() { out=$(sh "$src/tools/check-core.sh" --copy "$t" 2>&1) && rc=0 || rc=$?; }
-# <label> <want exit> [text]: what --copy says now; the copy's files are put back after.
+# <label> <want exit> [text]: what --copy says once the copy's changes are committed (it judges the
+# commit, never the working tree); the commit is undone after.
 copyexpect() {
+	before=$(git -C "$t" rev-parse HEAD)
+	gc "$t" add -A && gc "$t" commit -q --no-verify --allow-empty -m "test: the copy as judged"
 	copycheck
 	if [ "$rc" = "$2" ] && { [ -z "${3:-}" ] || said "$3"; }; then ok "$1"
 	else bad "$1 (exit $rc, want $2): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
-	git -C "$t" checkout -q -- .
+	git -C "$t" reset -q --hard "$before"
 }
 copyexpect "the source judges its copy: it holds the core of its pin" 0 "holds the core of"
+# As the copy's CI calls it: from the top of the copy, the copy named relatively.
+out=$(cd "$t" && sh "$src/tools/check-core.sh" --copy . 2>&1) && rc=0 || rc=$?
+if [ "$rc" = 0 ] && said "holds the core of"; then ok "the copy named as . from its own top: judged, not the source"
+else bad "the copy named as . from its own top: judged, not the source (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
+printf '# an edit\n' >>"$t/tools/check-text.sh"
+copycheck
+if [ "$rc" = 0 ]; then ok "an edit in the copy's working tree only: its commit is judged, and holds"
+else bad "an edit in the copy's working tree only: its commit is judged, and holds (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
+git -C "$t" checkout -q -- .
+rm "$t/tools/check-text.sh" && ln -s "$src/tools/check-text.sh" "$t/tools/check-text.sh"
+copyexpect "a core file committed as a link to the source's: refused" 1 "tools/check-text.sh is pinned and not a file in the commit"
+rm -r "$t/tools" && ln -s "$src/tools" "$t/tools"
+copyexpect "a core directory committed as a link to the source's: refused" 1 "tools/check-text.sh is pinned and not in the commit"
+chmod -x "$t/.githooks/pre-commit"
+copyexpect "a hook committed without its mode: refused, both modes named" 1 ".githooks/pre-commit in $t has the mode 100644, the core's"
+rm "$t/checks.conf" && ln -s "$work/nowhere" "$t/checks.conf"
+copyexpect "a copy's checks.conf committed as a link: refused" 1 "checks.conf is not a plain file in its commit"
+cp "$t/.core/source" "$work/pin-outside" && rm "$t/.core/source" && ln -s "$work/pin-outside" "$t/.core/source"
+copyexpect "a copy's .core/source committed as a link: refused" 1 ".core/source is not a plain file in its commit"
+mkdir "$work/plain"
+out=$(sh "$src/tools/check-core.sh" --copy "$work/plain" 2>&1) && rc=0 || rc=$?
+if [ "$rc" = 2 ] && said "is not a clone with a working tree"; then ok "a directory that is no clone: could not check"
+else bad "a directory that is no clone: could not check (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
+out=$(sh "$src/tools/check-core.sh" --copy "$t/tools" 2>&1) && rc=0 || rc=$?
+if [ "$rc" = 2 ] && said "is not the top of its clone"; then ok "a directory inside a copy: could not check"
+else bad "a directory inside a copy: could not check (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
 printf '# an edit\n' >>"$t/tools/check-text.sh"
 copyexpect "a copy whose file differs from the source at its pin: refused, named" 1 "tools/check-text.sh in $t is not the core's"
 # A copy that certifies itself: an edited file and its own sum written into .core/source.

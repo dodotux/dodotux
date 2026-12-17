@@ -125,16 +125,20 @@ certifies itself:
 
 1. `pre-commit` compares the staged bytes of every core file with `.core/source` and refuses an edit; a
    repository whose `checks.conf` does not say `core-source yes` and has no `.core/source` is refused.
-2. CI fetches `dodotux/dodotux` with its history and runs **its** `tools/check-core.sh --copy .`: the pin
-   must be a commit of the source's `dev` or `main`, and the list and bytes of the core at that commit,
-   read from the source's history, must be what `.core/source` pins and what the copy holds. A fetch
-   that fails is red.
+2. CI fetches `dodotux/dodotux` (its default branch, `main`) with its history and runs **its**
+   `tools/check-core.sh --copy .`: the pin must be a commit of the source's `dev` or `main`; the list and
+   the sums of the core at that commit, read from the source's history, must be what `.core/source`
+   pins; and every file of it must be in the copy's commit with the source's mode and the source's
+   bytes. The copy is judged as committed, never by its working tree, so a link to files elsewhere
+   proves nothing. A fetch that fails is red.
 3. The monorepo's daily watch (`tools/watch-core.sh`, `.github/workflows/watch.yml`) does the same from
    outside for `dev` and `main` of every repository `tools/core-copies` names, and keeps an issue
    (label `watch-core`) while a copy is not the core it pins (an edit on github.com, which no hook saw)
    or is behind the core on `main`. Behind is not red: the copy is brought when it suits.
 
-To update a copy, from the monorepo, once the core's change is pushed to `dev`:
+To update a copy, from the monorepo, once the core's change is released, so that it is on `main`:
+the copy's CI judges it by the script on `main`, and a copy brought from `dev` before a release may need
+a script `main` does not have yet.
 
 ```sh
 tools/sync-core.sh ../chamarel
