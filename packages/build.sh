@@ -60,7 +60,10 @@
 #   - own packages: every *.xml passes xmllint, every *.json passes jq (strict JSON: no comments)
 #   - lintian finds no errors (warnings and info are reported, not fatal)
 #   - the binary packages install, remove and purge in a clean container, leaving no files behind
-#   - packages/<package>/test.sh, if there is one, passes in that container after install
+#   - packages/<package>/test.sh, if there is one, passes in that container after install; a package
+#     built from a release (upstream, components) may instead name a test its release brings, in
+#     packages/<package>/test-in-source: one path in the source as dpkg-source lays it out (a
+#     component under its name), whose test.sh runs the same way, that directory at /pkg
 #
 # A package that depends on another of ours lists it in packages/<package>/test-with: that package's
 # build/<other>/*.deb is installed alongside in the install test (and built first if missing).
@@ -98,6 +101,18 @@ if [ -f "$dir/test-with" ]; then
   for s in $sibs; do
     case $s in [!a-z0-9]* | ?) echo "build.sh: $dir/test-with: '$s' is not a package name" >&2; exit 2 ;; esac
   done
+fi
+# A test the release brings: one path in its source (refused on any other kind, beside test.sh, or
+# when it could lead out of the source).
+in_source=
+if [ -e "$dir/test-in-source" ]; then
+  case $kind in upstream | components) ;; *) echo "$dir/test-in-source: only a package built from a release (upstream, components) runs a test of its source" >&2; exit 1 ;; esac
+  [ ! -e "$dir/test.sh" ] || { echo "$dir: test.sh and test-in-source both: a package has one test" >&2; exit 1; }
+  rc=0; in_source=$(grep -v -e "^#" -e "^$" "$dir/test-in-source") || rc=$?
+  [ "$rc" -le 1 ] || { echo "build.sh: could not read $dir/test-in-source" >&2; exit 2; }
+  rest=$(printf '%s' "$in_source" | LC_ALL=C tr -d 'a-z0-9._/-')
+  case $in_source in '' | /* | *..*) rest=bad ;; esac
+  [ -z "$rest" ] || { echo "$dir/test-in-source: one relative path in the source, not '$in_source'" >&2; exit 1; }
 fi
 # The downloads of one build share half an hour, each getting what is left: the CI job has an hour, and a
 # build takes up to some twenty minutes. A slow server is waited for, a stalled one is not: under 1 KiB/s
@@ -466,6 +481,30 @@ fi
 # CI is passed in (GitHub sets CI=true): a test that cannot check what it should says so in CI.
 echo "--- install test"
 mkdir -p "$out/test"
+pkgdir=$dir
+if [ -n "$in_source" ]; then
+  # The orig tarballs of this build, unpacked as dpkg-source does: the main one at the top, each component
+  # into the directory of its name. Outside build/: CI's artifacts carry no hidden files, and a test of a
+  # taken package (--test-only) has only them.
+  src=$(mktemp -d "${TMPDIR:-/tmp}/build-test-source.XXXXXX") || { echo "build.sh: cannot make a directory for the source of the test" >&2; exit 2; }
+  trap 'rm -rf "$src"' EXIT
+  trap 'exit 130' INT TERM HUP
+  main=
+  for f in "$out/${pkg}_"*.orig.tar.*; do
+    [ -e "$f" ] || continue
+    [ -z "$main" ] || { echo "build.sh: build/$pkg holds two orig tarballs: cannot tell the source of its test" >&2; exit 1; }
+    main=$f
+  done
+  [ -n "$main" ] || { echo "build.sh: build/$pkg holds no orig tarball: cannot unpack the source of its test" >&2; exit 1; }
+  tar xf "$main" -C "$src" --strip-components=1 || { echo "build.sh: could not unpack $main" >&2; exit 2; }
+  for f in "$out/${pkg}_"*.orig-*.tar.*; do
+    [ -e "$f" ] || continue
+    c=${f##*.orig-} c=${c%%.tar.*}
+    { mkdir "$src/$c" && tar xf "$f" -C "$src/$c" --strip-components=1; } || { echo "build.sh: could not unpack $f" >&2; exit 2; }
+  done
+  pkgdir="$src/$in_source"
+  [ -f "$pkgdir/test.sh" ] || { echo "$dir/test-in-source: $in_source holds no test.sh in the source" >&2; exit 1; }
+fi
 # shellcheck disable=SC2086 # $sibs holds package names separated by spaces, split on purpose
 for s in $sibs; do
   built "$s" || sh "$root/packages/build.sh" "$s"
@@ -473,7 +512,7 @@ done
 dev=
 if docker run --rm --device /dev/udmabuf "$image" true >/dev/null 2>&1; then dev="--device /dev/udmabuf"; fi
 # shellcheck disable=SC2086 # $dev is empty or one option and its argument
-docker run --rm $dev -v "$out:/out:ro" -v "$dir:/pkg:ro" -v "$out/test:/test-out" \
+docker run --rm $dev -v "$out:/out:ro" -v "$pkgdir:/pkg:ro" -v "$out/test:/test-out" \
   -v "$root/build:/sibs:ro" -e SIBS="$sibs" -e CI="${CI:-}" \
   -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" "$image" sh -euc '
   export DEBIAN_FRONTEND=noninteractive
