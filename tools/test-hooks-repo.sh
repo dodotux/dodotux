@@ -16,7 +16,9 @@ sys.exit(1 if pathlib.Path("brand/stale").exists() else 0)'
 # A stand-in check of the copy that fails when brand/chamarel/bad lies beside it in the tree it is in.
 # shellcheck disable=SC2016 # the stand-in is text; $0 must stay literal
 put tools/check-chamarel.sh '#!/bin/sh
-# Test stand-in for the check of the copy of Chamarel: fails when brand/chamarel/bad is in its tree.
+# Test stand-in for the check of the copy of Chamarel: fails when brand/chamarel/bad is in its tree,
+# and cannot check (as offline) when brand/chamarel/offline is.
+[ ! -e "$(dirname "$0")/../brand/chamarel/offline" ] || exit 2
 [ ! -e "$(dirname "$0")/../brand/chamarel/bad" ]'
 # The tests of the copy's tools, which a change of the copy's tool runs too: stand-ins that fail when
 # tools/fail-chamarel lies beside them.
@@ -49,6 +51,8 @@ git commit -q --no-verify --allow-empty -m "chore: the theme tool back"
 # The copy check: run for the copy, the pin, the chamarel line, the changelogs and itself.
 put brand/chamarel/bad "x"
 commit "brand/chamarel/ staged, the copy check fails: refused" fail "chore: a bad copy" "is not one release"
+put brand/chamarel/offline "x"
+commit "brand/chamarel/ staged, the copy check cannot check (offline): refused" fail "chore: offline" "could not check the copy of Chamarel"
 put brand/chamarel/bad "x"
 git commit -q --no-verify --allow-empty -m "chore: a bad copy, past the hook"
 for f in packages/chamarel-theme/upstream packages/chamarel-icon-theme/components \

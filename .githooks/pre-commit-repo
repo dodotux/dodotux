@@ -12,7 +12,7 @@
 #      brand/chamarel/tools/theme.py --consumer brand/theme-targets.json --check, run from the top of
 #      the snapshot, a fraction of a second) for brand/ and packages/; the check that the copy and the
 #      chamarel-* packages take one release of Chamarel (tools/check-chamarel.sh, which downloads it,
-#      seconds) for brand/chamarel/, the pin, the chamarel line of the icon theme's components, both
+#      seconds; offline it cannot, and the commit is refused) for brand/chamarel/, the pin, the chamarel line of the icon theme's components, both
 #      changelogs and the check itself; the tests of tools/check-chamarel.sh and tools/chamarel-bump.sh
 #      (seconds) for those tools, their tests and the copy's tool; the file-kind check's tests (tools/test-check-file-kinds.sh, a
 #      second) for that check and its test, the tests of the watch over the copies of the check core
