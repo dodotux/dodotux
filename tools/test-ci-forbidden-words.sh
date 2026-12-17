@@ -123,6 +123,10 @@ fresh; add docs/a.md "a zebrafinch" "docs: add a"; git -C "$r" rm -q docs/a.md; 
 git -C "$r" update-ref refs/remotes/origin/main HEAD
 push "$zero" HEAD; export DODOTUX_REF=refs/heads/dev
 secret=$words; expect "a new dev with main at its commit: only what is beyond main (main's own run read the rest)" 0 "the commits origin/main..HEAD"
+fresh; add docs/a.md "a zebrafinch" "docs: add a"; git -C "$r" rm -q docs/a.md; gc commit -q -m "docs: drop a"
+git -C "$r" update-ref refs/remotes/origin/main HEAD
+export DODOTUX_EVENT=workflow_dispatch DODOTUX_FROM='' DODOTUX_REF=refs/heads/main
+secret=$words; expect "a manual run on main: only what is beyond main, not the whole history" 0 "the commits origin/main..HEAD"
 unset DODOTUX_REF
 
 # A pushed tag (DODOTUX_REF): its own text, through any tags in between, and what it points at.

@@ -128,6 +128,10 @@ mkdir "$work/plain"
 out=$(sh "$src/tools/check-core.sh" --copy "$work/plain" 2>&1) && rc=0 || rc=$?
 if [ "$rc" = 2 ] && said "is not a clone with a working tree"; then ok "a directory that is no clone: could not check"
 else bad "a directory that is no clone: could not check (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
+git init -q "$work/unborn"
+out=$(sh "$src/tools/check-core.sh" --copy "$work/unborn" 2>&1) && rc=0 || rc=$?
+if [ "$rc" = 2 ] && said "has no commit to judge"; then ok "a clone with no commit yet: could not check"
+else bad "a clone with no commit yet: could not check (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
 out=$(sh "$src/tools/check-core.sh" --copy "$t/tools" 2>&1) && rc=0 || rc=$?
 if [ "$rc" = 2 ] && said "is not the top of its clone"; then ok "a directory inside a copy: could not check"
 else bad "a directory inside a copy: could not check (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
