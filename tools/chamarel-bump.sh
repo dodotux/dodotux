@@ -72,10 +72,14 @@ case $info in
 esac
 case $digest in *[!0-9a-f]* | '') die "GitHub's sha256 of $file is not hex: '$digest'" ;; esac
 [ ${#digest} = 64 ] || die "GitHub's sha256 of $file is not 64 hex digits"
-rc=0; peeled=$(git ls-remote "$giturl" "refs/tags/v$ver^{}") || rc=$?
+rc=0; refs=$(git ls-remote "$giturl" "refs/tags/v$ver^{}") || rc=$?
 [ "$rc" = 0 ] || cannot "could not ask $giturl for the tag v$ver"
-commit=${peeled%%"	"*}
-[ -n "$commit" ] || die "$giturl has no annotated tag v$ver"
+# ls-remote matches the end of a name, a/refs/tags/v<V> too: only the tag's own name counts, once.
+commit=$(printf '%s\n' "$refs" | awk -v r="refs/tags/v$ver^{}" '$2 == r { print $1 }')
+case $commit in
+'') die "$giturl has no annotated tag v$ver" ;;
+*[!0-9a-f]*) die "$giturl names the tag v$ver more than once, or not as a commit: '$commit'" ;;
+esac
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/chamarel-bump.XXXXXX") || cannot "cannot make a temporary directory"
 trap 'rm -rf "$work"' EXIT
@@ -90,20 +94,37 @@ sum=$(sha256sum "$work/$file") sum=${sum%% *}
 rc=0; held=$(gzip -dc "$work/$file" | git get-tar-commit-id) || rc=$?
 [ "$rc" = 0 ] && [ "$held" = "$commit" ] || die "$file holds the commit '${held:-none}', not $commit of the tag v$ver"
 
-# Every new file, made here first.
-mkdir "$work/src" "$work/new"
+mkdir "$work/src" "$work/new" "$work/tree"
 tar -xzf "$work/$file" -C "$work/src" || die "could not unpack $file"
 top="$work/src/chamarel-$ver"
+# The commit id above is a header anyone packing a file can write: the files themselves must be the
+# tree of the tag, as git gives it (the tag fetched, archived and compared, file by file).
+git init -q --bare "$work/tag.git" || cannot "could not make a repository to fetch the tag into"
+rc=0; git -C "$work/tag.git" fetch -q --depth 1 "$giturl" "refs/tags/v$ver:refs/tags/v$ver" || rc=$?
+[ "$rc" = 0 ] || cannot "could not fetch the tag v$ver from $giturl"
+got=$(git -C "$work/tag.git" rev-parse -q --verify "refs/tags/v$ver^{commit}") || got=
+[ "$got" = "$commit" ] || die "the tag v$ver fetched is '${got:-none}', not $commit as asked a moment ago: it moved"
+git -C "$work/tag.git" archive --format=tar -o "$work/tree.tar" "$commit" || cannot "could not archive the tag v$ver"
+tar -xf "$work/tree.tar" -C "$work/tree" || cannot "could not unpack the archive of the tag v$ver"
+diff -r --no-dereference "$work/tree" "$top" >"$work/differ" 2>&1 ||
+	die "$file is not the tree of the tag v$ver: its files differ ($(head -n 2 "$work/differ" | tr '\n' ' '))"
+
+# Every new file, made here first.
 for f in palette.json tools/theme.py icons/components; do
 	[ -f "$top/$f" ] || die "the release $ver holds no chamarel-$ver/$f"
 done
 sed -e "s|^url .*|url $url|" -e "s|^sha256 .*|sha256 $sum|" "$up" >"$work/new/upstream"
-# The header of ours, the component lines of the release (kora, tela), then chamarel.
-{ grep '^#' "$comp" || :; grep -v -e '^#' -e '^$' "$top/icons/components"; echo "chamarel $ver $url $sum"; } >"$work/new/components"
-parts=$(grep -v -e '^#' -e '^$' "$top/icons/components" | while read -r n v _; do printf '%s %s, ' "$n" "$v"; done)
+# The releases the icons are made for: one kora line and one tela line, nothing else.
+rel=$(grep -v -e '^#' -e '^$' "$top/icons/components") || rel=
 for n in kora tela; do
-	case " $parts" in *" $n "*) ;; *) die "the release's icons/components names no $n release" ;; esac
+	c=$(printf '%s\n' "$rel" | grep -c "^$n ") || c=0
+	[ "$c" = 1 ] || die "the release's icons/components names $c $n releases, not one"
 done
+other=$(printf '%s\n' "$rel" | grep -v -e '^kora ' -e '^tela ') || other=
+[ -z "$other" ] || die "the release's icons/components names other releases than kora and tela: $(printf '%s' "$other" | head -n 1)"
+# The header of ours, the component lines of the release (kora, tela), then chamarel.
+{ grep '^#' "$comp" || :; printf '%s\n' "$rel"; echo "chamarel $ver $url $sum"; } >"$work/new/components"
+parts=$(printf '%s\n' "$rel" | while read -r n v _; do printf '%s %s, ' "$n" "$v"; done)
 sign=$(grep -m 1 '^ -- ' packages/chamarel-theme/debian/changelog) sign=${sign%%>*}
 when=$(date -R)
 entry() { # <package> <text, lines of up to 74 characters>: a new entry on top of the package's changelog
@@ -114,7 +135,21 @@ entry chamarel-theme "Chamarel $ver: https://github.com/$repo/releases/tag/v$ver
 entry chamarel-icon-theme "Chamarel $ver: https://github.com/$repo/releases/tag/v$ver
     built with ${parts}chamarel $ver."
 
-# In place, then the targets written again; a palette they refuse puts every file back.
+# The files this writes: its own and the outputs of the targets. Each must still be as committed (the
+# download took a while, and a change made meanwhile is someone's work), and a palette the targets
+# refuse puts back these, and nothing else.
+{ printf '%s\n' "$up" "$comp" packages/chamarel-theme/debian/changelog packages/chamarel-icon-theme/debian/changelog \
+	brand/chamarel/palette.json brand/chamarel/tools/theme.py
+	python3 -I -c 'import json, sys
+for t in json.load(open(sys.argv[1]))["targets"]: print(t["output"])' brand/theme-targets.json; } >"$work/paths" ||
+	die "could not read the outputs of brand/theme-targets.json"
+# git status takes no list from a file: one path a word, none split or globbed (xargs -0).
+rc=0; tr '\n' '\0' <"$work/paths" | GIT_LITERAL_PATHSPECS=1 xargs -0 git status --porcelain -- >"$work/dirty" || rc=$?
+[ "$rc" = 0 ] || cannot "git status failed"
+dirty=$(cat "$work/dirty")
+[ -z "$dirty" ] || die "a file this writes changed while the release was fetched: nothing written: $(printf '%s' "$dirty" | head -n 3 | tr '\n' ' ')"
+
+# In place, then the targets written again.
 cp "$work/new/upstream" "$up"
 cp "$work/new/components" "$comp"
 cp "$work/new/chamarel-theme.changelog" packages/chamarel-theme/debian/changelog
@@ -124,7 +159,8 @@ cp "$top/tools/theme.py" brand/chamarel/tools/theme.py
 rc=0; python3 brand/chamarel/tools/theme.py --consumer brand/theme-targets.json >"$work/theme" 2>&1 || rc=$?
 if [ "$rc" != 0 ]; then
 	cat "$work/theme" >&2
-	git checkout -q HEAD -- packages brand || cannot "the targets refuse the palette of $ver (above) and git could not put the tree back: git checkout HEAD -- packages brand"
+	GIT_LITERAL_PATHSPECS=1 git checkout -q HEAD --pathspec-from-file="$work/paths" ||
+		cannot "the targets refuse the palette of $ver (above) and git could not put back the files it wrote (listed in brand/theme-targets.json and above): git checkout HEAD -- them"
 	die "the targets of this repository refuse the palette of $ver (above): nothing written; fix them, or the palette in Chamarel"
 fi
 rc=0; changed=$(git status --porcelain -- packages) || rc=$?

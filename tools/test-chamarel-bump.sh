@@ -38,6 +38,8 @@ EOF
 cat >"$work/bin/curl" <<'EOF'
 #!/bin/sh
 [ -z "${STUB_CURL_FAIL:-}" ] || exit 22
+# Someone working in the tree while the release is fetched.
+[ -z "${STUB_CURL_DURING:-}" ] || sh -c "$STUB_CURL_DURING"
 out=
 while [ $# -gt 0 ]; do
 	case $1 in -o) out=$2; shift ;; esac
@@ -96,7 +98,7 @@ reset() {
 		{ echo "test-chamarel-bump: the fixture's target does not build" >&2; exit 2; }
 	git -C "$d" add -A && git -C "$d" commit -q -m fixture
 	STUB_LATEST=v0.4.2 STUB_INFO="false false sha256:$sum" STUB_ARCHIVE=$work/archive.tar.gz
-	unset STUB_GH_FAIL STUB_CURL_FAIL
+	unset STUB_GH_FAIL STUB_CURL_FAIL STUB_CURL_DURING
 	export STUB_LATEST STUB_INFO STUB_ARCHIVE
 }
 
@@ -184,6 +186,49 @@ refused "an archive of another commit than the tag's is refused" 0.4.2 1 "not $(
 git -C "$work/ch.git" tag -d v0.4.2 >/dev/null
 git -C "$work/ch.git" tag v0.4.2 "$(git -C "$work/ch" rev-parse 'v0.4.2^{commit}')"
 refused "a tag that is not annotated is refused" 0.4.2 1 "has no annotated tag v0.4.2"
+# An archive of other files under the tag's commit id: the id is only a header of the archive.
+git -C "$work/ch" archive --format=tar --prefix=chamarel-0.4.2/ v0.4.2 >"$work/plain.tar"
+python3 -I - "$work/plain.tar" "$work/archive.tar.gz" "$(git -C "$work/ch" rev-parse 'v0.4.2^{commit}')" <<'PY'
+import gzip, io, sys, tarfile
+src, dst, commit = sys.argv[1:]
+with tarfile.open(src) as a, gzip.open(dst, "wb") as g, tarfile.open(fileobj=g, mode="w", format=tarfile.PAX_FORMAT, pax_headers={"comment": commit}) as b:
+    for m in a.getmembers():
+        data = a.extractfile(m).read() if m.isfile() else None
+        if m.name.endswith("/palette.json"):
+            data = b'{ "planted": true }\n'; m.size = len(data)
+        b.addfile(m, io.BytesIO(data) if data is not None else None)
+PY
+sum=$(sha256sum "$work/archive.tar.gz") sum=${sum%% *}
+STUB_INFO="false false sha256:$sum"
+refused "an archive of other files under the tag's commit id is refused" 0.4.2 1 "is not the tree of the tag v0.4.2"
+# A tag whose name ends as ours (a/refs/tags/v0.4.2) on the older commit: it does not stand for v0.4.2.
+git -C "$work/ch.git" tag -a -m decoy a/refs/tags/v0.4.2 'v0.4.1^{commit}'
+bump 0.4.2
+git -C "$work/ch" show v0.4.2:palette.json | cmp -s - "$d/brand/chamarel/palette.json" && [ "$rc" = 0 ] && r=0 || r=1
+holds "a tag whose name only ends as ours is not taken for it" "$r"
+reset
+# Someone edits a template of the targets while the release is fetched, and the targets refuse the
+# palette: the files the bump wrote go back, the edit stays.
+reset '#EEEEEE'
+STUB_CURL_DURING='echo kept >>packages/dodo-x/a.in'
+export STUB_CURL_DURING
+refused "a refused palette puts back only what the bump wrote: an edit made meanwhile stays" 0.4.2 1 "refuse the palette of 0.4.2" " M packages/dodo-x/a.in"
+# Someone edits a file the bump writes (an output of the targets) meanwhile: nothing is written.
+STUB_CURL_DURING='echo kept >>packages/dodo-x/a'
+export STUB_CURL_DURING
+refused "a file the bump writes changed while the release was fetched: nothing written" 0.4.2 1 "changed while the release was fetched" " M packages/dodo-x/a"
+# The release's icons/components naming more than kora and tela, or kora twice.
+for extra in 'foo 1 https://example.org/foo-1.tar.gz 4444444444444444444444444444444444444444444444444444444444444444' \
+	'kora 2.0.8 https://example.org/kora/v2.0.8.tar.gz 5555555555555555555555555555555555555555555555555555555555555555'; do
+	printf '%s\n' "$extra" >>"$work/ch/icons/components"
+	git -C "$work/ch" commit -q -a -m extra && git -C "$work/ch" tag -f -a -m v0.4.2 v0.4.2 >/dev/null
+	rm -rf "$work/ch.git" && git clone -q --bare "$work/ch" "$work/ch.git"
+	git -C "$work/ch" archive --format=tar.gz --prefix=chamarel-0.4.2/ v0.4.2 >"$work/archive.tar.gz"
+	sum=$(sha256sum "$work/archive.tar.gz") sum=${sum%% *}
+	STUB_INFO="false false sha256:$sum"
+	case $extra in foo*) want="names other releases than kora and tela" ;; *) want="names 2 kora releases, not one" ;; esac
+	refused "a release whose icons/components holds '${extra%% *}' besides is refused" 0.4.2 1 "$want"
+done
 STUB_GH_FAIL=1
 export STUB_GH_FAIL
 refused "gh that cannot answer: could not" 0.4.2 2 "gh could not read the latest release"
@@ -200,7 +245,7 @@ rm -rf "$work/ch.git" && git clone -q --bare "$work/ch" "$work/ch.git"
 git -C "$work/ch" archive --format=tar.gz --prefix=chamarel-0.4.2/ v0.4.2 >"$work/archive.tar.gz"
 sum=$(sha256sum "$work/archive.tar.gz") sum=${sum%% *}
 STUB_INFO="false false sha256:$sum"
-refused "a release whose icons name no tela release is refused" 0.4.2 1 "names no tela release"
+refused "a release whose icons name no tela release is refused" 0.4.2 1 "names 0 tela releases, not one"
 # A release without icons/components.
 git -C "$work/ch" rm -q icons/components && git -C "$work/ch" commit -q -m "no components" && git -C "$work/ch" tag -f -a -m v0.4.2 v0.4.2 >/dev/null
 rm -rf "$work/ch.git" && git clone -q --bare "$work/ch" "$work/ch.git"
