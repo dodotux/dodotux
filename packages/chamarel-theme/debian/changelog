@@ -1,3 +1,11 @@
+chamarel-theme (0.4.1-1) unstable; urgency=medium
+
+  * Built from the release of Chamarel 0.4.1, from its own repository
+    (https://github.com/dodotux/chamarel): the same themes, byte for byte.
+    The package test is the release's own (theme/test.sh).
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Thu, 17 Dec 2026 21:53:41 +0400
+
 chamarel-theme (0.3.2) unstable; urgency=medium
 
   * The sea is the accent of the windows, no longer their surface: the

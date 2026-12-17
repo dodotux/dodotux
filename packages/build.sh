@@ -55,8 +55,8 @@
 #                               Extra Build-Depends our patches need go in build-depends.
 #
 # Checks:
-#   - theme files are not stale against brand/palette.json (brand/tools/theme.py --check, with
-#     the monorepo's own targets, brand/theme-targets.json)
+#   - theme files are not stale against Chamarel's palette (its tool from the copy of its release,
+#     brand/chamarel/tools/theme.py --consumer brand/theme-targets.json --check, from the top)
 #   - own packages: every *.xml passes xmllint, every *.json passes jq (strict JSON: no comments)
 #   - lintian finds no errors (warnings and info are reported, not fatal)
 #   - the binary packages install, remove and purge in a clean container, leaving no files behind
@@ -111,7 +111,9 @@ if [ -e "$dir/test-in-source" ]; then
   rc=0; in_source=$(grep -v -e "^#" -e "^$" "$dir/test-in-source") || rc=$?
   [ "$rc" -le 1 ] || { echo "build.sh: could not read $dir/test-in-source" >&2; exit 2; }
   rest=$(printf '%s' "$in_source" | LC_ALL=C tr -d 'a-z0-9._/-')
-  case $in_source in '' | /* | *..*) rest=bad ;; esac
+  # One line: $(...) drops the newline at the end of what tr leaves, so a second line is refused here.
+  case $in_source in '' | /* | *..* | *'
+'*) rest=bad ;; esac
   [ -z "$rest" ] || { echo "$dir/test-in-source: one relative path in the source, not '$in_source'" >&2; exit 1; }
 fi
 # The downloads of one build share half an hour, each getting what is left: the CI job has an hour, and a
@@ -162,8 +164,8 @@ fi
 # Refresh: docker buildx imagetools inspect debian:forky
 image=${DODOTUX_BUILD_IMAGE:-debian:forky@sha256:f3671d5a279b1ae356c7318ce6cdb84c600c2063d708ee97d3cce607bebfb85a}
 
-# Theme files are generated from brand/palette.json: refuse to build from stale or hand-edited ones.
-python3 "$root/brand/tools/theme.py" --check --targets brand/theme-targets.json
+# Theme files are generated from Chamarel's palette (brand/chamarel/): refuse to build from stale or hand-edited ones.
+(cd "$root" && python3 brand/chamarel/tools/theme.py --consumer brand/theme-targets.json --check)
 # With --test-only nothing is fetched or built: the packages in build/<package> are tested as they are.
 if [ -z "$test_only" ]; then
   if [ "$kind" = upstream ]; then

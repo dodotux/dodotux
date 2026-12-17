@@ -2,6 +2,9 @@
 # Copyright (C) 2026 The Dodotux authors
 # The releases this package is built from, fetched and checked by packages/build.sh before the
 # build: "<name> <version> <url> <sha256>" a line. Each is unpacked into <name>/ of the source as a
-# component tarball. A new release: change its line and name it in a new debian/changelog entry.
+# component tarball. chamarel is the release of Chamarel (the same file as
+# packages/chamarel-theme/upstream); kora and tela are the releases its icons are made for, as its
+# icons/components names them (debian/rules checks it). tools/chamarel-bump.sh brings a new release.
 kora 2.0.6 https://github.com/bikass/kora/archive/refs/tags/v2.0.6.tar.gz 159bdb7a09409a12e54a71136ec8889c51b0bf7c145c8b20e3509dc1e90089bd
 tela 2026-07-07 https://github.com/vinceliuice/Tela-icon-theme/archive/refs/tags/2026-07-07.tar.gz 6b8c28f637067a15551459ab90e6720c5aba1215b777b6f1f506fea188a1ddf9
+chamarel 0.4.1 https://github.com/dodotux/chamarel/releases/download/v0.4.1/chamarel-0.4.1.tar.gz ac8ccc91ad59b6a3b166a2168396e978a66e9229543fe1c2c082df1b106c9b43

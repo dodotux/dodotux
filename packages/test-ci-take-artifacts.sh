@@ -165,8 +165,8 @@ if [ -e "$work/t/build/m2/m2_1_test.deb" ]; then bad "... empties build/<package
 # With a theme check that passes and a docker that only writes down what it is asked (and leaves
 # nothing), build.sh runs as far as docker: --test-only must ask for no build, only the install test.
 fakedocker() {
-	mkdir -p "$work/t/brand/tools" "$work/fake"
-	printf 'raise SystemExit(0)\n' >"$work/t/brand/tools/theme.py"
+	mkdir -p "$work/t/brand/chamarel/tools" "$work/fake"
+	printf 'raise SystemExit(0)\n' >"$work/t/brand/chamarel/tools/theme.py"
 	# It also writes down the list of brand files build.sh hands the build container in /out, the
 	# list of the package files, one a line, in main.log, their modes in modes.log and the brand files
 	# git keeps executable in brand-x.log.
@@ -177,6 +177,7 @@ for a in "\$@"; do case \$a in *:/out) cat "\${a%:/out}/.brand" >>"$work/docker.
 for a in "\$@"; do case \$a in *:/out) tr '\\0' '\\n' <"\${a%:/out}/.main" >>"$work/main.log" 2>/dev/null || : ;; esac; done
 for a in "\$@"; do case \$a in *:/out) tr '\\0' '\\n' <"\${a%:/out}/.modes" >>"$work/modes.log" 2>/dev/null || : ;; esac; done
 for a in "\$@"; do case \$a in *:/out) cat "\${a%:/out}/.brand-x" >>"$work/brand-x.log" 2>/dev/null || : ;; esac; done
+for a in "\$@"; do case \$a in *:/pkg:ro) printf 'pkg test: %s\\n' "\$(head -n 1 "\${a%:/pkg:ro}/test.sh" 2>/dev/null)" >>"$work/docker.log" ;; esac; done
 EOF
 	chmod +x "$work/fake/docker"
 	: >"$work/docker.log" && : >"$work/main.log" && : >"$work/modes.log" && : >"$work/brand-x.log"
@@ -212,6 +213,58 @@ printf 'svg/x.svg \n' >"$work/t/packages/m2/brand.list"
 track
 run "a brand.list brand-list.sh refuses: no build" 1 "is not a plain path" env PATH="$work/fake:$PATH" sh packages/build.sh m2
 if grep -q dpkg-buildpackage "$work/docker.log"; then bad "... docker is not asked"; else ok "... docker is not asked"; fi
+
+echo "== build.sh: the test a release brings (test-in-source)"
+# <package> <kind file: upstream|components> <test-in-source line>: a package built from a release, as
+# far as its install test (--test-only): a .deb in build/, its orig tarball, which holds theme/test.sh,
+# and for components a component chamarel whose icons/test.sh is its own; a docker stands in.
+release_pkg() {
+	fresh
+	fakedocker
+	p=$work/t/packages/$1
+	mkdir -p "$p/debian" "$work/t/build/$1" "$work/src/$1-1.0/theme" "$work/src/c/icons"
+	printf '%s (1.0-1) unstable; urgency=medium\n' "$1" >"$p/debian/changelog"
+	case $2 in
+	upstream) printf 'url https://example.org/%s-1.0.tar.gz\nsha256 %064d\n' "$1" 0 >"$p/upstream" ;;
+	components) printf 'chamarel 1.0 https://example.org/chamarel-1.0.tar.gz %064d\n' 0 >"$p/components" ;;
+	esac
+	printf '%s\n' "$3" >"$p/test-in-source"
+	: >"$work/t/build/$1/$1_1.0-1_all.deb"
+	printf '# the theme test\n' >"$work/src/$1-1.0/theme/test.sh"
+	printf '# the icons test\n' >"$work/src/c/icons/test.sh"
+	tar -czf "$work/t/build/$1/$1_1.0.orig.tar.gz" -C "$work/src" "$1-1.0"
+	[ "$2" != components ] || tar -czf "$work/t/build/$1/$1_1.0.orig-chamarel.tar.gz" -C "$work/src" c
+	rm -rf "$work/src"
+}
+release_pkg u1 upstream theme
+run "test-in-source: the release's test runs, its directory at /pkg" 0 "" env PATH="$work/fake:$PATH" sh packages/build.sh --test-only u1
+if grep -qx "pkg test: # the theme test" "$work/docker.log"; then ok "... the test of theme/ in the main orig"; else bad "... the test of theme/ in the main orig: $(grep '^pkg test' "$work/docker.log")"; fi
+release_pkg c1 components chamarel/icons
+run "test-in-source of a component: unpacked under its name" 0 "" env PATH="$work/fake:$PATH" sh packages/build.sh --test-only c1
+if grep -qx "pkg test: # the icons test" "$work/docker.log"; then ok "... the test of chamarel/icons/"; else bad "... the test of chamarel/icons/: $(grep '^pkg test' "$work/docker.log")"; fi
+for bad_path in ../theme /theme "theme/../../x" ""; do
+	release_pkg u1 upstream "$bad_path"
+	run "test-in-source '$bad_path': refused" 1 "one relative path in the source" env PATH="$work/fake:$PATH" sh packages/build.sh --test-only u1
+done
+release_pkg u1 upstream "theme
+icons"
+run "test-in-source of two lines: refused" 1 "one relative path in the source" env PATH="$work/fake:$PATH" sh packages/build.sh --test-only u1
+release_pkg u1 upstream theme
+: >"$work/t/packages/u1/test.sh"
+run "test-in-source beside test.sh: refused" 1 "a package has one test" env PATH="$work/fake:$PATH" sh packages/build.sh --test-only u1
+release_pkg u1 upstream icons
+run "test-in-source naming a directory without test.sh: refused" 1 "icons holds no test.sh in the source" env PATH="$work/fake:$PATH" sh packages/build.sh --test-only u1
+if grep -q '/pkg' "$work/docker.log"; then bad "... and no install test is run"; else ok "... and no install test is run"; fi
+release_pkg u1 upstream theme
+rm "$work/t/build/u1/u1_1.0.orig.tar.gz"
+run "no orig tarball for the test of the source: refused" 1 "holds no orig tarball" env PATH="$work/fake:$PATH" sh packages/build.sh --test-only u1
+release_pkg u1 upstream theme
+cp "$work/t/build/u1/u1_1.0.orig.tar.gz" "$work/t/build/u1/u1_0.9.orig.tar.gz"
+run "two orig tarballs: refused" 1 "holds two orig tarballs" env PATH="$work/fake:$PATH" sh packages/build.sh --test-only u1
+stand_own() { fresh; fakedocker; mkdir -p "$work/t/build/m1" "$work/t/build/yy" "$work/t/build/m2"; : >"$work/t/build/m1/m1_1_test.deb" && : >"$work/t/build/yy/yy_1_test.deb" && : >"$work/t/build/m2/m2_1_test.deb"; }
+stand_own
+printf 'theme\n' >"$work/t/packages/m2/test-in-source"
+run "test-in-source in an own package: refused" 1 "only a package built from a release" env PATH="$work/fake:$PATH" sh packages/build.sh --test-only m2
 
 echo "== build.sh: the source of an own package"
 # A tree as far as docker: the packages m2 installs alongside are built, a docker stands in.

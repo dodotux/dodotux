@@ -6,53 +6,71 @@
 # .githooks/pre-commit-repo. Read by tools/test-hooks.sh with `.` after the core's cases, in its
 # throwaway repository and with its helpers (put, commit, ok, bad); not run on its own.
 command -v put >/dev/null || { echo "test-hooks-repo: read by tools/test-hooks.sh, not run on its own" >&2; exit 2; }
-# A stand-in theme check that fails when brand/stale exists in the tree it is run from, or when it is
-# not given the monorepo's own targets: without them the hook would check the palette's targets only.
-put brand/tools/theme.py 'import pathlib, sys
-root = pathlib.Path(__file__).resolve().parents[2]
-if sys.argv[1:] != ["--check", "--targets", "brand/theme-targets.json"]:
+# A stand-in theme check (Chamarel's tool in its copy) that fails when brand/stale exists in the
+# working directory it is run from, or when it is not given the consumer's targets: the hook must run
+# it from the top of the snapshot, where the targets' paths are.
+put brand/chamarel/tools/theme.py 'import pathlib, sys
+if sys.argv[1:] != ["--consumer", "brand/theme-targets.json", "--check"]:
     sys.exit(f"stand-in theme check: called with {sys.argv[1:]}")
-sys.exit(1 if (root / "brand" / "stale").exists() else 0)'
-git commit -q --no-verify --allow-empty -m "chore: a stand-in theme check"
-put brand/palette.json '{}'
-commit "brand/ staged, the check passes: goes through" pass "chore: a palette"
+sys.exit(1 if pathlib.Path("brand/stale").exists() else 0)'
+# A stand-in check of the copy that fails when brand/chamarel/bad lies beside it in the tree it is in.
+# shellcheck disable=SC2016 # the stand-in is text; $0 must stay literal
+put tools/check-chamarel.sh '#!/bin/sh
+# Test stand-in for the check of the copy of Chamarel: fails when brand/chamarel/bad is in its tree.
+[ ! -e "$(dirname "$0")/../brand/chamarel/bad" ]'
+# The tests of the copy's tools, which a change of the copy's tool runs too: stand-ins that fail when
+# tools/fail-chamarel lies beside them.
+for t in tools/test-check-chamarel.sh tools/test-chamarel-bump.sh; do
+	# shellcheck disable=SC2016 # the stand-in is text; $0 must stay literal
+	put "$t" '#!/bin/sh
+# Test stand-in: fails when tools/fail-chamarel is next to it.
+[ ! -e "$(dirname "$0")/fail-chamarel" ]'
+done
+git commit -q --no-verify --allow-empty -m "chore: stand-ins for the theme check, the copy check and its tests"
+put brand/theme-targets.json '{}'
+commit "brand/ staged, the check passes: goes through" pass "chore: targets"
 put brand/stale "x"
-commit "brand/ staged, the check fails: refused" fail "chore: a stale theme"
-put brand/palette.json '{"n": 1}'
+commit "brand/ staged, the check fails: refused" fail "chore: a stale theme" "the theme check failed"
+put brand/theme-targets.json '{"n": 1}'
 printf 'x\n' >brand/stale
 commit "the working tree fails the check, the index does not: goes through" pass "chore: the index decides"
 put brand/stale "x"
 git commit -q --no-verify --allow-empty -m "chore: a stale theme, past the hook"
 put packages/p/f "x"
-commit "packages/ staged with a failing check: refused" fail "chore: a package file"
+commit "packages/ staged with a failing check: refused" fail "chore: a package file" "the theme check failed"
 put docs/d.md "x"
 commit "neither brand/ nor packages/ staged: the check does not run" pass "docs: a document"
 git rm -q --ignore-unmatch brand/stale
 git commit -q --no-verify --allow-empty -m "chore: no stale theme"
-put brand/tools/plain.txt "x"
-# A failing test script in the working tree only: the commit has none, so nothing is run.
-printf '#!/bin/sh\nexit 1\n' >brand/tools/test-theme.sh && chmod +x brand/tools/test-theme.sh
-commit "brand/tools/ staged without its tests in the commit: goes through" pass "chore: a note, no tool tests"
-# A stand-in for the theme tool tests that fails when brand/tools/fail exists in the snapshot.
-# shellcheck disable=SC2016 # the stand-in is text; $0 must stay literal
-put brand/tools/test-theme.sh '#!/bin/sh
-# Test stand-in for the theme tool tests: fails when brand/tools/fail is next to it.
-[ ! -e "$(dirname "$0")/fail" ]'
-chmod +x brand/tools/test-theme.sh && git add brand/tools/test-theme.sh
-git commit -q --no-verify --allow-empty -m "chore: a stand-in for the theme tool tests"
-put brand/tools/fail "x"
-commit "brand/tools/ staged, the theme tool tests fail: refused" fail "chore: break the theme tool"
-put brand/tools/note.txt "x"
-commit "brand/tools/ staged, the theme tool tests pass: goes through" pass "chore: a note in brand/tools"
-put brand/tools/note.txt "y"
-printf 'x\n' >brand/tools/fail
-commit "the working tree fails the theme tool tests, the index does not: goes through" pass "chore: the index decides the tool tests"
-put brand/tools/fail "x"
-git commit -q --no-verify --allow-empty -m "chore: a failing theme tool test, past the hook"
-put brand/palette.json '{"n": 2}'
-commit "brand/ staged outside brand/tools/: the theme tool tests do not run" pass "chore: a palette change"
-git rm -q --ignore-unmatch brand/tools/fail
-git commit -q --no-verify --allow-empty -m "chore: the theme tool tests pass again"
+git rm -q --cached brand/chamarel/tools/theme.py
+commit "a commit without the copy's tool: the theme check is refused, not skipped" fail "chore: no theme tool" "brand/chamarel/tools/theme.py is not in this commit"
+git add brand/chamarel/tools/theme.py
+git commit -q --no-verify --allow-empty -m "chore: the theme tool back"
+# The copy check: run for the copy, the pin, the chamarel line, the changelogs and itself.
+put brand/chamarel/bad "x"
+commit "brand/chamarel/ staged, the copy check fails: refused" fail "chore: a bad copy" "is not one release"
+put brand/chamarel/bad "x"
+git commit -q --no-verify --allow-empty -m "chore: a bad copy, past the hook"
+for f in packages/chamarel-theme/upstream packages/chamarel-icon-theme/components \
+	packages/chamarel-theme/debian/changelog packages/chamarel-icon-theme/debian/changelog; do
+	put "$f" "x"
+	commit "$f staged, the copy check fails: refused" fail "chore: change $f" "is not one release"
+done
+put packages/p/g "x"
+commit "packages/ staged outside the pin: the copy check does not run" pass "chore: another package"
+git rm -q --ignore-unmatch brand/chamarel/bad packages/p/g
+git commit -q --no-verify --allow-empty -m "chore: a good copy"
+for f in tools/chamarel-bump.sh tools/test-check-chamarel.sh tools/test-chamarel-bump.sh brand/chamarel/tools/theme.py; do
+	put tools/fail-chamarel "x"
+	case $f in brand/*) printf '%s\n' 'import sys; sys.exit(0)' >>"$f"; git add "$f" ;; *) put "$f" '#!/bin/sh
+: changed' ;; esac
+	commit "$f staged, the tests of the copy's tools fail: refused" fail "chore: change $f" "the tests of the tools of the copy of Chamarel failed"
+done
+git rm -q --cached --ignore-unmatch tools/fail-chamarel
+rm -f tools/fail-chamarel
+put tools/chamarel-bump.sh '#!/bin/sh
+: changed again'
+commit "the copy's tools staged, their tests pass: goes through" pass "chore: the bump changed"
 # The file-kind check, with the stand-in theme check passing (packages/ triggers it).
 put packages/dodo-x/a.ini "x"
 put packages/file-kinds "packages/dodo-x/a.ini config fuzzel"

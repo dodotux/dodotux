@@ -1,0 +1,3 @@
+# The package test is the release's own: chamarel/icons/test.sh, run after install with that
+# directory at /pkg (packages/build.sh).
+chamarel/icons

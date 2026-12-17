@@ -4,8 +4,9 @@
 # The checks of the pre-commit hook, for the whole tree. The core's job (.github/workflows/checks.yml,
 # the same in every Dodotux repository: shellcheck, the text rules, a secret scan of the history, the
 # tests of the hooks and of the needle runner) runs as part of this workflow; the monorepo's own steps
-# follow: the kinds of the files of our packages (tools/check-file-kinds.sh, docs/settings.md) and the
-# tests of the theme tool, the watch (the copies of the check core included), CI's own scripts and the
+# follow: the kinds of the files of our packages (tools/check-file-kinds.sh, docs/settings.md), the copy
+# of Chamarel against its release (tools/check-chamarel.sh, which downloads it), and the tests of the
+# tools of that copy, the watch (the copies of the check core included), CI's own scripts and the
 # file-kind check.
 name: lint
 
@@ -37,8 +38,10 @@ jobs:
           persist-credentials: false
       - name: Kinds of the files of our packages
         run: tools/check-file-kinds.sh
-      - name: Tests of the theme tool
-        run: brand/tools/test-theme.sh
+      - name: The copy of Chamarel is the release the packages build
+        run: tools/check-chamarel.sh
+      - name: Tests of the tools of the copy of Chamarel
+        run: tools/test-check-chamarel.sh && tools/test-chamarel-bump.sh
       - name: Tests of the watch
         run: packages/test-watch.sh
       - name: Tests of taking a run's packages for the metapackages

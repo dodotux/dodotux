@@ -1,9 +1,10 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: chamarel-icon-theme
-Source: https://github.com/dodotux/dodotux
-Comment: Kora (https://github.com/bikass/kora) and Tela
- (https://github.com/vinceliuice/Tela-icon-theme) come as component
- tarballs, kora/ and tela/, fetched and checked by packages/build.sh.
+Source: https://github.com/dodotux/chamarel
+Comment: Chamarel's release file (https://github.com/dodotux/chamarel), Kora
+ (https://github.com/bikass/kora) and Tela (https://github.com/vinceliuice/Tela-icon-theme)
+ come as component tarballs, chamarel/, kora/ and tela/, fetched and checked by
+ packages/build.sh.
 
 Files: *
 Copyright: 2026 The Dodotux authors
@@ -18,17 +19,18 @@ Copyright: Vince Liuice <vinceliuice@hotmail.com> (Tela icon theme), after
  numix-icon-theme-circle, papirus-icon-theme and paper-icon-theme
 License: GPL-3.0-only
 
-Files: icons-src/places/scalable/default-user-home.svg.in
-       icons-src/places/scalable/default-user-desktop.svg.in
-       icons/places/scalable/default-user-home.svg
-       icons/places/scalable/default-user-desktop.svg
+Files: chamarel/icons/icons-src/places/scalable/default-user-home.svg.in
+       chamarel/icons/icons-src/places/scalable/default-user-desktop.svg.in
+       chamarel/icons/icons/places/scalable/default-user-home.svg
+       chamarel/icons/icons/places/scalable/default-user-desktop.svg
 Copyright: Vince Liuice <vinceliuice@hotmail.com> (the folder)
            2026 The Dodotux authors (the pictures on it)
 License: GPL-3.0-only
 
-Files: icons-src/apps/scalable/file-manager-sage.svg.in
-       icons/apps/scalable/file-manager-sage.svg
-       index.theme
+Files: chamarel/icons/icons-src/apps/scalable/file-manager-sage.svg.in
+       chamarel/icons/icons/apps/scalable/file-manager-sage.svg
+       chamarel/icons/index.theme
+       chamarel/icons/LICENSE.GPL-3
 Copyright: bikass (Kora icon theme)
            2026 The Dodotux authors
 License: GPL-3.0-only

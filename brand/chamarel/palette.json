@@ -1,6 +1,6 @@
 {
   "name": "Mauritius",
-  "about": "Brand colours, then the roles a theme is written in. Templates name roles, never colours. A role takes a brand colour by name or a hex for a neutral tint. No fitting role: add one here with its meaning, do not copy a hex from a neighbouring config. The palette is Chamarel's; other programs take its roles through targets files of their own, and \"given\" names, per variant, what only their templates draw. Applied by brand/tools/theme.py.",
+  "about": "Brand colours, then the roles a theme is written in. Templates name roles, never colours. A role takes a brand colour by name or a hex for a neutral tint. No fitting role: add one here with its meaning, do not copy a hex from a neighbouring config. The palette is Chamarel's; other programs take its roles through targets files of their own, and \"given\" names, per variant, what only their templates draw. Applied by tools/theme.py.",
   "brand": {
     "jungle": "#0E2620",
     "palm": "#1F6B45",
@@ -129,12 +129,19 @@
     }
   },
   "alpha-decor": {
-    "shadow/33": "the shadow of the active window: nothing is drawn on it",
-    "shadow/22": "the shadow of an inactive window: nothing is drawn on it",
-    "win/80": "the snapping preview: a tint over the windows, its outline (primary) marks it",
-    "win/00": "the end of the waybar attention fade: nothing is left to read",
-    "text/00": "the end of the waybar attention fade: nothing is left to read",
-    "primary/00": "the end of the waybar attention fade: nothing is left to read"
+    "light": {
+      "shadow/33": "the shadow of the active window: nothing is drawn on it",
+      "shadow/22": "the shadow of an inactive window: nothing is drawn on it",
+      "win/80": "the snapping preview: a tint over the windows, its outline (primary) marks it",
+      "win/00": "the end of the waybar attention fade: nothing is left to read",
+      "text/00": "the end of the waybar attention fade: nothing is left to read",
+      "primary/00": "the end of the waybar attention fade: nothing is left to read"
+    },
+    "night": {
+      "shadow/33": "the shadow of the active window: nothing is drawn on it",
+      "shadow/22": "the shadow of an inactive window: nothing is drawn on it",
+      "win/80": "the snapping preview: a tint over the windows, its outline (primary) marks it"
+    }
   },
   "pairs": {
     "light": [
@@ -195,33 +202,33 @@
     ]
   },
   "targets": [
-    { "template": "packages/chamarel-theme/labwc/frames.in", "output": "packages/chamarel-theme/labwc/frames-light", "variant": "light", "comment": "#" },
-    { "template": "packages/chamarel-theme/labwc/shell.in", "output": "packages/chamarel-theme/labwc/shell-light", "variant": "light", "comment": "#" },
-    { "template": "packages/chamarel-theme/labwc/buttons.in", "output": "packages/chamarel-theme/labwc/buttons-light", "variant": "light", "comment": "#" },
-    { "template": "packages/chamarel-theme/labwc/buttons.in", "output": "packages/chamarel-theme/labwc/buttons-night", "variant": "night", "comment": "#" },
-    { "template": "packages/chamarel-theme/gtk/apps.css.in", "output": "packages/chamarel-theme/gtk/apps-light.css", "variant": "light", "comment": "/* */" },
-    { "template": "packages/chamarel-theme/gtk/shell.css.in", "output": "packages/chamarel-theme/gtk/shell-light.css", "variant": "light", "comment": "/* */" },
-    { "template": "packages/chamarel-theme/labwc/frames.in", "output": "packages/chamarel-theme/labwc/frames-night", "variant": "night", "comment": "#" },
-    { "template": "packages/chamarel-theme/labwc/shell.in", "output": "packages/chamarel-theme/labwc/shell-night", "variant": "night", "comment": "#" },
-    { "template": "packages/chamarel-theme/gtk/apps.css.in", "output": "packages/chamarel-theme/gtk/apps-night.css", "variant": "night", "comment": "/* */" },
-    { "template": "packages/chamarel-theme/gtk/shell.css.in", "output": "packages/chamarel-theme/gtk/shell-night.css", "variant": "night", "comment": "/* */" },
-    { "template": "packages/chamarel-icon-theme/colours.in", "output": "packages/chamarel-icon-theme/colours", "variant": "light", "comment": "#" },
-    { "template": "packages/chamarel-icon-theme/icons-src/places/scalable/default-user-desktop.svg.in", "output": "packages/chamarel-icon-theme/icons/places/scalable/default-user-desktop.svg", "variant": "light", "comment": "<!--" },
-    { "template": "packages/chamarel-icon-theme/icons-src/places/scalable/default-user-home.svg.in", "output": "packages/chamarel-icon-theme/icons/places/scalable/default-user-home.svg", "variant": "light", "comment": "<!--" },
-    { "template": "packages/chamarel-icon-theme/icons-src/devices/16/drive-harddisk.svg.in", "output": "packages/chamarel-icon-theme/icons/devices/16/drive-harddisk.svg", "variant": "light", "comment": "<!--" },
-    { "template": "packages/chamarel-icon-theme/icons-src/devices/16/drive-removable-media.svg.in", "output": "packages/chamarel-icon-theme/icons/devices/16/drive-removable-media.svg", "variant": "light", "comment": "<!--" },
-    { "template": "packages/chamarel-icon-theme/icons-src/devices/16/media-optical.svg.in", "output": "packages/chamarel-icon-theme/icons/devices/16/media-optical.svg", "variant": "light", "comment": "<!--" },
-    { "template": "packages/chamarel-icon-theme/icons-src/apps/scalable/file-manager-sage.svg.in", "output": "packages/chamarel-icon-theme/icons/apps/scalable/file-manager-sage.svg", "variant": "light", "comment": "<!--" },
-    { "template": "packages/chamarel-icon-theme/icons-src/actions/16/system-lock-screen.svg.in", "output": "packages/chamarel-icon-theme/icons/actions/16/system-lock-screen.svg", "variant": "light", "comment": "<!--" },
-    { "template": "packages/chamarel-icon-theme/icons-src/actions/16/system-log-out.svg.in", "output": "packages/chamarel-icon-theme/icons/actions/16/system-log-out.svg", "variant": "light", "comment": "<!--" },
-    { "template": "packages/chamarel-icon-theme/icons-src/actions/16/system-restart.svg.in", "output": "packages/chamarel-icon-theme/icons/actions/16/system-restart.svg", "variant": "light", "comment": "<!--" },
-    { "template": "packages/chamarel-icon-theme/icons-src/actions/16/system-shutdown.svg.in", "output": "packages/chamarel-icon-theme/icons/actions/16/system-shutdown.svg", "variant": "light", "comment": "<!--" },
-    { "template": "packages/chamarel-icon-theme/icons-src/actions/16/system-suspend.svg.in", "output": "packages/chamarel-icon-theme/icons/actions/16/system-suspend.svg", "variant": "light", "comment": "<!--" },
-    { "template": "packages/chamarel-icon-theme/icons-src/devices/scalable/computer.svg.in", "output": "packages/chamarel-icon-theme/icons/devices/scalable/computer.svg", "variant": "light", "comment": "<!--" },
-    { "template": "packages/chamarel-icon-theme/icons-src/apps/scalable/org.xfce.panel.showdesktop.svg.in", "output": "packages/chamarel-icon-theme/icons/apps/scalable/org.xfce.panel.showdesktop.svg", "variant": "light", "comment": "<!--" },
-    { "template": "packages/chamarel-icon-theme/icons-src/actions/16/go-home.svg.in", "output": "packages/chamarel-icon-theme/icons/actions/16/go-home.svg", "variant": "light", "comment": "<!--" },
-    { "template": "packages/chamarel-icon-theme/icons-src/actions/symbolic/go-home-symbolic.svg.in", "output": "packages/chamarel-icon-theme/icons/actions/symbolic/go-home-symbolic.svg", "variant": "light", "comment": "<!--" },
-    { "template": "packages/chamarel-icon-theme/icons-src/places/scalable/user-trash.svg.in", "output": "packages/chamarel-icon-theme/icons/places/scalable/user-trash.svg", "variant": "light", "comment": "<!--" },
-    { "template": "packages/chamarel-icon-theme/icons-src/places/scalable/user-trash-full.svg.in", "output": "packages/chamarel-icon-theme/icons/places/scalable/user-trash-full.svg", "variant": "light", "comment": "<!--" }
+    { "template": "theme/labwc/frames.in", "output": "theme/labwc/frames-light", "variant": "light", "comment": "#" },
+    { "template": "theme/labwc/shell.in", "output": "theme/labwc/shell-light", "variant": "light", "comment": "#" },
+    { "template": "theme/labwc/buttons.in", "output": "theme/labwc/buttons-light", "variant": "light", "comment": "#" },
+    { "template": "theme/labwc/buttons.in", "output": "theme/labwc/buttons-night", "variant": "night", "comment": "#" },
+    { "template": "theme/gtk/apps.css.in", "output": "theme/gtk/apps-light.css", "variant": "light", "comment": "/* */" },
+    { "template": "theme/gtk/shell.css.in", "output": "theme/gtk/shell-light.css", "variant": "light", "comment": "/* */" },
+    { "template": "theme/labwc/frames.in", "output": "theme/labwc/frames-night", "variant": "night", "comment": "#" },
+    { "template": "theme/labwc/shell.in", "output": "theme/labwc/shell-night", "variant": "night", "comment": "#" },
+    { "template": "theme/gtk/apps.css.in", "output": "theme/gtk/apps-night.css", "variant": "night", "comment": "/* */" },
+    { "template": "theme/gtk/shell.css.in", "output": "theme/gtk/shell-night.css", "variant": "night", "comment": "/* */" },
+    { "template": "icons/colours.in", "output": "icons/colours", "variant": "light", "comment": "#" },
+    { "template": "icons/icons-src/places/scalable/default-user-desktop.svg.in", "output": "icons/icons/places/scalable/default-user-desktop.svg", "variant": "light", "comment": "<!--" },
+    { "template": "icons/icons-src/places/scalable/default-user-home.svg.in", "output": "icons/icons/places/scalable/default-user-home.svg", "variant": "light", "comment": "<!--" },
+    { "template": "icons/icons-src/devices/16/drive-harddisk.svg.in", "output": "icons/icons/devices/16/drive-harddisk.svg", "variant": "light", "comment": "<!--" },
+    { "template": "icons/icons-src/devices/16/drive-removable-media.svg.in", "output": "icons/icons/devices/16/drive-removable-media.svg", "variant": "light", "comment": "<!--" },
+    { "template": "icons/icons-src/devices/16/media-optical.svg.in", "output": "icons/icons/devices/16/media-optical.svg", "variant": "light", "comment": "<!--" },
+    { "template": "icons/icons-src/apps/scalable/file-manager-sage.svg.in", "output": "icons/icons/apps/scalable/file-manager-sage.svg", "variant": "light", "comment": "<!--" },
+    { "template": "icons/icons-src/actions/16/system-lock-screen.svg.in", "output": "icons/icons/actions/16/system-lock-screen.svg", "variant": "light", "comment": "<!--" },
+    { "template": "icons/icons-src/actions/16/system-log-out.svg.in", "output": "icons/icons/actions/16/system-log-out.svg", "variant": "light", "comment": "<!--" },
+    { "template": "icons/icons-src/actions/16/system-restart.svg.in", "output": "icons/icons/actions/16/system-restart.svg", "variant": "light", "comment": "<!--" },
+    { "template": "icons/icons-src/actions/16/system-shutdown.svg.in", "output": "icons/icons/actions/16/system-shutdown.svg", "variant": "light", "comment": "<!--" },
+    { "template": "icons/icons-src/actions/16/system-suspend.svg.in", "output": "icons/icons/actions/16/system-suspend.svg", "variant": "light", "comment": "<!--" },
+    { "template": "icons/icons-src/devices/scalable/computer.svg.in", "output": "icons/icons/devices/scalable/computer.svg", "variant": "light", "comment": "<!--" },
+    { "template": "icons/icons-src/apps/scalable/org.xfce.panel.showdesktop.svg.in", "output": "icons/icons/apps/scalable/org.xfce.panel.showdesktop.svg", "variant": "light", "comment": "<!--" },
+    { "template": "icons/icons-src/actions/16/go-home.svg.in", "output": "icons/icons/actions/16/go-home.svg", "variant": "light", "comment": "<!--" },
+    { "template": "icons/icons-src/actions/symbolic/go-home-symbolic.svg.in", "output": "icons/icons/actions/symbolic/go-home-symbolic.svg", "variant": "light", "comment": "<!--" },
+    { "template": "icons/icons-src/places/scalable/user-trash.svg.in", "output": "icons/icons/places/scalable/user-trash.svg", "variant": "light", "comment": "<!--" },
+    { "template": "icons/icons-src/places/scalable/user-trash-full.svg.in", "output": "icons/icons/places/scalable/user-trash-full.svg", "variant": "light", "comment": "<!--" }
   ]
 }

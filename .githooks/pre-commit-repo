@@ -8,9 +8,13 @@
 # could not check.
 #   1. every file of our own packages is named in packages/file-kinds with its kind, and none is a
 #      configuration format of our own (tools/check-file-kinds.sh, docs/settings.md);
-#   2. tests, by what the commit changes: the theme check (brand/tools/theme.py --check --targets brand/theme-targets.json, a fraction of
-#      a second) for brand/ and packages/, and the tests of that tool (brand/tools/test-theme.sh,
-#      a second) for brand/tools/, the file-kind check's tests (tools/test-check-file-kinds.sh, a
+#   2. tests, by what the commit changes: the theme check (Chamarel's tool from its copy,
+#      brand/chamarel/tools/theme.py --consumer brand/theme-targets.json --check, run from the top of
+#      the snapshot, a fraction of a second) for brand/ and packages/; the check that the copy and the
+#      chamarel-* packages take one release of Chamarel (tools/check-chamarel.sh, which downloads it,
+#      seconds) for brand/chamarel/, the pin, the chamarel line of the icon theme's components, both
+#      changelogs and the check itself; the tests of tools/check-chamarel.sh and tools/chamarel-bump.sh
+#      (seconds) for those tools, their tests and the copy's tool; the file-kind check's tests (tools/test-check-file-kinds.sh, a
 #      second) for that check and its test, the tests of the watch over the copies of the check core
 #      (tools/test-watch-core.sh, seconds) for the watch, its list, the core's check and the scripts that
 #      test uses, all on the
@@ -55,15 +59,19 @@ clean_env() {
 		-u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT \
 		-u APT_TEST_RELEASE -u APT_TEST_KEYGEN -u APT_TEST_KEYRING "$@"
 }
-theme=; archive=; kinds=; copies=
+theme=; archive=; kinds=; copies=; chamarel=; ctests=
 if changes brand/ packages/; then theme=1; fi
+if changes brand/chamarel/ packages/chamarel-theme/upstream packages/chamarel-icon-theme/components \
+	packages/chamarel-theme/debian/changelog packages/chamarel-icon-theme/debian/changelog tools/check-chamarel.sh; then chamarel=1; fi
+if changes tools/check-chamarel.sh tools/test-check-chamarel.sh tools/chamarel-bump.sh tools/test-chamarel-bump.sh \
+	brand/chamarel/tools/theme.py; then ctests=1; fi
 if changes tools/check-file-kinds.sh tools/test-check-file-kinds.sh; then kinds=1; fi
 # The watch over the copies of the check core runs the core's own check-core.sh.
 if changes tools/watch-core.sh tools/test-watch-core.sh tools/core-copies tools/check-core.sh tools/core-files tools/sync-core.sh tools/checks-conf.sh; then copies=1; fi
 apt_paths="apt/ packages/build.sh packages/brand-list.sh packages/dodotux-archive-keyring/ .github/workflows/apt.yml" # as apt.yml's pull_request
 # shellcheck disable=SC2086 # paths without spaces
 if changes $apt_paths; then archive=1; fi
-if [ -n "$theme$archive$kinds$copies" ]; then
+if [ -n "$theme$archive$kinds$copies$chamarel$ctests" ]; then
 	# Logs outside the snapshot: nothing written from the index decides where they go.
 	logs=$(mktemp -d "${TMPDIR:-/tmp}/pre-commit-logs.XXXXXX") || stop "cannot make a directory for logs: the tests did NOT run"
 	trap 'rm -rf "$logs"' EXIT
@@ -72,18 +80,35 @@ fi
 if [ -n "$theme" ]; then
 	if ! command -v python3 >/dev/null; then
 		refuse "python3 is missing: the theme check did NOT run"
-	elif ! python3 "$snap/brand/tools/theme.py" --check --targets brand/theme-targets.json >"$logs/theme" 2>&1; then
+	elif [ ! -f "$snap/brand/chamarel/tools/theme.py" ]; then
+		refuse "brand/chamarel/tools/theme.py is not in this commit: the theme check did NOT run"
+	# From the top of the snapshot: the targets and their paths are the working directory's.
+	elif ! (cd "$snap" && python3 brand/chamarel/tools/theme.py --consumer brand/theme-targets.json --check) >"$logs/theme" 2>&1; then
 		cat "$logs/theme" >&2
-		refuse "the theme check failed (above): fix what it names; an output out of date is regenerated with brand/tools/theme.py --targets brand/theme-targets.json and staged"
+		refuse "the theme check failed (above): fix what it names; an output out of date is regenerated with python3 brand/chamarel/tools/theme.py --consumer brand/theme-targets.json, run from the top of the repository, and staged"
 	fi
-	if ! changes brand/tools/; then
-		:
-	elif [ ! -f "$snap/brand/tools/test-theme.sh" ]; then
-		echo "pre-commit: brand/tools/test-theme.sh is not in this commit: the theme tool tests did NOT run" >&2
-	elif ! "$snap/brand/tools/test-theme.sh" >"$logs/theme-tool" 2>&1; then
-		grep -e '^FAIL' -e 'failed$' "$logs/theme-tool" >&2 || tail -n 15 "$logs/theme-tool" >&2
-		refuse "the theme tool tests failed (above): brand/tools/test-theme.sh"
+fi
+if [ -n "$chamarel" ]; then
+	if [ ! -f "$snap/tools/check-chamarel.sh" ]; then
+		refuse "tools/check-chamarel.sh is not in this commit: the copy of Chamarel was NOT checked"
+	else
+		clean_env sh "$snap/tools/check-chamarel.sh" >"$logs/chamarel" 2>&1 && rc=0 || rc=$?
+		case $rc in
+		0) ;;
+		1) cat "$logs/chamarel" >&2; refuse "the copy of Chamarel or its pin is not one release (above): bring a release with tools/chamarel-bump.sh" ;;
+		*) cat "$logs/chamarel" >&2; refuse "could not check the copy of Chamarel against its release (exit $rc, above): nothing was certified" ;;
+		esac
 	fi
+fi
+if [ -n "$ctests" ]; then
+	for t in tools/test-check-chamarel.sh tools/test-chamarel-bump.sh; do
+		if [ ! -f "$snap/$t" ]; then
+			echo "pre-commit: $t is not in this commit: its tests did NOT run" >&2
+		elif ! clean_env sh "$snap/$t" >"$logs/ctest" 2>&1; then
+			grep -e '^FAIL' -e 'failed$' -e 'tested nothing' "$logs/ctest" >&2 || tail -n 15 "$logs/ctest" >&2
+			refuse "the tests of the tools of the copy of Chamarel failed (above): $t"
+		fi
+	done
 fi
 if [ -n "$kinds" ]; then
 	if [ ! -f "$snap/tools/test-check-file-kinds.sh" ]; then

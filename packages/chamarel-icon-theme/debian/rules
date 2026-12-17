@@ -1,17 +1,25 @@
 #!/usr/bin/make -f
 include /usr/share/dpkg/pkg-info.mk
 
+# Chamarel's release is the component chamarel/ of the source; its meson build is run from there.
 %:
-	dh $@
+	dh $@ --sourcedirectory=chamarel
 
-# The version is the component's own, in meson.build; the changelog must name the same one, or
-# the package would carry another version than its source says.
+# The version is Chamarel's, in its meson.build; the changelog must name the same one, or the package
+# would carry another version than its source says. And the Kora and Tela releases this package is
+# built with (components, here) must be the ones Chamarel's icons are made for (its icons/components).
 execute_before_dh_auto_configure:
-	v=$$(sed -n "s/^  version: '\([^']*\)',\$$/\1/p" meson.build); \
+	v=$$(sed -n "s/^  version: '\([^']*\)',\$$/\1/p" chamarel/meson.build); \
 	[ -n "$$v" ] && [ "$$v" = "$(DEB_VERSION_UPSTREAM)" ] || \
-		{ echo "meson.build has version '$$v', debian/changelog $(DEB_VERSION_UPSTREAM)" >&2; exit 1; }
+		{ echo "chamarel/meson.build has version '$$v', debian/changelog $(DEB_VERSION_UPSTREAM)" >&2; exit 1; }
+	ours=$$(grep -v -e '^#' -e '^$$' -e '^chamarel ' components); \
+	theirs=$$(grep -v -e '^#' -e '^$$' chamarel/icons/components); \
+	[ -n "$$ours" ] && [ "$$ours" = "$$theirs" ] || \
+		{ printf 'components names other Kora or Tela releases than chamarel/icons/components:\n%s\n--\n%s\n' "$$ours" "$$theirs" >&2; exit 1; }
 
-# The theme is put together by its own meson install (assemble.sh) from the Kora and Tela releases
-# (component tarballs, unpacked into kora/ and tela/, meson's defaults) and our icons, into
-# debian/chamarel-icon-theme; dh_icons then adds the trigger that builds its icon cache on the
+# Theme off, icons on: the icon theme is put together by Chamarel's meson install (its assemble.sh)
+# from the Kora and Tela releases unpacked beside it (kora/, tela/: relative to chamarel/) and its icons,
+# into debian/chamarel-icon-theme; dh_icons then adds the trigger that builds its icon cache on the
 # user's machine.
+override_dh_auto_configure:
+	dh_auto_configure --sourcedirectory=chamarel -- -Dtheme=false -Dkora=../kora -Dtela=../tela

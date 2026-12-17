@@ -1,9 +1,0 @@
-<!-- SPDX-License-Identifier: GPL-2.0-or-later. Copyright (C) 2026 The Dodotux authors -->
-<svg width="16" height="16" version="1.1" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
- <!-- Show the desktop: a small palm screen with the lagoon, its beach and the sun. -->
- <rect x="1" y="2" width="14" height="12" rx="2.5" fill="@@drive@@"/>
- <rect x="2.6" y="3.6" width="10.8" height="8.8" rx="1.2" fill="white"/>
- <path d="m2.6 8.6c1.6-.9 3-.9 4.5 0s3 .9 4.5 0 1.3-.5 1.8-.4v1.8h-10.8z" fill="@@icon-water@@"/>
- <path d="m2.6 10h10.8v1.2c0 .7-.5 1.2-1.2 1.2h-8.4c-.7 0-1.2-.5-1.2-1.2z" fill="@@icon-sand@@"/>
- <circle cx="10.6" cy="5.8" r="1.4" fill="@@icon-sun@@"/>
-</svg>

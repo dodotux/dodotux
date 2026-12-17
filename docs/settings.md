@@ -9,8 +9,9 @@ format of their own.
 1. **Three kinds of data, kept apart.** *Settings* are what a person chooses: GSettings schemas,
    every key with a type, a summary and a default. *State* is what a program remembers for itself
    (sizes, recent items, the log of a migration): files under `$XDG_STATE_HOME/dodo/<component>/`,
-   in any form, promised to no one. *Build tokens* are the brand's colours in `brand/palette.json`,
-   read while packages are built, never at run time. The layout of monitors belongs to the compositor.
+   in any form, promised to no one. *Build tokens* are the colours of Chamarel's palette
+   (`brand/chamarel/palette.json`, a copy of its release), read while packages are built, never at run
+   time. The layout of monitors belongs to the compositor.
 2. **No configuration file of its own.** A component of ours reads its settings from GSettings and
    from no file of its own. One exception: the compositor's `rc.xml`, inherited from Labwc, a layer
    for those who know it, where the user's file wins over ours.
@@ -60,7 +61,7 @@ programs read names the standard instead of one program: `os-release`.
 | `data` | the look and other content | `gtk/apps-light.css`, icons, `.desktop` entries |
 | `code` | programs and scripts that are installed | `libexec/lock` |
 | `test` | tests | `test.sh` |
-| `build` | read only by our tools (the build, the theme generator), never installed | `test-with`, `gtk/apps.css.in` |
+| `build` | read only by our tools (the build, the theme generator), never installed | `test-with`, `upstream`, `waybar/style.css.in` |
 | `packaging` | files of `debian/` | `debian/control` |
 
 It covers `packages/dodo-*`, `packages/chamarel-*`, `packages/dodotux*` and `packages/libdodo*`,

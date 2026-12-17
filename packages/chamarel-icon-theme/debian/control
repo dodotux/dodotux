@@ -4,7 +4,7 @@ Priority: optional
 Maintainer: dmitrax <4255553+dmitrax@users.noreply.github.com>
 Build-Depends: debhelper-compat (= 13), meson
 Standards-Version: 4.7.2
-Homepage: https://github.com/dodotux/dodotux
+Homepage: https://github.com/dodotux/chamarel
 Vcs-Browser: https://github.com/dodotux/dodotux/tree/main/packages/chamarel-icon-theme
 Vcs-Git: https://github.com/dodotux/dodotux.git
 Rules-Requires-Root: no

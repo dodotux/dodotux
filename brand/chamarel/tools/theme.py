@@ -3,14 +3,17 @@
 # Copyright (C) 2026 The Dodotux authors
 """Fill the theme templates from the palette roles.
 
-Run:    python3 brand/tools/theme.py [--check] [--targets FILE]
+Run:    python3 tools/theme.py [--check] [--targets FILE | --consumer FILE]
         without --check: write every target; with it: write nothing, exit 1 if a rule is broken
-        --targets FILE: the targets of a consumer of the palette too (this monorepo:
-        brand/theme-targets.json), checked and written with the palette's own; a relative path is
-        taken from the root, never from the working directory
-Input:  brand/palette.json (brand colours, roles, pairs, the palette's own targets), the consumer's
-        targets file when given, and the targets' *.in templates
-Output: the targets' output files, e.g. packages/chamarel-theme/labwc/frames-light (stdlib only)
+        --targets FILE: more targets, checked and written with the palette's own; a relative
+        FILE, and every template and output it names, is taken from the root of Chamarel, never
+        from the working directory, so it serves only targets inside this tree
+        --consumer FILE: a program outside Chamarel, with a copy of a release's palette.json and
+        tools/theme.py side by side: FILE, and every template and output it names, is taken from
+        the working directory; only its targets are read and written, never the palette's own
+Input:  palette.json beside tools/ (brand colours, roles, pairs, the palette's own targets), the
+        consumer's targets file when given, and the targets' *.in templates
+Output: the targets' output files, e.g. theme/labwc/frames-light (stdlib only)
 Exit:   0 passed or written, 1 a rule is broken (nothing written), 2 a usage error
 
 The palette belongs to Chamarel; programs outside it (a terminal, a login screen) take its roles
@@ -21,6 +24,16 @@ and their pairs, and a check of the palette alone does not call them unused, yet
 a given translucency is judged by a pair or listed in alpha-decor, as if it were drawn. A given entry that the palette's own templates draw is refused. With --targets,
 given must hold exactly what the consumer draws and the palette's templates do not: an entry
 missing or left over is refused.
+
+With --consumer the palette's own templates are not there to read, and need not be: the check of a
+release here (without --consumer) makes sure that, in each variant, every role, every translucency
+a pair of that variant judges and every alpha-decor entry of it is drawn by the palette's own templates
+or given, and that nothing given
+is drawn by them. So the consumer's check asks the rest: each given entry is drawn by its templates;
+each translucency they draw in a variant is judged by a pair or an alpha-decor entry of that
+variant; every pair reaches its contrast; every output is fresh. "Used by no
+template" and "drawn by no template" are left to the check of the release. given is written for one
+consumer, Dodotux: it must hold exactly what that consumer draws and the palette does not.
 
 The palette's form is checked first, whole (objects, lists and text where they belong); a palette
 of the wrong form is refused by name before anything is computed from it.
@@ -42,7 +55,8 @@ text), "graphic" 3.0 (symbols, borders, focus marks). Every variant has pairs. A
 is a role, or a translucent role over what lies under it: "title-fg/33 over title-on" (a role or
 #RRGGBB under it; an opacity given as 0.9 counts as its nearest /AA, here /E6). A role drawn
 translucent is never judged as if it were solid: every translucent use in a template (role and
-opacity) is judged by a pair over what lies under it, or is listed in "alpha-decor" with the reason
+opacity) is judged by a pair over what lies under it, or is listed in "alpha-decor" under its variant
+with the reason
 nothing has to read on it (a shadow, a fade). A pair or a decor entry no template draws is refused.
 The pairs are a list people keep, not a model of what is drawn on what: the tool checks every pair
 it is given and that each translucency is judged at least once, never that the list is complete
@@ -53,11 +67,12 @@ their text.
 """
 import json
 import re
+import shlex
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-PALETTE = ROOT / "brand" / "palette.json"
+ROOT = Path(__file__).resolve().parents[1]
+PALETTE = ROOT / "palette.json"
 
 HEX = re.compile(r"#[0-9A-Fa-f]{6}")  # always fullmatch: "$" would let a trailing newline through
 TOKEN = re.compile(r"@@([a-z][a-z0-9-]*)(?:/([0-9A-Fa-f]{2})|\s+(rgba|alpha)\s+([0-9.]+))?@@")
@@ -169,8 +184,10 @@ def check_form(p, errors: list) -> None:
                                               for v in given.values()):
         errors.append("given: each variant is a list of \"role\" or \"role/AA\" as text")
     decor = p.get("alpha-decor", {})
-    if not isinstance(decor, dict) or not all(isinstance(v, str) and v.strip() for v in decor.values()):
-        errors.append("alpha-decor: each entry is \"role/AA\": \"why nothing has to read on it\"")
+    if not isinstance(decor, dict) or not all(
+            isinstance(items, dict) and all(isinstance(why, str) and why.strip() for why in items.values())
+            for items in decor.values()):
+        errors.append("alpha-decor: each variant is an object of \"role/AA\": \"why nothing has to read on it\"")
 
 
 def read_given(palette: dict, roles: dict, errors: list) -> dict:
@@ -196,8 +213,15 @@ def read_given(palette: dict, roles: dict, errors: list) -> dict:
 
 
 def check_given(given: dict, own: tuple, consumer: tuple, source: str, errors: list) -> None:
-    """own and consumer: (used, drawn) of the palette's templates and of the consumer's (or None)."""
+    """own and consumer: (used, drawn) of the palette's templates and of the consumer's (or None).
+    own None (--consumer): the palette's templates are not read; what they draw is the release's to
+    check, so only what the consumer draws is asked of given."""
     for variant, entries in given.items():
+        if own is None:
+            theirs = consumer[0][variant] | set(consumer[1][variant])
+            for e in sorted(entries - theirs):
+                errors.append(f"given/{variant}: {e} is drawn by no template of {source}; remove it from given")
+            continue
         mine = own[0][variant] | set(own[1][variant])
         for e in sorted(entries & mine):
             errors.append(f"given/{variant}: {e} is drawn by the palette's own templates; remove it from given")
@@ -249,16 +273,20 @@ def colour(item: str, r: dict) -> tuple:
     return over(r[name], alpha, under if under.startswith("#") else r[under]), f"{name}/{alpha}"
 
 
-def check_pairs(palette: dict, roles: dict, drawn: dict, given: dict, errors: list) -> None:
-    # Decor keys in either case, as pair items: the opacity in capitals, as templates are read.
-    decor = {re.sub(r"/([0-9a-f]{2})$", lambda m: "/" + m.group(1).upper(), k): v
-             for k, v in palette.get("alpha-decor", {}).items()}
+def check_pairs(palette: dict, roles: dict, drawn: dict, given: dict, errors: list, whole: bool = True) -> None:
+    """whole False (--consumer): drawn holds the consumer's templates alone, so a pair or a decor entry
+    they do not draw may be the palette's own; that is left to the check of the release."""
+    # Per variant, as the pairs: decor keys in either case, as pair items: the opacity in capitals, as
+    # templates are read.
+    decor = {variant: {re.sub(r"/([0-9a-f]{2})$", lambda m: "/" + m.group(1).upper(), k): why
+                       for k, why in items.items()}
+             for variant, items in palette.get("alpha-decor", {}).items()}
     for variant, pairs in palette.get("pairs", {}).items():
         judged = set()
         for fg, bg, kind in pairs:
             (a, ka), (b, kb) = colour(fg, roles[variant]), colour(bg, roles[variant])
             for k in (ka, kb):
-                if k and k not in drawn[variant] and k not in given[variant]:
+                if whole and k and k not in drawn[variant] and k not in given[variant]:
                     errors.append(f"pairs/{variant}: {k} is drawn by no template of {variant}; remove the pair")
                 judged.add(k)
             ratio = contrast(a, b)
@@ -268,12 +296,16 @@ def check_pairs(palette: dict, roles: dict, drawn: dict, given: dict, errors: li
         translucent = {g: f"given/{variant}" for g in given[variant] if "/" in g}
         translucent.update(drawn[variant])
         for k, where in sorted(translucent.items()):
-            if k not in judged and k not in decor:
+            if k not in judged and k not in decor.get(variant, {}):
                 errors.append(f"{where}: {k} is translucent in {variant} and judged by no pair: add a pair"
-                              f" '{k} over <what lies under it>' or list it in alpha-decor with the reason")
-    for k in sorted(decor):
-        if not any(k in drawn[v] or k in given[v] for v in drawn):
-            errors.append(f"alpha-decor: {k} is drawn by no template; remove it")
+                              f" '{k} over <what lies under it>' or list it in alpha-decor/{variant} with the reason")
+    for variant, items in sorted(decor.items()):
+        if variant not in drawn:
+            errors.append(f"alpha-decor/{variant}: no such variant")
+            continue
+        for k in sorted(items if whole else ()):
+            if k not in drawn[variant] and k not in given[variant]:
+                errors.append(f"alpha-decor/{variant}: {k} is drawn by no template of {variant}; remove it")
 
 
 def check_ansi(roles: dict, errors: list) -> None:
@@ -317,13 +349,16 @@ def fill(text: str, roles: dict, where: str, used: set, drawn: dict, errors: lis
 
 def stamp(text: str, template: str, comment: str) -> str:
     """Put a do-not-edit line under the template's first line (the licence header)."""
+    # The words of the stamp stay as the tool wrote them in the Dodotux monorepo, where it was born:
+    # programs look for them there (the session's copies for users drop this line), so they do not
+    # follow this repository's paths.
     note = f"Generated by brand/tools/theme.py from {Path(template).name} and brand/palette.json; do not edit."
     note = {"#": f"# {note}", "<!--": f"<!-- {note} -->"}.get(comment, f"/* {note} */")
     first, _, rest = text.partition("\n")
     return f"{first}\n{note}\n{rest}"
 
 
-def report(errors: list, stale: list, run: str = "python3 brand/tools/theme.py") -> int:
+def report(errors: list, stale: list, run: str = "python3 tools/theme.py") -> int:
     for e in errors:
         print(f"theme: {e}", file=sys.stderr)
     for s in stale:
@@ -332,17 +367,17 @@ def report(errors: list, stale: list, run: str = "python3 brand/tools/theme.py")
 
 
 def parse(argv: list):
-    """(check, targets file or None), or None when the arguments are not understood."""
-    check, source, rest = False, None, list(argv)
+    """(check, targets file or None, consumer), or None when the arguments are not understood."""
+    check, source, consumer, rest = False, None, False, list(argv)
     while rest:
         arg = rest.pop(0)
         if arg == "--check" and not check:
             check = True
-        elif arg == "--targets" and source is None and rest and rest[0]:
-            source = rest.pop(0)
+        elif arg in ("--targets", "--consumer") and source is None and rest and rest[0]:
+            source, consumer = rest.pop(0), arg == "--consumer"
         else:
             return None
-    return check, source
+    return check, source, consumer
 
 
 def read_json(path: Path, errors: list):
@@ -356,10 +391,15 @@ def read_json(path: Path, errors: list):
 def main() -> int:
     args = parse(sys.argv[1:])
     if args is None:
-        print("usage: theme.py [--check] [--targets FILE]", file=sys.stderr)
+        print("usage: theme.py [--check] [--targets FILE | --consumer FILE]", file=sys.stderr)
         return 2
-    check, source = args
-    run = "python3 brand/tools/theme.py" + (f" --targets {source}" if source else "")
+    check, source, alone = args
+    # A consumer's paths are the working directory's; in Chamarel they are its root's.
+    base = Path() if alone else ROOT
+    if alone:
+        run = f"python3 {shlex.quote(sys.argv[0])} --consumer {shlex.quote(source)}"
+    else:
+        run = "python3 tools/theme.py" + (f" --targets {source}" if source else "")
     errors = []
     palette = read_json(PALETTE, errors)
     if errors:
@@ -367,7 +407,7 @@ def main() -> int:
     check_form(palette, errors)
     extra = []
     if source is not None and not errors:
-        consumer = read_json(ROOT / source, errors)
+        consumer = read_json(base / source, errors)
         if consumer is not None:
             if not (isinstance(consumer, dict) and isinstance(consumer.get("targets"), list)):
                 errors.append(f"{source}: targets: missing or not a list")
@@ -384,7 +424,8 @@ def main() -> int:
             errors.append(f"brand/{name}: {value!r} is not #RRGGBB")
 
     roles = {v: resolve_roles(palette, v, errors) for v in palette["variants"]}
-    check_shape(palette, roles, palette["targets"] + extra, errors)
+    own = [] if alone else palette["targets"]
+    check_shape(palette, roles, own + extra, errors)
     given = read_given(palette, roles, errors)
     if errors:
         return report(errors, [])  # nothing below can be computed from a broken palette
@@ -392,9 +433,9 @@ def main() -> int:
     # (used, drawn) per side: the palette's own templates, then the consumer's.
     sides = [({v: set() for v in roles}, {v: {} for v in roles}) for _ in range(2)]
     outputs = []
-    for side, targets in ((sides[0], palette["targets"]), (sides[1], extra)):
+    for side, targets in ((sides[0], own), (sides[1], extra)):
         for t in targets:
-            template, output, variant = ROOT / t["template"], ROOT / t["output"], t["variant"]
+            template, output, variant = base / t["template"], base / t["output"], t["variant"]
             if not template.is_file():
                 errors.append(f"targets: {t['template']} does not exist")
                 continue
@@ -402,10 +443,10 @@ def main() -> int:
             outputs.append((t["output"], output, stamp(text, t["template"], t["comment"])))
     used = {v: sides[0][0][v] | sides[1][0][v] for v in roles}
     drawn = {v: {**sides[1][1][v], **sides[0][1][v]} for v in roles}
-    check_given(given, sides[0], sides[1] if source is not None else None, source, errors)
-    check_pairs(palette, roles, drawn, given, errors)
+    check_given(given, None if alone else sides[0], sides[1] if source is not None else None, source, errors)
+    check_pairs(palette, roles, drawn, given, errors, whole=not alone)
     check_ansi(roles, errors)
-    for variant, names in roles.items():
+    for variant, names in roles.items() if not alone else ():
         for name in sorted(set(names) - used[variant] - given[variant]):
             errors.append(f"{variant}/{name}: role used by no template; remove it or use it")
 

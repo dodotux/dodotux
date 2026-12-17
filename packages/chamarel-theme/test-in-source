@@ -1,0 +1,3 @@
+# The package test is the release's own: theme/test.sh, run after install with theme/ at /pkg
+# (packages/build.sh).
+theme

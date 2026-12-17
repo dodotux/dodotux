@@ -7,8 +7,8 @@
 #     naming mm, no newline at the end), bb (test-with "cc" and a tab), cc, mm, dd (brand.list
 #     names svg/x.svg) and ll (a link packages/ll/patches to ll-src/patches, written with ., .. and
 #     an empty part) - test-with leads against the order of the names, so a package two steps away
-#     takes a second pass - and a palette whose outputs lie in aa and bb, its targets file one in cc
-#     (the theme writes into aa, bb and cc), against a stand-in gh that answers runs from a file through jq, as gh -q
+#     takes a second pass - and a copy of Chamarel's palette whose own targets name only a file outside
+#     packages/, its targets file here outputs in aa, bb and cc (the theme writes into aa, bb and cc), against a stand-in gh that answers runs from a file through jq, as gh -q
 #     does;
 #   - packages/ci-check-taken.sh on a directory like the one packages/build.sh leaves.
 #
@@ -59,7 +59,7 @@ fresh() {
 		packages/watch.sh packages/watch-build.sh packages/test-zz.sh \
 		packages/aa/f packages/bb/f packages/cc/f packages/mm/f packages/dd/f packages/ll/f \
 		ll-src/patches/0001.patch labwc/tools/probe.c labwc/README \
-		brand/svg/x.svg brand/png/y.png brand/palette.json brand/theme-targets.json brand/tools/theme.py \
+		brand/svg/x.svg brand/png/y.png brand/chamarel/palette.json brand/theme-targets.json brand/chamarel/tools/theme.py \
 		site/index.html docs/d.md apt/release.sh tools/t.sh .githooks/pre-commit \
 		.github/workflows/packages.yml .github/workflows/lint.yml \
 		README.md CONTRIBUTING.md AUTHORS LICENSE .gitignore .shellcheckrc checks.conf; do
@@ -68,8 +68,8 @@ fresh() {
 	printf '# mm is not one of them\nbb' >"$r/packages/aa/test-with"
 	printf 'cc\t\n' >"$r/packages/bb/test-with"
 	printf 'svg/x.svg\n' >"$r/packages/dd/brand.list"
-	printf '%s\n' '{ "targets": [ { "output": "packages/aa/f" }, { "output": "packages/bb/f" } ] }' >"$r/brand/palette.json"
-	printf '%s\n' '{ "targets": [ { "output": "packages/cc/f" } ] }' >"$r/brand/theme-targets.json"
+	printf '%s\n' '{ "targets": [ { "output": "theme/frames-light" } ] }' >"$r/brand/chamarel/palette.json"
+	printf '%s\n' '{ "targets": [ { "output": "packages/aa/f" }, { "output": "packages/bb/f" }, { "output": "packages/cc/f" } ] }' >"$r/brand/theme-targets.json"
 	ln -s ./..//../ll-src/patches "$r/packages/ll/patches"
 	g add -A && g commit -q -m base
 	base0=$(g rev-parse HEAD)
@@ -169,8 +169,8 @@ change brand/svg/x.svg
 runs 7 "$base0" push 1 success
 plan "a link to a brand file another package lists: a change there builds both" push 7 " dd mm " " "
 fresh
-linkbase packages/mm/p.json ../../brand/palette.json
-jchange brand/palette.json
+linkbase packages/mm/p.json ../../brand/chamarel/palette.json
+jchange brand/chamarel/palette.json
 runs 7 "$base0" push 1 success
 plan "a link to the palette: a change of it builds that package and those the theme writes into" push 7 " aa bb cc mm " " "
 fresh
@@ -279,52 +279,56 @@ for into in packages/build.sh packages/ci-take-artifacts.sh packages/ci-plan.sh 
 done
 
 echo "== the theme: the packages it writes into"
-for into in brand/palette.json brand/theme-targets.json; do
+for into in brand/chamarel/palette.json brand/theme-targets.json; do
 	fresh
 	jchange "$into"
 	runs 7 "$base0" push 1 success
 	plan "$into changed: the packages the theme writes into build, no other" push 7 " aa bb cc " " " "it writes into aa bb cc"
 done
 fresh
-change brand/tools/theme.py
+change brand/chamarel/tools/theme.py
 runs 7 "$base0" push 1 success
-plan "brand/tools/theme.py changed: the packages the theme writes into build, no other" push 7 " aa bb cc " " "
+plan "brand/chamarel/tools/theme.py changed: the packages the theme writes into build, no other" push 7 " aa bb cc " " "
 fresh
-printf 'palette.json\n' >"$r/packages/dd/brand.list" && g add -A && g commit -q -m list && base0=$(g rev-parse HEAD)
-jchange brand/palette.json
+rewrite brand/chamarel/palette.json '{ "targets": [ { "output": "site/theme.css" } ] }'
+runs 7 "$base0" push 1 success
+plan "the palette's own targets are Chamarel's: not read, only the packages of brand/theme-targets.json build" push 7 " aa bb cc " " "
+fresh
+printf 'chamarel/palette.json\n' >"$r/packages/dd/brand.list" && g add -A && g commit -q -m list && base0=$(g rev-parse HEAD)
+jchange brand/chamarel/palette.json
 runs 7 "$base0" push 1 success
 plan "a palette a brand.list names builds that package too" push 7 " aa bb cc dd " " "
 fresh
 printf 'raise SystemExit(3)\n' >"$r/json.py" && g add -A && g commit -q -m json && base0=$(g rev-parse HEAD)
-jchange brand/palette.json
+jchange brand/chamarel/palette.json
 runs 7 "$base0" push 1 success
 plan "a json.py at the top of the repository is not what reads the theme" push 7 " aa bb cc " " "
 fresh
-change brand/palette.json
+change brand/theme-targets.json
 runs 7 "$base0" push 1 success
-plan "a palette that is no JSON: every package builds, and says why" push "" all " " "the outputs of the theme cannot be read"
+plan "a targets file that is no JSON: every package builds, and says why" push "" all " " "the outputs of the theme cannot be read"
 fresh
 rewrite brand/theme-targets.json '{ "list": [] }'
 runs 7 "$base0" push 1 success
 plan "a targets file without targets: every package builds" push "" all " " "the outputs of the theme cannot be read"
 fresh
-rewrite brand/palette.json '{ "targets": [ { "output": 7 } ] }'
+rewrite brand/theme-targets.json '{ "targets": [ { "output": 7 } ] }'
 runs 7 "$base0" push 1 success
 plan "an output that is no path: every package builds" push "" all " " "the outputs of the theme cannot be read"
 fresh
-rewrite brand/palette.json '{ "targets": [ { "output": "site/theme.css" } ] }'
+rewrite brand/theme-targets.json '{ "targets": [ { "output": "site/theme.css" } ] }'
 runs 7 "$base0" push 1 success
 plan "an output outside packages/: every package builds, and names it" push "" all " " "the theme writes site/theme.css, outside packages/"
 fresh
-rewrite brand/palette.json '{ "targets": [ { "output": "packages/zz/f" } ] }'
+rewrite brand/theme-targets.json '{ "targets": [ { "output": "packages/zz/f" } ] }'
 runs 7 "$base0" push 1 success
 plan "an output in no package: every package builds, and names it" push "" all " " "packages/zz is no package"
 fresh
-rewrite brand/palette.json '{ "targets": [] }' && rewrite brand/theme-targets.json '{ "targets": [] }'
+rewrite brand/theme-targets.json '{ "targets": [] }'
 runs 7 "$base0" push 1 success
 plan "a theme without outputs: every package builds" push "" all " " "the theme lists no output"
 fresh
-jchange brand/palette.json
+jchange brand/chamarel/palette.json
 runs 7 "$base0" push 1 success
 only "$work/nopy" git basename dirname tr head timeout jq sh sed
 ln -sf "$work/bin/gh" "$work/nopy/gh"

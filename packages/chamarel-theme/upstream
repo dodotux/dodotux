@@ -1,0 +1,6 @@
+# The release of Chamarel (github.com/dodotux/chamarel) this package builds: its release file and
+# sha256, fetched and checked by packages/build.sh before the build. The chamarel line of
+# packages/chamarel-icon-theme/components names the same file; tools/chamarel-bump.sh brings a new
+# release into both, with the copy of its palette and tool in brand/chamarel/ (tools/check-chamarel.sh).
+url https://github.com/dodotux/chamarel/releases/download/v0.4.1/chamarel-0.4.1.tar.gz
+sha256 ac8ccc91ad59b6a3b166a2168396e978a66e9229543fe1c2c082df1b106c9b43

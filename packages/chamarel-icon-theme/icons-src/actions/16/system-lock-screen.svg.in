@@ -1,7 +1,0 @@
-<!-- SPDX-License-Identifier: GPL-2.0-or-later. Copyright (C) 2026 The Dodotux authors -->
-<svg width="16" height="16" version="1.1" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
- <!-- The lock button of the session: a dark symbol on a light circle, clear on the dark menu. -->
- <circle cx="8" cy="8" r="7.5" fill="@@session-button@@"/>
- <path d="M5.6 7V5.6a2.4 2.4 0 0 1 4.8 0V7" fill="none" stroke="@@session-symbol@@" stroke-width="1.3"/>
- <rect x="4.4" y="7" width="7.2" height="5" rx="1.1" fill="@@session-symbol@@"/>
-</svg>

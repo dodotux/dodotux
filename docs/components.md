@@ -4,7 +4,9 @@ How a component of ours is laid out, so that any distribution can build it while
 Debian. The component and its packaging stay apart: we develop it and package it for Debian, and
 another distribution can package it on its own from a release tag, without our `debian/` directory.
 
-This is for what we write: the `dodo-*` and `chamarel-*` components and the compositor. Rebuilds
+This is for what we write: the `dodo-*` components and the compositor; Chamarel follows it in its own
+repository ([dodotux/chamarel](https://github.com/dodotux/chamarel)), and its packages here are built
+from its releases. Rebuilds
 of other projects' Debian packages (labwc, xfce4-panel and the rest) are packaging, not ours to lay
 out, and stay as they are (a `series` of patches, see [packages/README.md](../packages/README.md)).
 
@@ -49,6 +51,6 @@ out, and stay as they are (a `series` of patches, see [packages/README.md](../pa
 ## In what order
 
 The first one laid out this way from the start is `dodo-keyboard` (`packages/dodo-keyboard`).
-Components move to this layout one at a time, as each one is next worked on: Chamarel, then the
+Components move to this layout one at a time, as each one is next worked on: Chamarel (done, December 2026: its own repository), then the
 compositor, then `dodo-session`. Until then a component may still install from `debian/install`;
 this page says where it is going.

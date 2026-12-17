@@ -9,15 +9,16 @@
 # package and apt/release.sh, which releases the packages of one run, works as before.
 # The inputs of a package, which build it again:
 #   - its directory packages/<package>/, and wherever a link in it leads (packages/labwc/patches is
-#     labwc/patches; the path still counts as itself too: a link to brand/palette.json builds
-#     everything);
+#     labwc/patches; the path still counts as itself too: a link to brand/chamarel/palette.json counts
+#     as the palette);
 #   - the files of brand/ that its brand.list names (packages/brand-list.sh, as build.sh reads it).
 # A package that does not build but whose test-with names a package that builds, or is tested again,
 # however deep, is tested again: its bytes are taken as above and only its install test runs
 # (packages/build.sh --test-only), with the new bytes of the others it is installed with.
-# The palette (brand/palette.json), its targets in this monorepo (brand/theme-targets.json) and the
-# theme tool (brand/tools/theme.py) build the packages the theme writes into: the package of each
-# output either file lists, read from the commit built. Outputs are generated and committed with the
+# The copy of Chamarel's release (brand/chamarel/: its palette and theme tool) and this monorepo's
+# targets of the palette (brand/theme-targets.json) build the packages the theme writes into: the
+# package of each output brand/theme-targets.json lists, read from the commit built (the palette's own
+# targets are Chamarel's, built in its release, and name no file here). Outputs are generated and committed with the
 # change (the hooks refuse a stale one, and packages/build.sh checks the theme before any build), so
 # no other package takes anything of them. A list that cannot be read, an output outside packages/
 # or in no package builds every package.
@@ -224,7 +225,7 @@ while IFS= read -r f; do
 	case $f in
 	# Into the packages the theme writes into (below, once).
 	# A brand.list may name the palette or its targets too.
-	brand/palette.json | brand/theme-targets.json | brand/tools/theme.py) theme="$theme $f"; listed "$f" ;;
+	brand/chamarel/* | brand/theme-targets.json) theme="$theme $f"; listed "$f" ;;
 	# Into every build.
 	packages/build.sh | packages/ci-*.sh | .github/workflows/packages.yml | brand/tools/*)
 		everything "$f changed: it goes into every build" ;;
@@ -249,10 +250,10 @@ EOF
 # The packages the theme writes into, when the palette, its targets or the tool changed.
 if [ -n "$theme" ]; then
 	command -v python3 >/dev/null 2>&1 || everything "${theme# } changed, and python3 is missing to read where the theme writes"
-	# One output a line, from both lists of the commit built; a list that is not one fails. -I: no
+	# One output a line, from the targets of the commit built; a list that is not one fails. -I: no
 	# module is taken from the repository or the environment.
 	outs=$(python3 -I -c 'import json, subprocess, sys
-for j in ("brand/palette.json", "brand/theme-targets.json"):
+for j in ("brand/theme-targets.json",):
     blob = subprocess.run(["git", "cat-file", "blob", sys.argv[1] + ":" + j], capture_output=True, check=True).stdout
     for t in json.loads(blob)["targets"]:
         o = t["output"]

@@ -1,3 +1,13 @@
+chamarel-icon-theme (0.4.1-1) unstable; urgency=medium
+
+  * Built from the release of Chamarel, from its own repository
+    (https://github.com/dodotux/chamarel): chamarel 0.4.1, with kora
+    2.0.6 and tela 2026-07-07.
+    The same icons, byte for byte; the version follows Chamarel's. The
+    package test is the release's own (icons/test.sh).
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Thu, 17 Dec 2026 21:53:41 +0400
+
 chamarel-icon-theme (0.1.3-1) unstable; urgency=medium
 
   * The theme is put together by its own meson install (options kora and

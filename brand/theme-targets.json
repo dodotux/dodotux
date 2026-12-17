@@ -1,5 +1,5 @@
 {
-  "about": "The targets of brand/palette.json's roles outside Chamarel: programs of this monorepo whose colours come from the palette. Checked and written with the palette's own by brand/tools/theme.py --targets brand/theme-targets.json; what only these templates draw is listed in the palette's \"given\".",
+  "about": "The targets of Chamarel's palette roles in this monorepo: programs whose colours come from the palette. Checked and written by brand/chamarel/tools/theme.py --consumer brand/theme-targets.json, run from the top of the repository; what only these templates draw is listed in the palette's \"given\".",
   "targets": [
     { "template": "packages/dodo-theme/waybar/style.css.in",  "output": "packages/dodo-theme/waybar/style.css",  "variant": "light", "comment": "/* */" },
     { "template": "packages/dodo-theme/xfce4-terminal/xfce4-terminal.xml.in", "output": "packages/dodo-theme/xfce4-terminal/xfce4-terminal.xml", "variant": "night", "comment": "<!--" },

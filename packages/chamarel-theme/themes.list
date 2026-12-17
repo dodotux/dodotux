@@ -1,8 +1,0 @@
-# The Chamarel themes and the layers they are built from, read by themes.sh at package build.
-# apps: GTK applications and labwc window frames. shell: the panels, the Applications menu, labwc
-# menus and OSDs. Each layer comes in the palette variants light and night (brand/palette.json).
-# Chamarel-Night also wants color-scheme prefer-dark, for libadwaita applications.
-# theme           apps   shell
-Chamarel         light  night
-Chamarel-Night   night  night
-Chamarel-Day     light  light

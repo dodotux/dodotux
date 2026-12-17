@@ -11,5 +11,8 @@ execute_before_dh_auto_configure:
 	[ -n "$$v" ] && [ "$$v" = "$(DEB_VERSION_UPSTREAM)" ] || \
 		{ echo "meson.build has version '$$v', debian/changelog $(DEB_VERSION_UPSTREAM)" >&2; exit 1; }
 
-# The theme's own meson build installs it (meson install into debian/tmp); each theme directory is
-# split between the two packages by their .install files: the GTK parts and the labwc part.
+# Chamarel's own meson build installs the themes (meson install into debian/tmp); each theme directory
+# is split between the two packages by their .install files: the GTK parts and the labwc part. The
+# release holds the icon theme too: that is chamarel-icon-theme's, built there with Kora and Tela.
+override_dh_auto_configure:
+	dh_auto_configure -- -Dicons=false

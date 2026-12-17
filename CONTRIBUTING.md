@@ -39,8 +39,10 @@ it); shellcheck over every script (it needs shellcheck); and the check core as i
 monorepo's own part (`.githooks/pre-commit-repo`) then checks that every file of our own packages is
 named in `packages/file-kinds` with its kind (`tools/check-file-kinds.sh`,
 [docs/settings.md](docs/settings.md)). Both run the tests that take seconds on a snapshot of what is
-being committed: the theme check when `brand/` or `packages/` change (with the contrast of the role
-pairs in `brand/palette.json`), the tests of the theme tool when `brand/tools/` changes, the hook tests
+being committed: the theme check when `brand/` or `packages/` change (Chamarel's tool from
+`brand/chamarel/` on this repository's targets, with the contrast of the palette's pairs), the check of
+that copy against Chamarel's release when it or the release the `chamarel-*` packages build changes
+(`tools/check-chamarel.sh`, which downloads the release), the hook tests
 when `.githooks/` or `tools/` change, the tests of each tool of the core and of the file-kind check when
 they change; and the archive tests (`apt/test.sh`, docker, a few minutes) when the paths `apt.yml`
 watches on pull requests change (`apt/`, `packages/build.sh` and `packages/brand-list.sh`, the keyring
@@ -116,7 +118,8 @@ private tools. The hooks refuse any staged line or commit message that contains 
   any distribution on its own, it ships as `chamarel-*` packages that the `dodo-*` ones depend on.
 - **Settings** of our own components live in GSettings; what our packages ship is listed by kind
   ([docs/settings.md](docs/settings.md)).
-- **Generated files** are regenerated from their tools in `brand/tools/`, never edited by hand.
+- **Generated files** are regenerated from their tools in `brand/tools/` and `brand/chamarel/tools/`,
+  never edited by hand.
 - **Shell scripts** follow [docs/shell.md](docs/shell.md); a new test is proven check by check: each
   check is made to fail once by a needle of its own (rule 33).
 - **Configs ship as Debian packages**, so `apt upgrade` updates them. No `git clone` installers.
