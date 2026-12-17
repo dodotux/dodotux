@@ -106,12 +106,13 @@ for n in kora tela; do
 done
 sign=$(grep -m 1 '^ -- ' packages/chamarel-theme/debian/changelog) sign=${sign%%>*}
 when=$(date -R)
-entry() { # <package> <line>: a new entry on top of the package's changelog
+entry() { # <package> <text, lines of up to 74 characters>: a new entry on top of the package's changelog
 	{ printf '%s (%s-1) unstable; urgency=medium\n\n  * %s\n\n%s>  %s\n\n' "$1" "$ver" "$2" "$sign" "$when"
 		cat "packages/$1/debian/changelog"; } >"$work/new/$1.changelog"
 }
 entry chamarel-theme "Chamarel $ver: https://github.com/$repo/releases/tag/v$ver"
-entry chamarel-icon-theme "Chamarel $ver, from ${parts}chamarel $ver: https://github.com/$repo/releases/tag/v$ver"
+entry chamarel-icon-theme "Chamarel $ver: https://github.com/$repo/releases/tag/v$ver
+    built with ${parts}chamarel $ver."
 
 # In place, then the targets written again; a palette they refuse puts every file back.
 cp "$work/new/upstream" "$up"

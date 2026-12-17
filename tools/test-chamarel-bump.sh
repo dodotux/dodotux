@@ -139,12 +139,14 @@ grep -qx "# the release" "$d/packages/chamarel-theme/upstream" && r=0 || r=1
 holds "the pin keeps its comments" "$r"
 [ "$(cat "$d/packages/chamarel-icon-theme/components")" = "$(printf "# our header\nkora 2.0.7 https://example.org/kora/v2.0.7.tar.gz 3333333333333333333333333333333333333333333333333333333333333333\ntela 2026-07-07 https://example.org/tela/2026-07-07.tar.gz %064d\nchamarel 0.4.2 %s %s" 2 "$new" "$sum")" ] && r=0 || r=1
 holds "components: our header, the release's kora and tela, the chamarel line" "$r"
-(for p in chamarel-theme chamarel-icon-theme; do head -n 1 "$d/packages/$p/debian/changelog" | grep -qx "$p (0.4.2-1) unstable; urgency=medium" && sed -n 5p "$d/packages/$p/debian/changelog" | grep -q "^ -- Maint <m@example.org>  " || exit 1; done) && r=0 || r=1
+(for p in chamarel-theme chamarel-icon-theme; do head -n 1 "$d/packages/$p/debian/changelog" | grep -qx "$p (0.4.2-1) unstable; urgency=medium" && grep -m 1 "^ -- " "$d/packages/$p/debian/changelog" | grep -q "^ -- Maint <m@example.org>  " || exit 1; done) && r=0 || r=1
 holds "both changelogs start with 0.4.2-1, signed as before" "$r"
-sed -n 3p "$d/packages/chamarel-icon-theme/debian/changelog" | grep -q "kora 2.0.7, tela 2026-07-07, chamarel 0.4.2" && r=0 || r=1
-holds "the icon theme's entry names every component release" "$r"
+sed -n 4p "$d/packages/chamarel-icon-theme/debian/changelog" | grep -qx "    built with kora 2.0.7, tela 2026-07-07, chamarel 0.4.2." && r=0 || r=1
+holds "the icon theme's entry names every component release, on a line of its own" "$r"
 grep -qx "chamarel-theme (0.4.1-1) unstable; urgency=medium" "$d/packages/chamarel-theme/debian/changelog" && r=0 || r=1
 holds "the older entries stay below" "$r"
+(for p in chamarel-theme chamarel-icon-theme; do awk 'NR > 1 && /^[^ ]/ { exit } /^  / && length > 80 { bad = 1 } END { exit bad }' "$d/packages/$p/debian/changelog" || exit 1; done) && r=0 || r=1
+holds "no line of the new entries is longer than 80 characters" "$r"
 git -C "$work/ch" show v0.4.2:palette.json | cmp -s - "$d/brand/chamarel/palette.json" && git -C "$work/ch" show v0.4.2:tools/theme.py | cmp -s - "$d/brand/chamarel/tools/theme.py" && r=0 || r=1
 holds "the copy is the release's palette and tool" "$r"
 grep -qF "no output of brand/theme-targets.json changed" "$work/out" && r=0 || r=1
