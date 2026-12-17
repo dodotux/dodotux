@@ -233,6 +233,20 @@ tag c/kora v2.0
 check "a new release of a component" upstream 1 "upstream comp:kora v1.0 v2.0"
 tag r/rel v1.1
 check "a new release of the files of a binary package" upstream 1 "upstream rel v1.0 v1.1"
+# An upstream and a component given as a file attached to a release (as Chamarel's packages take it),
+# not as the archive of a tag.
+mk "$r/packages/up/upstream" "url https://github.com/up/up/releases/download/v1.0/up-1.0.tar.gz
+sha256 0000000000000000000000000000000000000000000000000000000000000000"
+tag up/up v1.1
+check "a new release of an upstream taken as a release file" upstream 1 "upstream up v1.0 v1.1"
+mk "$r/packages/up/upstream" "url https://github.com/up/up/archive/refs/tags/v1.0.tar.gz
+sha256 0000000000000000000000000000000000000000000000000000000000000000"
+mk "$r/packages/comp/components" "# name version url sha256
+kora 1.0 https://github.com/c/kora/releases/download/v1.0/kora-1.0.tar.gz 0000000000000000000000000000000000000000000000000000000000000000"
+tag c/kora v2.0
+check "a new release of a component taken as a release file" upstream 1 "upstream comp:kora v1.0 v2.0"
+mk "$r/packages/comp/components" "# name version url sha256
+kora 1.0 https://github.com/c/kora/archive/refs/tags/v1.0.tar.gz 0000000000000000000000000000000000000000000000000000000000000000"
 mk "$r/packages/rel/binary" "$(printf '%s\n' "$rel_binary" | sed '/^arm64/s,/v1\.0/,/v0.9/,')"
 check "binary: lines of two tags: refused" upstream 2 ""
 mk "$r/packages/rel/binary" "$(printf '%s\n' "$rel_binary" | sed '/^arm64/s,/r/rel/,/r/other/,')"
