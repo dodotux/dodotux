@@ -120,6 +120,8 @@ rm -r "$t/tools" && ln -s "$src/tools" "$t/tools"
 copyexpect "a core directory committed as a link to the source's: refused" 1 "tools/check-text.sh is pinned and not in the commit"
 chmod -x "$t/.githooks/pre-commit"
 copyexpect "a hook committed without its mode: refused, both modes named" 1 ".githooks/pre-commit in $t has the mode 100644, the core's"
+printf '%s' "$(cat "$t/.core/source")" >"$work/no-newline" && cp "$work/no-newline" "$t/.core/source"
+copyexpect "a copy's .core/source without its last newline: refused, not read short" 1 ".core/source does not end with a newline"
 rm "$t/checks.conf" && ln -s "$work/nowhere" "$t/checks.conf"
 copyexpect "a copy's checks.conf committed as a link: refused" 1 "checks.conf is not a plain file in its commit"
 cp "$t/.core/source" "$work/pin-outside" && rm "$t/.core/source" && ln -s "$work/pin-outside" "$t/.core/source"
@@ -186,6 +188,10 @@ grep -v ' tools/needles.py$' "$work/source" >"$t/.core/source"
 check
 if [ "$rc" = 1 ] && said "tools/needles.py is in tools/core-files and not pinned"; then ok "a file listed and not pinned: refused"
 else bad "a file listed and not pinned: refused (exit $rc): $out"; fi
+printf '%s' "$(cat "$work/source")" >"$t/.core/source"
+check
+if [ "$rc" = 1 ] && said ".core/source does not end with a newline"; then ok "a pin without its last newline: refused, not read short"
+else bad "a pin without its last newline: refused, not read short (exit $rc): $out"; fi
 sed '1s/.*/source nothing/' "$work/source" >"$t/.core/source"
 check
 if [ "$rc" = 1 ] && said "does not start with 'source <commit>'"; then ok "a pin without its commit: refused"

@@ -105,11 +105,12 @@ refs/tags/?*)
 	echo "ci-forbidden-words: the name of the pushed tag"
 	text --message "$tagtext" && rc=0 || rc=$?
 	case $rc in 0) ;; 1) found=1 ;; *) die "could not check the name of the pushed tag (exit $rc)" ;; esac
-	obj=$DODOTUX_REF
+	# From here on the tag is its object's id: nothing below can print its name.
+	obj=$(git rev-parse -q --verify "$DODOTUX_REF") || die "cannot read the pushed tag (fetched?)"
 	type=$(git cat-file -t "$obj" 2>/dev/null) || die "cannot read the pushed tag (fetched?)"
 	while [ "$type" = tag ]; do
 		git cat-file tag "$obj" >"$tagtext" || die "cannot read the tag $obj"
-		echo "ci-forbidden-words: the text of the tag $(git rev-parse "$obj")"
+		echo "ci-forbidden-words: the text of the tag $obj"
 		text --message "$tagtext" && rc=0 || rc=$?
 		case $rc in 0) ;; 1) found=1 ;; *) die "could not check the text of the tag $obj (exit $rc)" ;; esac
 		obj=$(sed -n '1s/^object //p' "$tagtext")

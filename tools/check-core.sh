@@ -73,6 +73,8 @@ if [ -n "$copy" ]; then
 	[ -n "$cs" ] || { bad "$copy has no .core/source in its commit: its copy of the core is not pinned"; exit 1; }
 	case $cs in 100644\ blob\ *) ;; *) bad "$copy/.core/source is not a plain file in its commit (mode ${cs%% *})"; exit 1 ;; esac
 	git -C "$copy" cat-file blob "${cs##* }" >"$work/source" || die "cannot read .core/source in the commit of $copy"
+	# A last line without its newline would be listed by cut and never read by read: refused whole.
+	[ -z "$(tail -c 1 "$work/source")" ] || { bad "$copy/.core/source does not end with a newline"; exit 1; }
 	head -n 1 "$work/source" >"$work/head"
 	pin=$(sed -n 's/^source \([0-9a-f]\{40\}\([0-9a-f]\{24\}\)\{0,1\}\)$/\1/p' "$work/head")
 	[ -n "$pin" ] || { bad "$copy/.core/source does not start with 'source <commit>'"; exit 1; }
@@ -138,6 +140,7 @@ if [ "$source" = yes ]; then
 	[ ! -e .core/source ] || bad ".core/source is in the source of the core: the source pins nothing"
 else
 	[ -f .core/source ] || { bad "no .core/source: this repository's copy of the core is not pinned (tools/sync-core.sh)"; exit 1; }
+	[ -z "$(tail -c 1 .core/source)" ] || { bad ".core/source does not end with a newline (tools/sync-core.sh writes it whole)"; exit 1; }
 	head -n 1 .core/source >"$work/head"
 	pin=$(sed -n 's/^source \([0-9a-f]\{40\}\([0-9a-f]\{24\}\)\{0,1\}\)$/\1/p' "$work/head")
 	[ -n "$pin" ] || bad ".core/source does not start with 'source <commit>'"
