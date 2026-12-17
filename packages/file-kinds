@@ -29,6 +29,7 @@ packages/chamarel-theme/debian/control                                          
 packages/chamarel-theme/debian/copyright                                                packaging
 packages/chamarel-theme/debian/rules                                                    packaging
 packages/chamarel-theme/debian/source/format                                            packaging
+packages/chamarel-theme/debian/source/lintian-overrides                                 packaging
 packages/chamarel-theme/test-in-source                                                  build
 packages/chamarel-theme/test-with                                                       build
 packages/chamarel-theme/upstream                                                        build

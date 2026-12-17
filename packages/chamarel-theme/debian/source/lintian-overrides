@@ -1,0 +1,3 @@
+# Until 0.3.2 the themes were built in this repository as a native package; since 0.4.1-1 they come
+# from Chamarel's release, as a non-native one. The changelog keeps the native entries as they were.
+odd-historical-debian-changelog-version 0.3.2 (for non-native) [debian/changelog:*]
