@@ -211,6 +211,9 @@ for rev in 'HEAD^{tree}' "HEAD..HEAD^{tree}" --all; do
 done
 out=$(sh tools/check-text.sh --commits HEAD..HEAD 2>&1) && rc=0 || rc=$?
 if [ "$rc" = 0 ]; then ok "--commits of an empty range: clean"; else bad "--commits of an empty range: clean (exit $rc): $out"; fi
+out=$(sh tools/check-text.sh --commits ^HEAD 2>&1) && rc=0 || rc=$?
+if [ "$rc" = 2 ]; then ok "--commits with only commits to leave out: nothing to check (exit 2)"
+else bad "--commits with only commits to leave out: nothing to check (exit 2) (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
 # checks.conf is read after the word list: what checks-conf.sh says about a line passes the filter.
 cp checks.conf "$work/conf"
 printf 'cyrillic-allowed docs/zebrafinch/ x\n' >checks.conf

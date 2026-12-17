@@ -185,7 +185,10 @@ case ${1:-} in
 	[ "$#" -gt 0 ] || { echo "usage: tools/check-text.sh --commits REV..." >&2; exit 2; }
 	# Each end of every revision names a commit: git lists no commit of a tree or a blob and says
 	# nothing, which would pass as clean. An empty range (A..A) names commits and lists none: clean.
+	# Revisions that only leave commits out (^A) list none either: one must name what to check.
+	any=
 	for a in "$@"; do
+		case $a in ^*) ;; *) any=1 ;; esac
 		r=${a#^}
 		case $r in
 		-*) echo "check-text: --commits takes revisions, not options: $(shown "$a")" >&2; exit 2 ;;
@@ -199,6 +202,7 @@ case ${1:-} in
 				{ echo "check-text: $(shown "$a") names no commit: nothing was checked" >&2; exit 2; }
 		done
 	done
+	[ -n "$any" ] || { echo "check-text: --commits $(shown "$*") only leaves commits out: nothing was checked" >&2; exit 2; }
 	git rev-list --reverse "$@" >"$work/commits" || { echo "check-text: could not list the commits $*" >&2; exit 2; }
 	# A commit with no parent adds its whole tree: it is compared with the empty tree.
 	empty=$(git hash-object -t tree /dev/null) || { echo "check-text: git cannot name the empty tree" >&2; exit 2; }
