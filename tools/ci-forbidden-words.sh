@@ -106,8 +106,9 @@ refs/tags/?*)
 	text --message "$tagtext" && rc=0 || rc=$?
 	case $rc in 0) ;; 1) found=1 ;; *) die "could not check the name of the pushed tag (exit $rc)" ;; esac
 	# From here on the tag is its object's id: nothing below can print its name.
-	obj=$(git rev-parse -q --verify "$DODOTUX_REF") || die "cannot read the pushed tag (fetched?)"
-	type=$(git cat-file -t "$obj" 2>/dev/null) || die "cannot read the pushed tag (fetched?)"
+	if ! obj=$(git rev-parse -q --verify "$DODOTUX_REF") || ! type=$(git cat-file -t "$obj" 2>/dev/null); then
+		die "cannot read the pushed tag (fetched?)"
+	fi
 	while [ "$type" = tag ]; do
 		git cat-file tag "$obj" >"$tagtext" || die "cannot read the tag $obj"
 		echo "ci-forbidden-words: the text of the tag $obj"
