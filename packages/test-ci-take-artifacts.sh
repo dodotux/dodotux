@@ -187,6 +187,7 @@ fakedocker
 mkdir -p "$work/t/build/m1" "$work/t/build/yy" "$work/t/build/m2"
 : >"$work/t/build/m1/m1_1_test.deb" && : >"$work/t/build/yy/yy_1_test.deb" && : >"$work/t/build/m2/m2_1_test.deb"
 run "--test-only, docker standing in: the install test runs" 0 "" env PATH="$work/fake:$PATH" sh packages/build.sh --test-only m2
+if grep -q -- "-e PKG_TEST= " "$work/docker.log"; then ok "... an own package's test is not required of the container"; else bad "... an own package's test is not required of the container"; fi
 if grep -q dpkg-buildpackage "$work/docker.log"; then bad "... and no build is asked for"; else ok "... and no build is asked for"; fi
 if grep -q "installed, removed and purged" "$work/docker.log"; then ok "... only the install test"; else bad "... only the install test: $(head -c 300 "$work/docker.log")"; fi
 fresh
@@ -239,6 +240,7 @@ release_pkg() {
 release_pkg u1 upstream theme
 run "test-in-source: the release's test runs, its directory at /pkg" 0 "" env PATH="$work/fake:$PATH" sh packages/build.sh --test-only u1
 if grep -qx "pkg test: # the theme test" "$work/docker.log"; then ok "... the test of theme/ in the main orig"; else bad "... the test of theme/ in the main orig: $(grep '^pkg test' "$work/docker.log")"; fi
+if grep -q -- "-e PKG_TEST=required " "$work/docker.log"; then ok "... and the container is told the test must run"; else bad "... and the container is told the test must run"; fi
 release_pkg c1 components chamarel/icons
 run "test-in-source of a component: unpacked under its name" 0 "" env PATH="$work/fake:$PATH" sh packages/build.sh --test-only c1
 if grep -qx "pkg test: # the icons test" "$work/docker.log"; then ok "... the test of chamarel/icons/"; else bad "... the test of chamarel/icons/: $(grep '^pkg test' "$work/docker.log")"; fi

@@ -484,6 +484,9 @@ fi
 echo "--- install test"
 mkdir -p "$out/test"
 pkgdir=$dir
+# A test the release brings must run: the container is told, and refuses when /pkg holds none (a docker
+# that does not see the host's temporary directory would otherwise mount an empty one, and skip it).
+pkg_test=
 if [ -n "$in_source" ]; then
   # The orig tarballs of this build, unpacked as dpkg-source does: the main one at the top, each component
   # into the directory of its name. Outside build/: CI's artifacts carry no hidden files, and a test of a
@@ -505,6 +508,7 @@ if [ -n "$in_source" ]; then
     { mkdir "$src/$c" && tar xf "$f" -C "$src/$c" --strip-components=1; } || { echo "build.sh: could not unpack $f" >&2; exit 2; }
   done
   pkgdir="$src/$in_source"
+  pkg_test=required
   [ -f "$pkgdir/test.sh" ] || { echo "$dir/test-in-source: $in_source holds no test.sh in the source" >&2; exit 1; }
 fi
 # shellcheck disable=SC2086 # $sibs holds package names separated by spaces, split on purpose
@@ -515,7 +519,7 @@ dev=
 if docker run --rm --device /dev/udmabuf "$image" true >/dev/null 2>&1; then dev="--device /dev/udmabuf"; fi
 # shellcheck disable=SC2086 # $dev is empty or one option and its argument
 docker run --rm $dev -v "$out:/out:ro" -v "$pkgdir:/pkg:ro" -v "$out/test:/test-out" \
-  -v "$root/build:/sibs:ro" -e SIBS="$sibs" -e CI="${CI:-}" \
+  -v "$root/build:/sibs:ro" -e SIBS="$sibs" -e CI="${CI:-}" -e PKG_TEST="$pkg_test" \
   -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" "$image" sh -euc '
   export DEBIAN_FRONTEND=noninteractive
   debs=$(ls /out/*.deb | grep -v -- "-dbgsym_")
@@ -529,6 +533,9 @@ docker run --rm $dev -v "$out:/out:ro" -v "$pkgdir:/pkg:ro" -v "$out/test:/test-
     rc=0; sh -eu /pkg/test.sh || rc=$?
     chown -R "$HOST_UID:$HOST_GID" /test-out
     [ "$rc" = 0 ]
+  elif [ "$PKG_TEST" = required ]; then
+    echo "the test of the source is not at /pkg/test.sh in the container: docker did not see the directory it was given"
+    exit 1
   fi
   # The file a package diverts others to counts too: it has to go with the package.
   for n in $names; do dpkg-query -L "$n"; done | sed "s/^package diverts others to: //" | sort -u > /tmp/files
