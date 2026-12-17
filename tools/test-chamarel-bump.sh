@@ -1,0 +1,211 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+#
+# Tests tools/chamarel-bump.sh on throwaway repositories of its own: a Chamarel with tags v0.4.1 and
+# v0.4.2 (a bare repository, its tags asked by git ls-remote through CHAMAREL_GIT), and a Dodotux tree
+# taking 0.4.1 (the pin, the icon theme's components, both changelogs, brand/chamarel/ with this
+# repository's copy of theme.py, one target of a package dodo-x). gh and curl are stubs: gh answers
+# from the STUB_* variables, curl hands over the archive git made of a tag. Each case changes one thing
+# and wants the script's exit and text; a refusal must leave the tree as committed.
+#
+# Usage: tools/test-chamarel-bump.sh   exit 0 when every case behaves, 1 otherwise, 2 could not test
+set -eu
+export LC_ALL=C
+root=$(cd "$(dirname "$0")/.." && pwd)
+for t in git python3 sha256sum tar gzip; do
+	command -v "$t" >/dev/null || { echo "test-chamarel-bump: $t is missing: tested nothing" >&2; exit 2; }
+done
+[ -f "$root/brand/chamarel/tools/theme.py" ] || { echo "test-chamarel-bump: brand/chamarel/tools/theme.py is missing: tested nothing" >&2; exit 2; }
+work=$(mktemp -d "${TMPDIR:-/tmp}/test-chamarel-bump.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 130' INT TERM HUP
+failures=0
+# Nothing from the user's git configuration: an author for the commits, no signing, no hooks.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.org GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.org
+
+mkdir -p "$work/bin"
+cat >"$work/bin/gh" <<'EOF'
+#!/bin/sh
+# release view [<tag>] ...: the latest release's tag, or "<draft> <pre-release> <digest|none>" of <tag>.
+[ -z "${STUB_GH_FAIL:-}" ] || exit 1
+case $3 in
+-R) printf '%s\n' "$STUB_LATEST" ;;
+*) printf '%s\n' "$STUB_INFO" ;;
+esac
+EOF
+cat >"$work/bin/curl" <<'EOF'
+#!/bin/sh
+[ -z "${STUB_CURL_FAIL:-}" ] || exit 22
+out=
+while [ $# -gt 0 ]; do
+	case $1 in -o) out=$2; shift ;; esac
+	shift
+done
+cp "$STUB_ARCHIVE" "$out"
+EOF
+chmod +x "$work/bin/gh" "$work/bin/curl"
+
+palette() { # <fg colour> <about>: a palette whose one consumer target draws fg on bg
+	printf '{ "about": "%s", "brand": {}, "variants": { "light": { "fg": { "color": "%s" }, "bg": { "color": "#FFFFFF" } } },\n' "$2" "$1"
+	printf '  "pairs": { "light": [ ["fg", "bg", "text"] ] }, "targets": [], "given": { "light": ["fg", "bg"] } }\n'
+}
+
+# Chamarel: v0.4.1, then v0.4.2 with a new Kora and its own palette (fg $1), each an annotated tag;
+# the archive of v0.4.2 as GitHub makes it, its sum.
+chamarel() {
+	rm -rf "$work/ch" "$work/ch.git"
+	git init -q "$work/ch"
+	mkdir -p "$work/ch/tools" "$work/ch/icons"
+	cp "$root/brand/chamarel/tools/theme.py" "$work/ch/tools/"
+	palette '#101010' 0.4.1 >"$work/ch/palette.json"
+	printf '# releases\nkora 2.0.6 https://example.org/kora/v2.0.6.tar.gz %064d\ntela 2026-07-07 https://example.org/tela/2026-07-07.tar.gz %064d\n' 1 2 >"$work/ch/icons/components"
+	git -C "$work/ch" add -A && git -C "$work/ch" commit -q -m 0.4.1 && git -C "$work/ch" tag -a -m v0.4.1 v0.4.1
+	palette "$1" 0.4.2 >"$work/ch/palette.json"
+	sed -i 's/^kora 2.0.6 .*/kora 2.0.7 https:\/\/example.org\/kora\/v2.0.7.tar.gz 3333333333333333333333333333333333333333333333333333333333333333/' "$work/ch/icons/components"
+	git -C "$work/ch" commit -q -a -m 0.4.2 && git -C "$work/ch" tag -a -m v0.4.2 v0.4.2
+	git clone -q --bare "$work/ch" "$work/ch.git"
+	git -C "$work/ch" archive --format=tar.gz --prefix=chamarel-0.4.2/ v0.4.2 >"$work/archive.tar.gz"
+	sum=$(sha256sum "$work/archive.tar.gz") sum=${sum%% *}
+}
+
+# Dodotux at 0.4.1, committed, its one target fresh; the stubs answering for a whole v0.4.2.
+reset() {
+	chamarel "${1:-#101010}"
+	rm -rf "$work/d"
+	git init -q "$work/d"
+	d=$work/d
+	mkdir -p "$d/tools" "$d/brand/chamarel/tools" "$d/packages/chamarel-theme/debian" \
+		"$d/packages/chamarel-icon-theme/debian" "$d/packages/dodo-x"
+	cp "$root/tools/chamarel-bump.sh" "$root/tools/check-chamarel.sh" "$d/tools/"
+	git -C "$work/ch" show v0.4.1:palette.json >"$d/brand/chamarel/palette.json"
+	cp "$root/brand/chamarel/tools/theme.py" "$d/brand/chamarel/tools/"
+	u=https://github.com/dodotux/chamarel/releases/download/v0.4.1/chamarel-0.4.1.tar.gz
+	printf '# the release\nurl %s\nsha256 %064d\n' "$u" 9 >"$d/packages/chamarel-theme/upstream"
+	printf '# our header\nkora 2.0.6 https://example.org/kora/v2.0.6.tar.gz %064d\ntela 2026-07-07 https://example.org/tela/2026-07-07.tar.gz %064d\nchamarel 0.4.1 %s %064d\n' 1 2 "$u" 9 \
+		>"$d/packages/chamarel-icon-theme/components"
+	for p in chamarel-theme chamarel-icon-theme; do
+		printf '%s (0.4.1-1) unstable; urgency=medium\n\n  * Chamarel 0.4.1.\n\n -- Maint <m@example.org>  Thu, 17 Dec 2026 20:00:00 +0400\n' "$p" \
+			>"$d/packages/$p/debian/changelog"
+	done
+	printf '%s\n' '# a template' 'fg @@fg@@ on @@bg@@' >"$d/packages/dodo-x/a.in"
+	printf '%s\n' '{ "targets": [ { "template": "packages/dodo-x/a.in", "output": "packages/dodo-x/a", "variant": "light", "comment": "#" } ] }' \
+		>"$d/brand/theme-targets.json"
+	(cd "$d" && python3 brand/chamarel/tools/theme.py --consumer brand/theme-targets.json >/dev/null) ||
+		{ echo "test-chamarel-bump: the fixture's target does not build" >&2; exit 2; }
+	git -C "$d" add -A && git -C "$d" commit -q -m fixture
+	STUB_LATEST=v0.4.2 STUB_INFO="false false sha256:$sum" STUB_ARCHIVE=$work/archive.tar.gz
+	unset STUB_GH_FAIL STUB_CURL_FAIL
+	export STUB_LATEST STUB_INFO STUB_ARCHIVE
+}
+
+fail() {
+	echo "FAIL $1"
+	failures=$((failures + 1))
+}
+
+# Run the bump of <version> in the tree; its output in $work/out, its exit in $rc.
+bump() {
+	(cd "$d" && CHAMAREL_GIT="$work/ch.git" PATH="$work/bin:$PATH" sh tools/chamarel-bump.sh "$1") >"$work/out" 2>&1 && rc=0 || rc=$?
+}
+
+# <label> <version> <want exit> <text said> [<git status the case made>]: a refusal, which must leave
+# the tree as committed (or as the case left it).
+refused() {
+	bump "$2"
+	left=$(git -C "$d" status --porcelain)
+	if [ "$rc" = "$3" ] && grep -qF -- "$4" "$work/out" && [ "$left" = "${5:-}" ]; then
+		echo "PASS $1"
+	else
+		fail "$1 (exit $rc, wanted $3 with \"$4\"${left:+; the tree: $(printf '%s' "$left" | tr '\n' ' ')}): $(tail -n 2 "$work/out" | tr '\n' ' ')"
+	fi
+	reset
+}
+
+# <label> <exit of the claim's check>: one claim about a bump that went through.
+holds() {
+	if [ "$2" = 0 ]; then echo "PASS $1"; else fail "$1"; fi
+}
+
+reset
+bump 0.4.2
+new=https://github.com/dodotux/chamarel/releases/download/v0.4.2/chamarel-0.4.2.tar.gz
+[ "$rc" = 0 ] && r=0 || r=1
+holds "a whole release is brought (exit 0)" "$r"
+grep -qx "url $new" "$d/packages/chamarel-theme/upstream" && grep -qx "sha256 $sum" "$d/packages/chamarel-theme/upstream" && r=0 || r=1
+holds "the pin names the release file and its sum" "$r"
+grep -qx "# the release" "$d/packages/chamarel-theme/upstream" && r=0 || r=1
+holds "the pin keeps its comments" "$r"
+[ "$(cat "$d/packages/chamarel-icon-theme/components")" = "$(printf "# our header\nkora 2.0.7 https://example.org/kora/v2.0.7.tar.gz 3333333333333333333333333333333333333333333333333333333333333333\ntela 2026-07-07 https://example.org/tela/2026-07-07.tar.gz %064d\nchamarel 0.4.2 %s %s" 2 "$new" "$sum")" ] && r=0 || r=1
+holds "components: our header, the release's kora and tela, the chamarel line" "$r"
+(for p in chamarel-theme chamarel-icon-theme; do head -n 1 "$d/packages/$p/debian/changelog" | grep -qx "$p (0.4.2-1) unstable; urgency=medium" && sed -n 5p "$d/packages/$p/debian/changelog" | grep -q "^ -- Maint <m@example.org>  " || exit 1; done) && r=0 || r=1
+holds "both changelogs start with 0.4.2-1, signed as before" "$r"
+sed -n 3p "$d/packages/chamarel-icon-theme/debian/changelog" | grep -q "kora 2.0.7, tela 2026-07-07, chamarel 0.4.2" && r=0 || r=1
+holds "the icon theme's entry names every component release" "$r"
+grep -qx "chamarel-theme (0.4.1-1) unstable; urgency=medium" "$d/packages/chamarel-theme/debian/changelog" && r=0 || r=1
+holds "the older entries stay below" "$r"
+git -C "$work/ch" show v0.4.2:palette.json | cmp -s - "$d/brand/chamarel/palette.json" && git -C "$work/ch" show v0.4.2:tools/theme.py | cmp -s - "$d/brand/chamarel/tools/theme.py" && r=0 || r=1
+holds "the copy is the release's palette and tool" "$r"
+grep -qF "no output of brand/theme-targets.json changed" "$work/out" && r=0 || r=1
+holds "an unchanged output: no package named" "$r"
+(cd "$d" && STUB_ARCHIVE=$work/archive.tar.gz PATH="$work/bin:$PATH" sh tools/check-chamarel.sh) >"$work/check" 2>&1 && crc=0 || crc=$?
+[ "$crc" = 0 ] && r=0 || r=1
+holds "check-chamarel then passes" "$r"
+reset '#202020'
+bump 0.4.2
+[ "$rc" = 0 ] && grep -qF "changed outputs of: dodo-x: raise" "$work/out" && grep -qx "fg #202020 on #FFFFFF" "$d/packages/dodo-x/a" && r=0 || r=1
+holds "a palette that changes an output names its package" "$r"
+reset
+
+refused "an older version is refused" 0.4.0 1 "0.4.0 is older than 0.4.1"
+refused "the version taken now is refused" 0.4.1 1 "0.4.1 is the release taken now"
+refused "a word that is no version is refused" 'v0.4.2' 1 "'v0.4.2' is not a version"
+printf 'x\n' >>"$d/packages/dodo-x/a.in"
+refused "a tree with changes not committed is refused" 0.4.2 1 "has changes not committed" " M packages/dodo-x/a.in"
+STUB_LATEST=v0.4.1
+refused "a release that is not the latest is refused" 0.4.2 1 "the latest release of dodotux/chamarel is 'v0.4.1'"
+STUB_INFO="true false sha256:$sum"
+refused "a draft is refused" 0.4.2 1 "v0.4.2 is a draft"
+STUB_INFO="false true sha256:$sum"
+refused "a pre-release is refused" 0.4.2 1 "v0.4.2 is a pre-release"
+STUB_INFO="false false none"
+refused "a release without the file is refused" 0.4.2 1 "v0.4.2 has no file chamarel-0.4.2.tar.gz"
+STUB_INFO="false false no-digest"
+refused "a file GitHub gives no sum for is refused" 0.4.2 1 "GitHub gives no sha256"
+STUB_INFO="false false sha256:$(printf '%064d' 7)"
+refused "a download whose sum is not GitHub's is refused" 0.4.2 1 "is not the one GitHub gives"
+git -C "$work/ch" archive --format=tar.gz --prefix=chamarel-0.4.2/ v0.4.1 >"$work/archive.tar.gz"
+sum=$(sha256sum "$work/archive.tar.gz") sum=${sum%% *}
+STUB_INFO="false false sha256:$sum"
+refused "an archive of another commit than the tag's is refused" 0.4.2 1 "not $(git -C "$work/ch" rev-parse 'v0.4.2^{commit}') of the tag v0.4.2"
+git -C "$work/ch.git" tag -d v0.4.2 >/dev/null
+git -C "$work/ch.git" tag v0.4.2 "$(git -C "$work/ch" rev-parse 'v0.4.2^{commit}')"
+refused "a tag that is not annotated is refused" 0.4.2 1 "has no annotated tag v0.4.2"
+STUB_GH_FAIL=1
+export STUB_GH_FAIL
+refused "gh that cannot answer: could not" 0.4.2 2 "gh could not read the latest release"
+STUB_CURL_FAIL=1
+export STUB_CURL_FAIL
+refused "a download that fails: could not" 0.4.2 2 "could not download"
+# A release whose palette the targets refuse (a contrast below 4.5): every file goes back.
+reset '#EEEEEE'
+refused "a palette the targets refuse puts every file back" 0.4.2 1 "the targets of this repository refuse the palette of 0.4.2"
+# A release whose icons/components names no Tela.
+sed -i '/^tela /d' "$work/ch/icons/components"
+git -C "$work/ch" commit -q -a -m "no tela" && git -C "$work/ch" tag -f -a -m v0.4.2 v0.4.2 >/dev/null
+rm -rf "$work/ch.git" && git clone -q --bare "$work/ch" "$work/ch.git"
+git -C "$work/ch" archive --format=tar.gz --prefix=chamarel-0.4.2/ v0.4.2 >"$work/archive.tar.gz"
+sum=$(sha256sum "$work/archive.tar.gz") sum=${sum%% *}
+STUB_INFO="false false sha256:$sum"
+refused "a release whose icons name no tela release is refused" 0.4.2 1 "names no tela release"
+# A release without icons/components.
+git -C "$work/ch" rm -q icons/components && git -C "$work/ch" commit -q -m "no components" && git -C "$work/ch" tag -f -a -m v0.4.2 v0.4.2 >/dev/null
+rm -rf "$work/ch.git" && git clone -q --bare "$work/ch" "$work/ch.git"
+git -C "$work/ch" archive --format=tar.gz --prefix=chamarel-0.4.2/ v0.4.2 >"$work/archive.tar.gz"
+sum=$(sha256sum "$work/archive.tar.gz") sum=${sum%% *}
+STUB_INFO="false false sha256:$sum"
+refused "a release without icons/components is refused by its name" 0.4.2 1 "holds no chamarel-0.4.2/icons/components"
+
+echo "test-chamarel-bump: $failures failed"
+[ "$failures" = 0 ]
