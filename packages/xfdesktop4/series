@@ -1,3 +1,2 @@
 # Patches added on top of the Debian package, in order. One file per patch, each with a "why" header.
-settings-names-monitors-by-connector.patch
 backdrop-changes-reach-every-monitor.patch
