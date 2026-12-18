@@ -5,6 +5,11 @@ dodo-theme (0.10.0) unstable; urgency=medium
     close button is the round flamboyant close of the window frames, a step
     lighter under the pointer, with no white veil over minimize and
     maximize under the pointer.
+  * Ghostty's window buttons are Chamarel's three round buttons, as the
+    window frames draw them: minimize mango, maximize lagoon, close
+    flamboyant and the largest, 24 px apart; a step lighter under the
+    pointer, a step darker pressed, faded on an inactive window, where only
+    the rest of the bar takes libadwaita's half opacity.
 
  -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Fri, 18 Dec 2026 20:58:59 +0400
 
