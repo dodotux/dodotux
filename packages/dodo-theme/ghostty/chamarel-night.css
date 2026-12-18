@@ -21,8 +21,8 @@ tabbar windowcontrols { margin: 0 2px; }
 tabbar windowcontrols button { min-height: 20px; min-width: 20px; padding: 0; margin: 0 2px; }
 /* libadwaita paints the circle on the image inside a window button, not on the button. */
 windowcontrols > button > image { background: none; padding: 3px; }
-windowcontrols > button.close > image { background-color: #FFB2A0; color: #0E2620; }
-windowcontrols > button.close:hover > image { background-color: #E8553A; color: #F5EFE3; }
+windowcontrols > button.close > image { background-color: #E8553A; color: #0E2620; }
+windowcontrols > button.close:hover > image { background-color: #EF713E; color: #0E2620; }
 window:backdrop windowcontrols > button.close > image { background-color: #5E6B67; color: #0E2620; }
 /* One tab: no close button, as a window with one tab is the window, closed by its own button. A tab
    box holds a separator and a tabboxchild for each tab, then two indicators: exactly 4 children is one
