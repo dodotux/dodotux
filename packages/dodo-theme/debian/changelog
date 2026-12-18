@@ -1,10 +1,7 @@
 dodo-theme (0.10.0) unstable; urgency=medium
 
   * Built against the palette of Chamarel 0.4.2, its new day: Waybar takes
-    the light, nearly neutral surfaces and the ocean of its marks; Ghostty's
-    close button is the round flamboyant close of the window frames, a step
-    lighter under the pointer, with no white veil over minimize and
-    maximize under the pointer.
+    the light, nearly neutral surfaces and the ocean of its marks.
   * Ghostty's window buttons are Chamarel's three round buttons, as the
     window frames draw them: minimize mango, maximize lagoon, close
     flamboyant and the largest, 24 px apart; a step lighter under the

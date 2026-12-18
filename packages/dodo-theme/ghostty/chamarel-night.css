@@ -20,10 +20,12 @@ tabbar .start-action splitbutton > button, tabbar .end-action menubutton > butto
 /* libadwaita sets its window buttons 3 px apart (border-spacing): not taken. On an inactive window it
    draws the whole bar at half opacity (Ghostty's tab bar is a top bar of a toolbar view); the window
    buttons fade by colours of their own below, as labwc's, so the bar is drawn whole and only the rest
-   of it, the tabs and the other buttons, takes libadwaita's half opacity. */
+   of it, the tabs and the other buttons, takes libadwaita's half opacity. Window buttons stand at the
+   start of the bar too when the layout puts them on the left: both ends leave them out. */
 tabbar windowcontrols { margin: 0 2px; border-spacing: 0; }
 toolbarview > .top-bar:backdrop > windowhandle { filter: none; }
-tabbar .box > scrolledwindow:backdrop, tabbar .box > .start-action:backdrop,
+tabbar .box > scrolledwindow:backdrop,
+tabbar .box > .start-action button:backdrop:not(.minimize):not(.maximize):not(.close),
 tabbar .box > .end-action button:backdrop:not(.minimize):not(.maximize):not(.close) { filter: opacity(0.5); }
 /* The window buttons by their classes: ".end-action button" above (24 px, 4 px padding) would weigh
    more than "windowcontrols button" and set them 35 px apart. */
