@@ -21,7 +21,6 @@ tabbar windowcontrols { margin: 0 2px; }
 tabbar windowcontrols button { min-height: 20px; min-width: 20px; padding: 0; margin: 0 2px; }
 /* libadwaita paints the circle on the image inside a window button, not on the button. */
 windowcontrols > button > image { background: none; padding: 3px; }
-windowcontrols > button:hover > image { background-color: rgba(255,255,255,0.15); }
 windowcontrols > button.close > image { background-color: #FFB2A0; color: #0E2620; }
 windowcontrols > button.close:hover > image { background-color: #E8553A; color: #F5EFE3; }
 window:backdrop windowcontrols > button.close > image { background-color: #5E6B67; color: #0E2620; }
