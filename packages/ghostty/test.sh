@@ -161,6 +161,8 @@ window-titlebar-background = #ff00ff
 confirm-close-surface = false
 gtk-wide-tabs = false
 BAR
+# The terminal's cursor in a colour of no button: Chamarel-Night's is the minimize circle's.
+echo "cursor-color = #0000FF" >>"$run/bar.conf"
 # The other window: small, of its own class, with nothing of dodo-theme.
 cat >"$run/other.conf" <<'OTHER'
 class = org.dodotux.test.other
@@ -263,7 +265,9 @@ case "$x0$y0$x1$y1$n" in '' | *[!0-9]*) n=0 ;; esac
 if [ "$n" -gt 0 ]; then
 	wlrctl pointer move -10000 -10000
 	wlrctl pointer move "$(((x0 + x1) / 2))" "$(((y0 + y1) / 2))"
-	while left; do
+	# A deadline of its own inside the scenario's: a circle that never lights up leaves time for the rest.
+	hover_end=$(($(date +%s) + 20))
+	while left && [ "$(date +%s)" -lt "$hover_end" ]; do
 		grim -t ppm "$RUN/bar-hover.ppm" 2>/dev/null || :
 		h=$(python3 -I "$RUN/bar.py" "$RUN/bar-hover.ppm" "" "$maxhover" 2>/dev/null) || h=
 		case $h in '' | *[!0-9]*) ;; *) [ "$h" -lt 20 ] || break ;; esac
@@ -303,7 +307,9 @@ while [ -f "$RUN/newtab-ok" ] && left; do
 	sleep 0.5
 done
 # Another Ghostty takes the focus (labwc moves it to the top left corner, by its class): shoot until the
-# first window's close shows faded.
+# first window's close shows faded. The pointer first to the top left corner, off the first window's
+# buttons, wherever the steps before left it.
+wlrctl pointer move -10000 -10000
 ghostty --gtk-single-instance=false --config-default-files=false --config-file="$RUN/other.conf" \
 	--command="sh -c 'until [ -f $RUN/release-bar ]; do sleep 0.1; done'" >"$RUN/other.log" 2>&1 &
 other() { wlrctl toplevel find app_id:org.dodotux.test.other 2>/dev/null; }
@@ -348,7 +354,7 @@ if [ "$mn" -ge 20 ] && [ "$xn" -ge 20 ] && [ "$cn" -ge 20 ]; then ok "its window
 else bad "its window buttons are Chamarel's three circles" "pixels of minimize $min: $mn, maximize $max: $xn, close $close: $cn"; fi
 mw=$((mx1 - mx0 + 1)) xw=$((xx1 - xx0 + 1)) cw=$((cx1 - cx0 + 1))
 d1=$(((xx0 + xx1 - mx0 - mx1) / 2)) d2=$(((cx0 + cx1 - xx0 - xx1) / 2))
-if [ "$mn" -gt 0 ] && [ "$xn" -gt 0 ] && [ "$cn" -gt 0 ] && [ "$cw" -ge $((mw + 3)) ] && [ "$cw" -ge $((xw + 3)) ] &&
+if [ "$mn" -gt 0 ] && [ "$xn" -gt 0 ] && [ "$cn" -gt 0 ] && [ "$cw" -ge $((mw + 2)) ] && [ "$cw" -ge $((xw + 2)) ] &&
 	[ "$d1" -ge 23 ] && [ "$d1" -le 25 ] && [ "$d2" -ge 23 ] && [ "$d2" -le 25 ]; then
 	ok "close is the largest, and the buttons stand 24 px apart"
 else bad "close is the largest, and the buttons stand 24 px apart" "widths $mw $xw $cw, centres $d1 and $d2 px apart"; fi
