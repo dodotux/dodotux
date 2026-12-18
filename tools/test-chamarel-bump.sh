@@ -12,6 +12,13 @@
 # Usage: tools/test-chamarel-bump.sh   exit 0 when every case behaves, 1 otherwise, 2 could not test
 set -eu
 export LC_ALL=C
+# The fixture's git as the bump's: an empty environment, so nothing of the developer's git setup (config,
+# attributes, templates, GIT_* variables) shapes the archives the bump is compared with. A case that
+# wants some setup gives it to the bump alone.
+if [ -z "${TEST_CHAMAREL_BUMP_CLEAN:-}" ]; then
+	exec env -i PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" HOME=/nonexistent LC_ALL=C GIT_CONFIG_NOSYSTEM=1 \
+		GIT_ATTR_NOSYSTEM=1 TEST_CHAMAREL_BUMP_CLEAN=1 sh "$0" "$@"
+fi
 root=$(cd "$(dirname "$0")/.." && pwd)
 for t in git python3 sha256sum tar gzip; do
 	command -v "$t" >/dev/null || { echo "test-chamarel-bump: $t is missing: tested nothing" >&2; exit 2; }
@@ -58,7 +65,7 @@ palette() { # <fg colour> <about>: a palette whose one consumer target draws fg 
 # its tools/theme.py; each an annotated tag; the archive of v0.4.2 as GitHub makes it, its sum.
 chamarel() {
 	rm -rf "$work/ch" "$work/ch.git"
-	git init -q "$work/ch"
+	git init -q --template= "$work/ch"
 	mkdir -p "$work/ch/tools" "$work/ch/icons"
 	cp "$root/brand/chamarel/tools/theme.py" "$work/ch/tools/"
 	palette '#101010' 0.4.1 >"$work/ch/palette.json"
@@ -68,7 +75,7 @@ chamarel() {
 	sed -i 's/^kora 2.0.6 .*/kora 2.0.7 https:\/\/example.org\/kora\/v2.0.7.tar.gz 3333333333333333333333333333333333333333333333333333333333333333/' "$work/ch/icons/components"
 	[ -z "${2:-}" ] || cp "$2" "$work/ch/tools/theme.py"
 	git -C "$work/ch" commit -q -a -m 0.4.2 && git -C "$work/ch" tag -a -m v0.4.2 v0.4.2
-	git clone -q --bare "$work/ch" "$work/ch.git"
+	git clone -q --bare --template= "$work/ch" "$work/ch.git"
 	git -C "$work/ch" archive --format=tar.gz --prefix=chamarel-0.4.2/ v0.4.2 >"$work/archive.tar.gz"
 	sum=$(sha256sum "$work/archive.tar.gz") sum=${sum%% *}
 }
@@ -77,7 +84,7 @@ chamarel() {
 reset() {
 	chamarel "${1:-#101010}" "${2:-}"
 	rm -rf "$work/d"
-	git init -q "$work/d"
+	git init -q --template= "$work/d"
 	d=$work/d
 	mkdir -p "$d/tools" "$d/brand/chamarel/tools" "$d/packages/chamarel-theme/debian" \
 		"$d/packages/chamarel-icon-theme/debian" "$d/packages/dodo-x"
@@ -294,7 +301,7 @@ for extra in 'foo 1 https://example.org/foo-1.tar.gz 444444444444444444444444444
 	'kora 2.0.8 https://example.org/kora/v2.0.8.tar.gz 5555555555555555555555555555555555555555555555555555555555555555'; do
 	printf '%s\n' "$extra" >>"$work/ch/icons/components"
 	git -C "$work/ch" commit -q -a -m extra && git -C "$work/ch" tag -f -a -m v0.4.2 v0.4.2 >/dev/null
-	rm -rf "$work/ch.git" && git clone -q --bare "$work/ch" "$work/ch.git"
+	rm -rf "$work/ch.git" && git clone -q --bare --template= "$work/ch" "$work/ch.git"
 	git -C "$work/ch" archive --format=tar.gz --prefix=chamarel-0.4.2/ v0.4.2 >"$work/archive.tar.gz"
 	sum=$(sha256sum "$work/archive.tar.gz") sum=${sum%% *}
 	STUB_INFO="false false sha256:$sum"
@@ -351,14 +358,14 @@ reset
 # A release whose icons/components names no Tela.
 sed -i '/^tela /d' "$work/ch/icons/components"
 git -C "$work/ch" commit -q -a -m "no tela" && git -C "$work/ch" tag -f -a -m v0.4.2 v0.4.2 >/dev/null
-rm -rf "$work/ch.git" && git clone -q --bare "$work/ch" "$work/ch.git"
+rm -rf "$work/ch.git" && git clone -q --bare --template= "$work/ch" "$work/ch.git"
 git -C "$work/ch" archive --format=tar.gz --prefix=chamarel-0.4.2/ v0.4.2 >"$work/archive.tar.gz"
 sum=$(sha256sum "$work/archive.tar.gz") sum=${sum%% *}
 STUB_INFO="false false sha256:$sum"
 refused "a release whose icons name no tela release is refused" 0.4.2 1 "names 0 tela releases, not one"
 # A release without icons/components.
 git -C "$work/ch" rm -q icons/components && git -C "$work/ch" commit -q -m "no components" && git -C "$work/ch" tag -f -a -m v0.4.2 v0.4.2 >/dev/null
-rm -rf "$work/ch.git" && git clone -q --bare "$work/ch" "$work/ch.git"
+rm -rf "$work/ch.git" && git clone -q --bare --template= "$work/ch" "$work/ch.git"
 git -C "$work/ch" archive --format=tar.gz --prefix=chamarel-0.4.2/ v0.4.2 >"$work/archive.tar.gz"
 sum=$(sha256sum "$work/archive.tar.gz") sum=${sum%% *}
 STUB_INFO="false false sha256:$sum"
