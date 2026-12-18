@@ -1,3 +1,4 @@
-# Extra Build-Depends added to the Debian package for our patches, one per line.
-# 4.20.3's own meson.build asks libxfce4windowing 4.20.6, its debian/control only 4.19.8.
+# Extra Build-Depends added to the Debian package, one per line: for our patches, or where
+# Debian's control asks less than upstream's build does. 4.20.3's own meson.build asks
+# libxfce4windowing 4.20.6, its debian/control only 4.19.8.
 libxfce4windowing-0-dev (>= 4.20.6)
