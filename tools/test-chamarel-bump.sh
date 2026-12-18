@@ -269,6 +269,16 @@ for setup in "config:GIT_CONFIG_GLOBAL=$work/user/config" "attributes:XDG_CONFIG
 	esac
 	reset
 done
+# The same setup given by variables: a template by GIT_TEMPLATE_DIR, config by GIT_CONFIG_PARAMETERS and
+# by GIT_CONFIG_COUNT.
+bump 0.4.2 GIT_TEMPLATE_DIR="$work/user/tpl"
+git -C "$work/ch" show v0.4.2:palette.json | cmp -s - "$d/brand/chamarel/palette.json" && [ "$rc" = 0 ] && r=0 || r=1
+holds "a release is brought whatever template GIT_TEMPLATE_DIR names" "$r"
+reset
+bump 0.4.2 "GIT_CONFIG_PARAMETERS='tar.umask'='0077'" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.autocrlf GIT_CONFIG_VALUE_0=true
+git -C "$work/ch" show v0.4.2:palette.json | cmp -s - "$d/brand/chamarel/palette.json" && [ "$rc" = 0 ] && r=0 || r=1
+holds "a release is brought whatever config the environment gives git" "$r"
+reset
 # Someone edits a template of the targets while the release is fetched, and the targets refuse the
 # palette: the files the bump wrote go back, the edit stays.
 reset '#EEEEEE'

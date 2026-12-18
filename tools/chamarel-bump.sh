@@ -124,16 +124,19 @@ sum=$(sha256sum "$work/$file") sum=${sum%% *}
 [ "$sum" = "$digest" ] || die "$file: sha256 $sum is not the one GitHub gives, $digest"
 gzip -dc "$work/$file" >"$work/release.tar" || die "could not unpack $file: it is not gzip"
 
-mkdir "$work/src" "$work/new"
+mkdir "$work/src" "$work/new" "$work/home"
 # The release must be the archive git makes of the tag, byte for byte: every entry, name, mode, time and
 # header, nothing more (the tag fetched and archived here, then compared whole). The repository is made
-# and archived as GitHub does it, with none of the user's git setup that changes an archive's bytes:
-# no global or system config (tar.umask, core.autocrlf, init.templateDir), no attributes of the user.
+# and archived as GitHub does it, in an empty environment: nothing of the user's or the machine's git
+# setup may reach the archive's bytes. env -i drops every GIT_* variable, an empty HOME without XDG_*
+# leaves no global config or attributes, and the three places git reads besides are shut as git
+# documents them: the system config, the system attributes and the template (--template= is none).
+# Fetching keeps the user's environment: it needs the network, and the objects it brings are checked
+# by the tag's commit below.
 bare_git() {
-	env -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT -u GIT_ATTR_SOURCE GIT_CONFIG_GLOBAL=/dev/null \
-		GIT_CONFIG_NOSYSTEM=1 git -c core.attributesFile=/dev/null "$@"
+	env -i PATH="$PATH" HOME="$work/home" LC_ALL=C GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1 git "$@"
 }
-bare_git init -q --bare "$work/tag.git" || cannot "could not make a repository to fetch the tag into"
+bare_git init -q --bare --template= "$work/tag.git" || cannot "could not make a repository to fetch the tag into"
 rc=0; git -C "$work/tag.git" fetch -q --depth 1 "$giturl" "refs/tags/v$ver:refs/tags/v$ver" || rc=$?
 [ "$rc" = 0 ] || cannot "could not fetch the tag v$ver from $giturl"
 got=$(git -C "$work/tag.git" rev-parse -q --verify "refs/tags/v$ver^{commit}") || got=
