@@ -354,7 +354,7 @@ if [ "$mn" -ge 20 ] && [ "$xn" -ge 20 ] && [ "$cn" -ge 20 ]; then ok "its window
 else bad "its window buttons are Chamarel's three circles" "pixels of minimize $min: $mn, maximize $max: $xn, close $close: $cn"; fi
 mw=$((mx1 - mx0 + 1)) xw=$((xx1 - xx0 + 1)) cw=$((cx1 - cx0 + 1))
 d1=$(((xx0 + xx1 - mx0 - mx1) / 2)) d2=$(((cx0 + cx1 - xx0 - xx1) / 2))
-if [ "$mn" -gt 0 ] && [ "$xn" -gt 0 ] && [ "$cn" -gt 0 ] && [ "$cw" -ge $((mw + 2)) ] && [ "$cw" -ge $((xw + 2)) ] &&
+if [ "$mn" -gt 0 ] && [ "$xn" -gt 0 ] && [ "$cn" -gt 0 ] && [ "$cw" -ge $((mw + 3)) ] && [ "$cw" -ge $((xw + 3)) ] &&
 	[ "$d1" -ge 23 ] && [ "$d1" -le 25 ] && [ "$d2" -ge 23 ] && [ "$d2" -le 25 ]; then
 	ok "close is the largest, and the buttons stand 24 px apart"
 else bad "close is the largest, and the buttons stand 24 px apart" "widths $mw $xw $cw, centres $d1 and $d2 px apart"; fi
