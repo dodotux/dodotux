@@ -99,6 +99,8 @@ putback() {
 }
 finish() {
 	rc=$?
+	# A second signal must not stop the putting back halfway.
+	trap '' INT TERM HUP
 	if [ "$writing" = 1 ]; then
 		writing=0
 		if putback; then
@@ -124,13 +126,19 @@ gzip -dc "$work/$file" >"$work/release.tar" || die "could not unpack $file: it i
 
 mkdir "$work/src" "$work/new"
 # The release must be the archive git makes of the tag, byte for byte: every entry, name, mode, time and
-# header, nothing more (the tag fetched and archived here, then compared whole).
-git init -q --bare "$work/tag.git" || cannot "could not make a repository to fetch the tag into"
+# header, nothing more (the tag fetched and archived here, then compared whole). The repository is made
+# and archived as GitHub does it, with none of the user's git setup that changes an archive's bytes:
+# no global or system config (tar.umask, core.autocrlf, init.templateDir), no attributes of the user.
+bare_git() {
+	env -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT -u GIT_ATTR_SOURCE GIT_CONFIG_GLOBAL=/dev/null \
+		GIT_CONFIG_NOSYSTEM=1 git -c core.attributesFile=/dev/null "$@"
+}
+bare_git init -q --bare "$work/tag.git" || cannot "could not make a repository to fetch the tag into"
 rc=0; git -C "$work/tag.git" fetch -q --depth 1 "$giturl" "refs/tags/v$ver:refs/tags/v$ver" || rc=$?
 [ "$rc" = 0 ] || cannot "could not fetch the tag v$ver from $giturl"
 got=$(git -C "$work/tag.git" rev-parse -q --verify "refs/tags/v$ver^{commit}") || got=
 [ "$got" = "$commit" ] || die "the tag v$ver fetched is '${got:-none}', not $commit as asked a moment ago: it moved"
-git -C "$work/tag.git" archive --format=tar --prefix="chamarel-$ver/" -o "$work/tag.tar" "$commit" ||
+bare_git -C "$work/tag.git" archive --format=tar --prefix="chamarel-$ver/" -o "$work/tag.tar" "$commit" ||
 	cannot "could not archive the tag v$ver"
 cmp -s "$work/release.tar" "$work/tag.tar" ||
 	die "$file is not byte for byte the archive git makes of the tag v$ver ($commit)"

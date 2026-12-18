@@ -108,9 +108,11 @@ fail() {
 	failures=$((failures + 1))
 }
 
-# Run the bump of <version> in the tree; its output in $work/out, its exit in $rc.
+# Run the bump of <version> in the tree, [<VAR=value>...] added to its environment; its output in
+# $work/out, its exit in $rc.
 bump() {
-	(cd "$d" && CHAMAREL_GIT="$work/ch.git" PATH="$work/bin:$PATH" sh tools/chamarel-bump.sh "$1") >"$work/out" 2>&1 && rc=0 || rc=$?
+	v=$1; shift
+	(cd "$d" && env CHAMAREL_GIT="$work/ch.git" PATH="$work/bin:$PATH" "$@" sh tools/chamarel-bump.sh "$v") >"$work/out" 2>&1 && rc=0 || rc=$?
 }
 
 # <label> <version> <want exit> <text said> [<git status the case made>]: a refusal, which must leave
@@ -251,6 +253,22 @@ bump 0.4.2
 git -C "$work/ch" show v0.4.2:palette.json | cmp -s - "$d/brand/chamarel/palette.json" && [ "$rc" = 0 ] && r=0 || r=1
 holds "a tag whose name only ends as ours is not taken for it" "$r"
 reset
+# The user's git setup that changes what git archive writes: the release is still the tag's archive.
+mkdir -p "$work/user/x/git" "$work/user/tpl/info"
+printf '[tar]\n\tumask = 0022\n[core]\n\tautocrlf = true\n' >"$work/user/config"
+printf '[init]\n\ttemplateDir = %s\n' "$work/user/tpl" >"$work/user/template"
+printf 'palette.json export-ignore\n' | tee "$work/user/x/git/attributes" >"$work/user/tpl/info/attributes"
+for setup in "config:GIT_CONFIG_GLOBAL=$work/user/config" "attributes:XDG_CONFIG_HOME=$work/user/x" \
+	"template:GIT_CONFIG_GLOBAL=$work/user/template"; do
+	bump 0.4.2 "${setup#*:}"
+	git -C "$work/ch" show v0.4.2:palette.json | cmp -s - "$d/brand/chamarel/palette.json" && [ "$rc" = 0 ] && r=0 || r=1
+	case ${setup%%:*} in
+	config) holds "a release is brought whatever tar.umask and core.autocrlf the user sets" "$r" ;;
+	attributes) holds "a release is brought whatever attributes file the user has" "$r" ;;
+	template) holds "a release is brought whatever template the user's git init takes" "$r" ;;
+	esac
+	reset
+done
 # Someone edits a template of the targets while the release is fetched, and the targets refuse the
 # palette: the files the bump wrote go back, the edit stays.
 reset '#EEEEEE'
@@ -304,6 +322,22 @@ time.sleep(0.2)
 PY
 reset '#101010' "$work/stops.py"
 refused "a bump stopped by a signal while writing puts every file back" 0.4.2 130 "stopped while writing: the files it wrote are put back"
+# A second signal while the copies go back (sent by cp as it puts the first copy back): every file
+# still goes back.
+mkdir -p "$work/cpbin"
+cat >"$work/cpbin/cp" <<'CP'
+#!/bin/sh
+case $4 in */back/*) [ -e "$STUB_MARK" ] || { : >"$STUB_MARK"; kill -TERM "$PPID"; sleep 0.2; } ;; esac
+exec /bin/cp "$@"
+CP
+chmod +x "$work/cpbin/cp"
+reset '#101010' "$work/stops.py"
+rm -f "$work/mark"
+bump 0.4.2 STUB_MARK="$work/mark" PATH="$work/cpbin:$work/bin:$PATH"
+left=$(git -C "$d" status --porcelain)
+[ "$rc" = 130 ] && [ -e "$work/mark" ] && [ -z "$left" ] && grep -qF "the files it wrote are put back" "$work/out" && r=0 || r=1
+holds "a second signal while the files go back stops nothing: every file goes back" "$r"
+reset
 # A release whose icons/components names no Tela.
 sed -i '/^tela /d' "$work/ch/icons/components"
 git -C "$work/ch" commit -q -a -m "no tela" && git -C "$work/ch" tag -f -a -m v0.4.2 v0.4.2 >/dev/null
