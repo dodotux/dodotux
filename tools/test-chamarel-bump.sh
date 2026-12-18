@@ -54,8 +54,8 @@ palette() { # <fg colour> <about>: a palette whose one consumer target draws fg 
 	printf '  "pairs": { "light": [ ["fg", "bg", "text"] ] }, "targets": [], "given": { "light": ["fg", "bg"] } }\n'
 }
 
-# Chamarel: v0.4.1, then v0.4.2 with a new Kora and its own palette (fg $1), each an annotated tag;
-# the archive of v0.4.2 as GitHub makes it, its sum.
+# Chamarel: v0.4.1, then v0.4.2 with a new Kora and its own palette (fg $1) and, given $2, that file as
+# its tools/theme.py; each an annotated tag; the archive of v0.4.2 as GitHub makes it, its sum.
 chamarel() {
 	rm -rf "$work/ch" "$work/ch.git"
 	git init -q "$work/ch"
@@ -66,6 +66,7 @@ chamarel() {
 	git -C "$work/ch" add -A && git -C "$work/ch" commit -q -m 0.4.1 && git -C "$work/ch" tag -a -m v0.4.1 v0.4.1
 	palette "$1" 0.4.2 >"$work/ch/palette.json"
 	sed -i 's/^kora 2.0.6 .*/kora 2.0.7 https:\/\/example.org\/kora\/v2.0.7.tar.gz 3333333333333333333333333333333333333333333333333333333333333333/' "$work/ch/icons/components"
+	[ -z "${2:-}" ] || cp "$2" "$work/ch/tools/theme.py"
 	git -C "$work/ch" commit -q -a -m 0.4.2 && git -C "$work/ch" tag -a -m v0.4.2 v0.4.2
 	git clone -q --bare "$work/ch" "$work/ch.git"
 	git -C "$work/ch" archive --format=tar.gz --prefix=chamarel-0.4.2/ v0.4.2 >"$work/archive.tar.gz"
@@ -74,7 +75,7 @@ chamarel() {
 
 # Dodotux at 0.4.1, committed, its one target fresh; the stubs answering for a whole v0.4.2.
 reset() {
-	chamarel "${1:-#101010}"
+	chamarel "${1:-#101010}" "${2:-}"
 	rm -rf "$work/d"
 	git init -q "$work/d"
 	d=$work/d
@@ -123,6 +124,39 @@ refused() {
 		fail "$1 (exit $rc, wanted $3 with \"$4\"${left:+; the tree: $(printf '%s' "$left" | tr '\n' ' ')}): $(tail -n 2 "$work/out" | tr '\n' ' ')"
 	fi
 	reset
+}
+
+# <file>: GitHub serves it as the release file, with its sum.
+serve() {
+	STUB_ARCHIVE=$1
+	sum=$(sha256sum "$1") sum=${sum%% *}
+	STUB_INFO="false false sha256:$sum"
+}
+
+# <how> <file>: the archive git makes of v0.4.2, changed in one way only (extra: one more top-level
+# directory before the end; mode: palette.json 0755), compressed into <file>.
+changed_archive() {
+	git -C "$work/ch" archive --format=tar --prefix=chamarel-0.4.2/ v0.4.2 >"$work/plain.tar"
+	python3 -I - "$work/plain.tar" "$1" <<'PY'
+import sys, tarfile
+src, how = sys.argv[1:]
+b = bytearray(open(src, "rb").read())
+with tarfile.open(src) as t:
+    members = t.getmembers()
+if how == "extra":
+    last = members[-1]
+    end = last.offset_data + (last.size + 511) // 512 * 512
+    d = tarfile.TarInfo("extra/")
+    d.type, d.mode, d.mtime = tarfile.DIRTYPE, 0o755, last.mtime
+    b[end:end] = d.tobuf(tarfile.USTAR_FORMAT)
+else:
+    h = next(m for m in members if m.name.endswith("/palette.json")).offset
+    b[h + 100:h + 108] = b"%07o\0" % 0o755
+    b[h + 148:h + 156] = b" " * 8
+    b[h + 148:h + 156] = b"%06o\0 " % sum(b[h:h + 512])
+open(src, "wb").write(b)
+PY
+	gzip -n -c "$work/plain.tar" >"$2"
 }
 
 # <label> <exit of the claim's check>: one claim about a bump that went through.
@@ -182,7 +216,7 @@ refused "a download whose sum is not GitHub's is refused" 0.4.2 1 "is not the on
 git -C "$work/ch" archive --format=tar.gz --prefix=chamarel-0.4.2/ v0.4.1 >"$work/archive.tar.gz"
 sum=$(sha256sum "$work/archive.tar.gz") sum=${sum%% *}
 STUB_INFO="false false sha256:$sum"
-refused "an archive of another commit than the tag's is refused" 0.4.2 1 "not $(git -C "$work/ch" rev-parse 'v0.4.2^{commit}') of the tag v0.4.2"
+refused "an archive of another commit than the tag's is refused" 0.4.2 1 "is not byte for byte the archive git makes of the tag v0.4.2"
 git -C "$work/ch.git" tag -d v0.4.2 >/dev/null
 git -C "$work/ch.git" tag v0.4.2 "$(git -C "$work/ch" rev-parse 'v0.4.2^{commit}')"
 refused "a tag that is not annotated is refused" 0.4.2 1 "has no annotated tag v0.4.2"
@@ -200,7 +234,17 @@ with tarfile.open(src) as a, gzip.open(dst, "wb") as g, tarfile.open(fileobj=g, 
 PY
 sum=$(sha256sum "$work/archive.tar.gz") sum=${sum%% *}
 STUB_INFO="false false sha256:$sum"
-refused "an archive of other files under the tag's commit id is refused" 0.4.2 1 "is not the tree of the tag v0.4.2"
+refused "an archive of other files under the tag's commit id is refused" 0.4.2 1 "is not byte for byte the archive git makes of the tag v0.4.2"
+# The archive git makes of the tag with one more top-level directory, or one entry of another mode.
+changed_archive extra "$work/extra.tar.gz"
+serve "$work/extra.tar.gz"
+refused "an archive with one more top-level directory is refused" 0.4.2 1 "is not byte for byte the archive git makes of the tag v0.4.2"
+changed_archive mode "$work/mode.tar.gz"
+serve "$work/mode.tar.gz"
+refused "an archive whose one entry has another mode is refused" 0.4.2 1 "is not byte for byte the archive git makes of the tag v0.4.2"
+printf 'not gzip\n' >"$work/notgz"
+serve "$work/notgz"
+refused "a release file that is not gzip is refused" 0.4.2 1 "could not unpack chamarel-0.4.2.tar.gz: it is not gzip"
 # A tag whose name ends as ours (a/refs/tags/v0.4.2) on the older commit: it does not stand for v0.4.2.
 git -C "$work/ch.git" tag -a -m decoy a/refs/tags/v0.4.2 'v0.4.1^{commit}'
 bump 0.4.2
@@ -238,6 +282,28 @@ refused "a download that fails: could not" 0.4.2 2 "could not download"
 # A release whose palette the targets refuse (a contrast below 4.5): every file goes back.
 reset '#EEEEEE'
 refused "a palette the targets refuse puts every file back" 0.4.2 1 "the targets of this repository refuse the palette of 0.4.2"
+# A target whose output is not committed yet, and a tool of the release that writes both outputs and
+# fails: the output that was there is back, the one that was not is gone.
+cat >"$work/fails.py" <<'PY'
+import sys
+open("packages/dodo-x/a", "a").write("written\n")
+open("packages/dodo-x/b", "w").write("new\n")
+sys.exit(1)
+PY
+reset '#101010' "$work/fails.py"
+printf '%s\n' '{ "targets": [ { "template": "packages/dodo-x/a.in", "output": "packages/dodo-x/a", "variant": "light", "comment": "#" },' \
+	'{ "template": "packages/dodo-x/a.in", "output": "packages/dodo-x/b", "variant": "light", "comment": "#" } ] }' >"$d/brand/theme-targets.json"
+git -C "$d" commit -q -a -m "a target not built yet"
+refused "a refusal removes an output that did not exist and puts back the one that did" 0.4.2 1 "the targets of this repository refuse the palette of 0.4.2"
+# A tool of the release that writes an output and stops the bump by a signal: every file goes back.
+cat >"$work/stops.py" <<'PY'
+import os, signal, time
+open("packages/dodo-x/a", "a").write("written\n")
+os.kill(os.getppid(), signal.SIGTERM)
+time.sleep(0.2)
+PY
+reset '#101010' "$work/stops.py"
+refused "a bump stopped by a signal while writing puts every file back" 0.4.2 130 "stopped while writing: the files it wrote are put back"
 # A release whose icons/components names no Tela.
 sed -i '/^tela /d' "$work/ch/icons/components"
 git -C "$work/ch" commit -q -a -m "no tela" && git -C "$work/ch" tag -f -a -m v0.4.2 v0.4.2 >/dev/null

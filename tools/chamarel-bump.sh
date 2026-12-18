@@ -12,15 +12,17 @@
 #   - the outputs of brand/theme-targets.json, written again by the new tool from the new palette.
 # Then it names the packages whose outputs changed: each needs a new version, raised by hand.
 # The release must be Chamarel's latest, published (no draft, no pre-release) with that file; the file's
-# sha256 must be the one GitHub gives for it, and the archive must hold the commit of the tag v<V>.
-# Nothing is written until all of that holds and every new file is made; a palette the targets do not
-# pass leaves the tree as it was.
+# sha256 must be the one GitHub gives for it, and uncompressed it must be, byte for byte, the archive git
+# makes of the tag v<V> (git archive --prefix=chamarel-<V>/ of its commit): nothing more, nothing other.
+# Nothing is written until all of that holds and every new file is made. Each file it writes is copied
+# first; a palette the targets do not pass, or a stop by a signal, puts those copies back and removes
+# what did not exist, so the tree is as it was.
 #
 # Usage: tools/chamarel-bump.sh <version>
 #   CHAMAREL_REPO  owner/name on GitHub (default dodotux/chamarel), for gh and the release url
 #   CHAMAREL_GIT   the git url of its tags (default https://github.com/<CHAMAREL_REPO>.git)
 # Exit:  0 brought (or said what to raise); 1 refused, nothing written; 2 could not ask or fetch,
-#        nothing written
+#        nothing written, or could not put back what it wrote (said, the copies kept); 130 stopped
 set -eu
 export LC_ALL=C
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -31,7 +33,7 @@ cannot() { echo "chamarel-bump: $*: nothing written" >&2; exit 2; }
 [ $# = 1 ] || { echo "usage: tools/chamarel-bump.sh <version>" >&2; exit 2; }
 ver=$1
 case $ver in '' | [!0-9]* | *[!0-9a-z.~+]*) die "'$ver' is not a version" ;; esac
-for t in gh curl sha256sum tar gzip git python3 sort; do
+for t in gh curl sha256sum tar gzip git python3 sort cmp; do
 	command -v "$t" >/dev/null || cannot "$t is missing"
 done
 cd "$root"
@@ -43,8 +45,7 @@ logs="packages/chamarel-theme/debian/changelog packages/chamarel-icon-theme/debi
 for f in $up $comp $logs brand/chamarel/tools/theme.py brand/theme-targets.json; do
 	[ -f "$f" ] || die "$f is missing"
 done
-# What this writes must be as committed: the change is to be the release alone, and a palette the
-# targets refuse puts the tree back by git.
+# What this writes must be as committed: the change is to be the release alone.
 rc=0; dirty=$(git status --porcelain -- packages brand) || rc=$?
 [ "$rc" = 0 ] || cannot "git status failed"
 [ -z "$dirty" ] || die "packages/ or brand/ has changes not committed: commit or put them away first: $(printf '%s' "$dirty" | head -n 3 | tr '\n' ' ')"
@@ -81,8 +82,36 @@ case $commit in
 *[!0-9a-f]*) die "$giturl names the tag v$ver more than once, or not as a commit: '$commit'" ;;
 esac
 
+writing=0 keep=''
+# Every file the bump writes back as it was: the copy of each that existed, none of each that did not.
+# Said and 1 when one could not be put back.
+putback() {
+	bad='' n=0
+	while IFS= read -r p; do
+		n=$((n + 1))
+		if [ -e "$work/back/$n" ] || [ -L "$work/back/$n" ]; then
+			{ rm -f -- "$p" && cp -P -p -- "$work/back/$n" "$p"; } || bad="$bad $p"
+		else
+			rm -f -- "$p" || bad="$bad $p"
+		fi
+	done <"$work/paths"
+	[ -z "$bad" ] || { echo "chamarel-bump: could not put back:$bad; the copies are kept in $work/back" >&2; return 1; }
+}
+finish() {
+	rc=$?
+	if [ "$writing" = 1 ]; then
+		writing=0
+		if putback; then
+			echo "chamarel-bump: stopped while writing: the files it wrote are put back" >&2
+		else
+			keep=1 rc=2
+		fi
+	fi
+	[ -n "$keep" ] || rm -rf "$work"
+	exit "$rc"
+}
 work=$(mktemp -d "${TMPDIR:-/tmp}/chamarel-bump.XXXXXX") || cannot "cannot make a temporary directory"
-trap 'rm -rf "$work"' EXIT
+trap finish EXIT
 trap 'exit 130' INT TERM HUP
 url=https://github.com/$repo/releases/download/v$ver/$file
 rc=0
@@ -91,23 +120,22 @@ curl -fsSL --proto '=https' --connect-timeout 60 --speed-limit 1024 --speed-time
 [ "$rc" = 0 ] || cannot "could not download $url (curl $rc)"
 sum=$(sha256sum "$work/$file") sum=${sum%% *}
 [ "$sum" = "$digest" ] || die "$file: sha256 $sum is not the one GitHub gives, $digest"
-rc=0; held=$(gzip -dc "$work/$file" | git get-tar-commit-id) || rc=$?
-[ "$rc" = 0 ] && [ "$held" = "$commit" ] || die "$file holds the commit '${held:-none}', not $commit of the tag v$ver"
+gzip -dc "$work/$file" >"$work/release.tar" || die "could not unpack $file: it is not gzip"
 
-mkdir "$work/src" "$work/new" "$work/tree"
-tar -xzf "$work/$file" -C "$work/src" || die "could not unpack $file"
-top="$work/src/chamarel-$ver"
-# The commit id above is a header anyone packing a file can write: the files themselves must be the
-# tree of the tag, as git gives it (the tag fetched, archived and compared, file by file).
+mkdir "$work/src" "$work/new"
+# The release must be the archive git makes of the tag, byte for byte: every entry, name, mode, time and
+# header, nothing more (the tag fetched and archived here, then compared whole).
 git init -q --bare "$work/tag.git" || cannot "could not make a repository to fetch the tag into"
 rc=0; git -C "$work/tag.git" fetch -q --depth 1 "$giturl" "refs/tags/v$ver:refs/tags/v$ver" || rc=$?
 [ "$rc" = 0 ] || cannot "could not fetch the tag v$ver from $giturl"
 got=$(git -C "$work/tag.git" rev-parse -q --verify "refs/tags/v$ver^{commit}") || got=
 [ "$got" = "$commit" ] || die "the tag v$ver fetched is '${got:-none}', not $commit as asked a moment ago: it moved"
-git -C "$work/tag.git" archive --format=tar -o "$work/tree.tar" "$commit" || cannot "could not archive the tag v$ver"
-tar -xf "$work/tree.tar" -C "$work/tree" || cannot "could not unpack the archive of the tag v$ver"
-diff -r --no-dereference "$work/tree" "$top" >"$work/differ" 2>&1 ||
-	die "$file is not the tree of the tag v$ver: its files differ ($(head -n 2 "$work/differ" | tr '\n' ' '))"
+git -C "$work/tag.git" archive --format=tar --prefix="chamarel-$ver/" -o "$work/tag.tar" "$commit" ||
+	cannot "could not archive the tag v$ver"
+cmp -s "$work/release.tar" "$work/tag.tar" ||
+	die "$file is not byte for byte the archive git makes of the tag v$ver ($commit)"
+tar -xf "$work/release.tar" -C "$work/src" || die "could not unpack $file"
+top="$work/src/chamarel-$ver"
 
 # Every new file, made here first.
 for f in palette.json tools/theme.py icons/components; do
@@ -136,8 +164,8 @@ entry chamarel-icon-theme "Chamarel $ver: https://github.com/$repo/releases/tag/
     built with ${parts}chamarel $ver."
 
 # The files this writes: its own and the outputs of the targets. Each must still be as committed (the
-# download took a while, and a change made meanwhile is someone's work), and a palette the targets
-# refuse puts back these, and nothing else.
+# download took a while, and a change made meanwhile is someone's work); each is copied before anything is
+# written, and a refusal or a signal puts back these, and nothing else.
 { printf '%s\n' "$up" "$comp" packages/chamarel-theme/debian/changelog packages/chamarel-icon-theme/debian/changelog \
 	brand/chamarel/palette.json brand/chamarel/tools/theme.py
 	python3 -I -c 'import json, sys
@@ -149,20 +177,32 @@ rc=0; tr '\n' '\0' <"$work/paths" | GIT_LITERAL_PATHSPECS=1 xargs -0 git status 
 dirty=$(cat "$work/dirty")
 [ -z "$dirty" ] || die "a file this writes changed while the release was fetched: nothing written: $(printf '%s' "$dirty" | head -n 3 | tr '\n' ' ')"
 
+mkdir "$work/back" || cannot "cannot make a directory for the copies"
+n=0
+while IFS= read -r p; do
+	n=$((n + 1))
+	if [ -e "$p" ] || [ -L "$p" ]; then
+		cp -P -p -- "$p" "$work/back/$n" || cannot "could not copy $p before writing"
+	fi
+done <"$work/paths"
+
 # In place, then the targets written again.
-cp "$work/new/upstream" "$up"
-cp "$work/new/components" "$comp"
-cp "$work/new/chamarel-theme.changelog" packages/chamarel-theme/debian/changelog
-cp "$work/new/chamarel-icon-theme.changelog" packages/chamarel-icon-theme/debian/changelog
-cp "$top/palette.json" brand/chamarel/palette.json
-cp "$top/tools/theme.py" brand/chamarel/tools/theme.py
+writing=1
+put() { cp "$1" "$2" || die "could not write $2"; }
+put "$work/new/upstream" "$up"
+put "$work/new/components" "$comp"
+put "$work/new/chamarel-theme.changelog" packages/chamarel-theme/debian/changelog
+put "$work/new/chamarel-icon-theme.changelog" packages/chamarel-icon-theme/debian/changelog
+put "$top/palette.json" brand/chamarel/palette.json
+put "$top/tools/theme.py" brand/chamarel/tools/theme.py
 rc=0; python3 brand/chamarel/tools/theme.py --consumer brand/theme-targets.json >"$work/theme" 2>&1 || rc=$?
 if [ "$rc" != 0 ]; then
 	cat "$work/theme" >&2
-	GIT_LITERAL_PATHSPECS=1 git checkout -q HEAD --pathspec-from-file="$work/paths" ||
-		cannot "the targets refuse the palette of $ver (above) and git could not put back the files it wrote (listed in brand/theme-targets.json and above): git checkout HEAD -- them"
+	putback || { writing=0 keep=1; echo "chamarel-bump: the targets refuse the palette of $ver (above), and not every file it wrote is back" >&2; exit 2; }
+	writing=0
 	die "the targets of this repository refuse the palette of $ver (above): nothing written; fix them, or the palette in Chamarel"
 fi
+writing=0
 rc=0; changed=$(git status --porcelain -- packages) || rc=$?
 [ "$rc" = 0 ] || cannot "git status failed after writing"
 raise=$(printf '%s\n' "$changed" | sed -n 's|^.. packages/\([^/]*\)/.*|\1|p' | grep -v '^chamarel-' | sort -u | tr '\n' ' ') || :
