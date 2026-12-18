@@ -9,8 +9,9 @@
 # from /usr/bin and giving the Dodo terminal's colours; zsh finding the completion; the notices of the
 # fetched dependencies. Then, headless under Debian's labwc with software GL: a window
 # opens, the shell in it has a working TERM, and Ghostty quits when its last window closes (no process
-# left behind); chamarel-night.css makes the title bar of tabs 33 px with Chamarel's close, and one tab
-# has no close button while two have theirs.
+# left behind); chamarel-night.css makes the title bar of tabs 33 px with Chamarel's three round window
+# buttons, the circles labwc draws on every other window: close the largest, 24 px apart, lighter
+# under the pointer, faded on an inactive window; one tab has no close button while two have theirs.
 # The memory of the first window's process goes to /test-out/pss.txt for the ledger.
 # Exit 0 when every check passes.
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
@@ -124,12 +125,32 @@ mkdir -p "$run/config" "$run/xdg"
 chmod 700 "$run/xdg"
 export XDG_RUNTIME_DIR="$run/xdg" WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_RENDERER=gles2 \
 	WLR_RENDERER_FORCE_SOFTWARE=1 WLR_NO_HARDWARE_CURSORS=1 LIBGL_ALWAYS_SOFTWARE=1 RUN="$run"
-printf '<?xml version="1.0"?>\n<labwc_config/>\n' >"$run/config/rc.xml"
+# A second Ghostty of its own class, to take the focus from the first: labwc puts it in the top left
+# corner, away from the first's buttons (Ghostty opens in the middle).
+cat >"$run/config/rc.xml" <<'RC'
+<?xml version="1.0"?>
+<labwc_config>
+  <windowRules>
+    <windowRule identifier="org.dodotux.test.other"><action name="MoveTo" x="0" y="0"/></windowRule>
+  </windowRules>
+</labwc_config>
+RC
 # The title bar of dodo-theme's chamarel-night.css, tabs in it: painted magenta here to be measured.
-# Its close button must be the one labwc draws on every other window: the fill of Chamarel-Night's
-# close-active.svg (chamarel-labwc-theme, test-with).
-close=$(sed -n 's/.*<circle[^>]* fill="\(#[0-9A-Fa-f]\{6\}\)".*/\1/p' \
-	/usr/share/themes/Chamarel-Night/labwc/close-active.svg 2>/dev/null | head -n 1) || close=
+# Its window buttons must be the ones labwc draws on every other window: the circles' fills of
+# Chamarel-Night's SVGs (chamarel-labwc-theme, test-with), at rest, under the pointer, inactive.
+fill() {
+	sed -n 's/.*<circle[^>]* fill="\(#[0-9A-Fa-f]\{6\}\)".*/\1/p' \
+		"/usr/share/themes/Chamarel-Night/labwc/$1.svg" 2>/dev/null | head -n 1
+}
+min=$(fill iconify-active) max=$(fill max-active) close=$(fill close-active)
+maxhover=$(fill max_hover-active)
+minoff=$(fill iconify-inactive) maxoff=$(fill max-inactive) closeoff=$(fill close-inactive)
+for c in "$min" "$max" "$close" "$maxhover" "$minoff" "$maxoff" "$closeoff"; do
+	case $c in '#'??????) ;; *) echo "test: Chamarel-Night's labwc buttons give no circle colour: cannot check the window buttons" >&2; exit 2 ;; esac
+done
+echo "$max" >"$run/max"
+echo "$maxhover" >"$run/maxhover"
+echo "$closeoff" >"$run/closeoff"
 cat >"$run/bar.conf" <<'BAR'
 theme = Chamarel-Night
 window-decoration = client
@@ -140,6 +161,13 @@ window-titlebar-background = #ff00ff
 confirm-close-surface = false
 gtk-wide-tabs = false
 BAR
+# The other window: small, of its own class, with nothing of dodo-theme.
+cat >"$run/other.conf" <<'OTHER'
+class = org.dodotux.test.other
+window-width = 20
+window-height = 5
+confirm-close-surface = false
+OTHER
 # The tabs' close buttons painted green, to be seen (or not) on a shot.
 printf 'tabbar tab button.tab-close-button { color: #00ff00; }\n' >"$run/green-close.css"
 printf 'gtk-custom-css = %s\n' "$run/green-close.css" >>"$run/bar.conf"
@@ -158,6 +186,17 @@ if len(sys.argv) > 3 and sys.argv[3] == 'greenxy':
     # Where the green close buttons are: the mean column and row of their pixels (0 0 when none).
     ps = [((i // 3) % w, (i // 3) // w) for i in range(0, len(px), 3) if px[i + 1] > 200 and px[i] < 80 and px[i + 2] < 80]
     print(sum(p[0] for p in ps) // len(ps) if ps else 0, sum(p[1] for p in ps) // len(ps) if ps else 0)
+    sys.exit()
+if len(sys.argv) > 4 and sys.argv[3] == 'bbox':
+    # The box of the pixels of one colour: first and last column and row, and how many (0s when none).
+    c = bytes.fromhex(sys.argv[4][1:])
+    ps = [((i // 3) % w, (i // 3) // w) for i in range(0, len(px), 3) if px[i:i + 3] == c]
+    if not ps:
+        print(0, 0, 0, 0, 0)
+        sys.exit()
+    xs = [p[0] for p in ps]
+    ys = [p[1] for p in ps]
+    print(min(xs), min(ys), max(xs), max(ys), len(ps))
     sys.exit()
 if len(sys.argv) > 3 and sys.argv[3] == 'green':
     # Pixels of the tab close buttons, painted green by the test's CSS.
@@ -216,6 +255,21 @@ while left; do
 	case $g in '' | *[!0-9]*) ;; *) [ "$g" -lt 1000 ] || { echo yes >"$RUN/bar-finished"; break; } ;; esac
 	sleep 0.5
 done
+# The pointer onto the middle of the maximize circle: shoot until it lights up (its hover colour shows).
+maxhover=$(cat "$RUN/maxhover")
+python3 -I "$RUN/bar.py" "$RUN/bar.ppm" "" bbox "$(cat "$RUN/max")" >"$RUN/maxbox" 2>/dev/null || echo 0 0 0 0 0 >"$RUN/maxbox"
+read -r x0 y0 x1 y1 n <"$RUN/maxbox" || :
+case "$x0$y0$x1$y1$n" in '' | *[!0-9]*) n=0 ;; esac
+if [ "$n" -gt 0 ]; then
+	wlrctl pointer move -10000 -10000
+	wlrctl pointer move "$(((x0 + x1) / 2))" "$(((y0 + y1) / 2))"
+	while left; do
+		grim -t ppm "$RUN/bar-hover.ppm" 2>/dev/null || :
+		h=$(python3 -I "$RUN/bar.py" "$RUN/bar-hover.ppm" "" "$maxhover" 2>/dev/null) || h=
+		case $h in '' | *[!0-9]*) ;; *) [ "$h" -lt 20 ] || break ;; esac
+		sleep 0.5
+	done
+fi
 # A second tab, through the window's action on D-Bus (one instance: the app owns its name); shoot
 # until a finished frame (the new tab's terminal drawn) shows the selected tab's close button, green.
 gdbus call --session --timeout 10 --dest com.mitchellh.ghostty --object-path /com/mitchellh/ghostty/window/1 \
@@ -248,6 +302,20 @@ while [ -f "$RUN/newtab-ok" ] && left; do
 	[ "$x" = 0 ] || [ "$x" -ge "$((x2 - 50))" ] || break
 	sleep 0.5
 done
+# Another Ghostty takes the focus (labwc moves it to the top left corner, by its class): shoot until the
+# first window's close shows faded.
+ghostty --gtk-single-instance=false --config-default-files=false --config-file="$RUN/other.conf" \
+	--command="sh -c 'until [ -f $RUN/release-bar ]; do sleep 0.1; done'" >"$RUN/other.log" 2>&1 &
+other() { wlrctl toplevel find app_id:org.dodotux.test.other 2>/dev/null; }
+until other; do left || break; sleep 0.2; done
+wlrctl toplevel focus app_id:org.dodotux.test.other 2>/dev/null || :
+closeoff=$(cat "$RUN/closeoff")
+while other && left; do
+	grim -t ppm "$RUN/bar-off.ppm" 2>/dev/null || :
+	n=$(python3 -I "$RUN/bar.py" "$RUN/bar-off.ppm" "" "$closeoff" 2>/dev/null) || n=
+	case $n in '' | *[!0-9]*) ;; *) [ "$n" -lt 20 ] || break ;; esac
+	sleep 0.5
+done
 : >"$RUN/release-bar"
 labwc --exit
 EOF
@@ -263,12 +331,42 @@ if [ -f "$run/quit" ]; then ok "Ghostty quits when its last window closes"
 else bad "Ghostty quits when its last window closes" "pid $(cat "$run/pid" 2>/dev/null) still running at the deadline"; fi
 m="none 0"
 if [ -s "$run/bar.ppm" ]; then m=$(python3 -I "$run/bar.py" "$run/bar.ppm" "$close" 2>&1) || m="none 0"; fi
-tall=${m% *} coral=${m#* }
+tall=${m% *}
 if [ "$tall" = 33 ]; then ok "with chamarel-night.css the title bar holding the tabs is 33 px"
 else bad "with chamarel-night.css the title bar holding the tabs is 33 px" "$tall rows"; fi
-case $coral in '' | *[!0-9]*) coral=0 ;; esac
-if [ -n "$close" ] && [ "$coral" -ge 20 ]; then ok "its close button is Chamarel's"
-else bad "its close button is Chamarel's" "'$close': $coral pixels of it"; fi
+# Chamarel's three circles at rest, as labwc's: each colour drawn, close the largest, 24 px apart.
+# box SHOT COLOUR: b0 b1 b2 b3 bn = first and last column and row of the colour's pixels, how many.
+box() {
+	python3 -I "$run/bar.py" "$1" "" bbox "$2" >"$run/box" 2>/dev/null || echo 0 0 0 0 0 >"$run/box"
+	read -r b0 b1 b2 b3 bn <"$run/box" || :
+	case "$b0$b1$b2$b3$bn" in '' | *[!0-9]*) b0=0 b1=0 b2=0 b3=0 bn=0 ;; esac
+}
+box "$run/bar.ppm" "$min"; mx0=$b0 mx1=$b2 mn=$bn
+box "$run/bar.ppm" "$max"; xx0=$b0 xx1=$b2 xn=$bn
+box "$run/bar.ppm" "$close"; cx0=$b0 cx1=$b2 cn=$bn
+if [ "$mn" -ge 20 ] && [ "$xn" -ge 20 ] && [ "$cn" -ge 20 ]; then ok "its window buttons are Chamarel's three circles"
+else bad "its window buttons are Chamarel's three circles" "pixels of minimize $min: $mn, maximize $max: $xn, close $close: $cn"; fi
+mw=$((mx1 - mx0 + 1)) xw=$((xx1 - xx0 + 1)) cw=$((cx1 - cx0 + 1))
+d1=$(((xx0 + xx1 - mx0 - mx1) / 2)) d2=$(((cx0 + cx1 - xx0 - xx1) / 2))
+if [ "$mn" -gt 0 ] && [ "$xn" -gt 0 ] && [ "$cn" -gt 0 ] && [ "$cw" -ge $((mw + 3)) ] && [ "$cw" -ge $((xw + 3)) ] &&
+	[ "$d1" -ge 23 ] && [ "$d1" -le 25 ] && [ "$d2" -ge 23 ] && [ "$d2" -le 25 ]; then
+	ok "close is the largest, and the buttons stand 24 px apart"
+else bad "close is the largest, and the buttons stand 24 px apart" "widths $mw $xw $cw, centres $d1 and $d2 px apart"; fi
+# Under the pointer the maximize circle lights up a step, its own colour gone (no veil over it).
+if [ -s "$run/bar-hover.ppm" ]; then
+	box "$run/bar-hover.ppm" "$maxhover"; hn=$bn
+	box "$run/bar-hover.ppm" "$max"; rn=$bn
+else hn=0 rn=0; fi
+if [ "$hn" -ge 20 ] && [ "$rn" -lt 5 ]; then ok "under the pointer a button lights up as labwc's"
+else bad "under the pointer a button lights up as labwc's" "pixels of $maxhover: $hn, of $max still: $rn"; fi
+# Another window took the focus: the three circles fade as labwc's on an inactive window.
+if [ -s "$run/bar-off.ppm" ]; then
+	box "$run/bar-off.ppm" "$minoff"; on=$bn
+	box "$run/bar-off.ppm" "$maxoff"; xon=$bn
+	box "$run/bar-off.ppm" "$closeoff"; con=$bn
+else on=0 xon=0 con=0; fi
+if [ "$on" -ge 20 ] && [ "$xon" -ge 20 ] && [ "$con" -ge 20 ]; then ok "an inactive window's buttons fade as labwc's"
+else bad "an inactive window's buttons fade as labwc's" "pixels of $minoff: $on, $maxoff: $xon, $closeoff: $con; $(tail -n 2 "$run/other.log" 2>/dev/null | tr '\n' ' ')"; fi
 # dodo-theme's single-tab rule: one tab has no close button, two have theirs.
 g1=$(python3 -I "$run/bar.py" "$run/bar.ppm" "" green 2>&1) || g1=
 if [ ! -f "$run/bar-finished" ]; then bad "one tab has no close button" "no finished frame was shot"
@@ -292,6 +390,6 @@ if [ -f "$run/newtab-ok" ]; then
 else
 	echo "SKIP the two-tab checks: no second tab"
 fi
-[ ! -d /test-out ] || cp "$run/bar.ppm" "$run/bar2.ppm" "$run/bar3.ppm" "$run/bar.log" /test-out/ 2>/dev/null || :
+[ ! -d /test-out ] || cp "$run/bar.ppm" "$run/bar2.ppm" "$run/bar3.ppm" "$run/bar-hover.ppm" "$run/bar-off.ppm" "$run/bar.log" "$run/other.log" /test-out/ 2>/dev/null || :
 echo "Ghostty with one window: PSS $(cat "$run/pss" 2>/dev/null || echo unknown)"
 [ "$failures" = 0 ]
