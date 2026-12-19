@@ -3,9 +3,10 @@
 # Copyright (C) 2026 The Dodotux authors
 #
 # Checks that this repository takes one release of Chamarel (github.com/dodotux/chamarel), whole:
-#   - packages/chamarel-theme/upstream names it (url .../v<V>/chamarel-<V>.tar.gz and sha256), and the
-#     "chamarel" line of packages/chamarel-icon-theme/components names the same url, sum and version;
-#   - the latest debian/changelog entry of both packages is version <V>-1;
+#   - packages/chamarel-theme/upstream names it (url .../v<V>/chamarel-<V>.tar.gz and sha256),
+#     packages/chamarel-terminal-theme/upstream names the same url and sum, and the "chamarel" line of
+#     packages/chamarel-icon-theme/components the same url, sum and version;
+#   - the latest debian/changelog entry of the three packages is version <V>-1;
 #   - brand/chamarel/ holds exactly palette.json and tools/theme.py, and they are, byte for byte, the
 #     files of that release: it is downloaded, its sha256 checked, and the two files read from it.
 # brand/chamarel/ is never edited by hand: tools/chamarel-bump.sh brings a release. Run by the
@@ -23,8 +24,9 @@ bad=0
 no() { echo "check-chamarel: $*" >&2; bad=1; }
 
 up="$root/packages/chamarel-theme/upstream"
+tup="$root/packages/chamarel-terminal-theme/upstream"
 comp="$root/packages/chamarel-icon-theme/components"
-for f in "$up" "$comp"; do
+for f in "$up" "$tup" "$comp"; do
 	[ -f "$f" ] || { echo "check-chamarel: ${f#"$root/"} is missing: checked nothing" >&2; exit 1; }
 done
 rc=0; url=$(sed -n 's/^url //p' "$up") || rc=$?
@@ -41,6 +43,14 @@ case $ver in '' | *[!0-9a-z.~+]*) echo "check-chamarel: ${up#"$root/"}: no versi
 case $sum in *[!0-9a-f]* | '') echo "check-chamarel: ${up#"$root/"}: sha256 is not 64 hex digits" >&2; exit 1 ;; esac
 [ ${#sum} = 64 ] || { echo "check-chamarel: ${up#"$root/"}: sha256 is not 64 hex digits" >&2; exit 1; }
 
+# The terminal themes are built from the same file: its url and sha256 lines are the theme's.
+rc=0; turl=$(sed -n 's/^url //p' "$tup") || rc=$?
+[ "$rc" = 0 ] || { echo "check-chamarel: could not read ${tup#"$root/"}" >&2; exit 2; }
+rc=0; tsum=$(sed -n 's/^sha256 //p' "$tup") || rc=$?
+[ "$rc" = 0 ] || { echo "check-chamarel: could not read ${tup#"$root/"}" >&2; exit 2; }
+[ "$turl" = "$url" ] && [ "$tsum" = "$sum" ] ||
+	no "${tup#"$root/"}: url and sha256 are not those of ${up#"$root/"} (one release for every chamarel package): '$turl' '$tsum'"
+
 n=0 line=
 while IFS= read -r l; do
 	case $l in "chamarel "*) n=$((n + 1)) line=$l ;; esac
@@ -50,7 +60,7 @@ if [ "$n" != 1 ]; then
 elif [ "$line" != "chamarel $ver $url $sum" ]; then
 	no "${comp#"$root/"}: the chamarel line is not 'chamarel $ver' with the url and sha256 of ${up#"$root/"}: '$line'"
 fi
-for p in chamarel-theme chamarel-icon-theme; do
+for p in chamarel-theme chamarel-terminal-theme chamarel-icon-theme; do
 	log="$root/packages/$p/debian/changelog"
 	rc=0; v=$(sed -n '1s/^[^ ]* (\([^)]*\)).*/\1/p' "$log") || rc=$?
 	[ "$rc" = 0 ] || { echo "check-chamarel: could not read packages/$p/debian/changelog" >&2; exit 2; }

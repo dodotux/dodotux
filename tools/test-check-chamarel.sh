@@ -3,8 +3,8 @@
 # Copyright (C) 2026 The Dodotux authors
 #
 # Tests tools/check-chamarel.sh on a throwaway tree of its own: a copy of the script, the pin
-# (packages/chamarel-theme/upstream), the chamarel line of the icon theme's components, both changelogs
-# and brand/chamarel/. curl is a stub that hands over a release archive made here (or fails), so nothing
+# (packages/chamarel-theme/upstream), the terminal themes' pin, the chamarel line of the icon theme's
+# components, the three changelogs and brand/chamarel/. curl is a stub that hands over a release archive made here (or fails), so nothing
 # is downloaded. Each case breaks one thing and wants the script's exit and the text it must say.
 #
 # Usage: tools/test-check-chamarel.sh   exit 0 when every case behaves, 1 otherwise, 2 could not test
@@ -41,12 +41,13 @@ archive() {
 	sum=$(sha256sum "$work/release.tar.gz") sum=${sum%% *}
 }
 
-# A clean tree: the release's two files in brand/chamarel/, the pin and the chamarel line naming the
-# archive and its sum, both changelogs at 0.4.1-1.
+# A clean tree: the release's two files in brand/chamarel/, both pins and the chamarel line naming the
+# archive and its sum, the three changelogs at 0.4.1-1.
 reset() {
 	rm -rf "$work/t" "$work/r"
 	mkdir -p "$work/r/chamarel-0.4.1/tools" "$work/t/tools" "$work/t/brand/chamarel/tools" \
-		"$work/t/packages/chamarel-theme/debian" "$work/t/packages/chamarel-icon-theme/debian"
+		"$work/t/packages/chamarel-theme/debian" "$work/t/packages/chamarel-icon-theme/debian" \
+		"$work/t/packages/chamarel-terminal-theme/debian"
 	printf '{ "brand": {} }\n' >"$work/r/chamarel-0.4.1/palette.json"
 	printf 'print("theme")\n' >"$work/r/chamarel-0.4.1/tools/theme.py"
 	printf 'not taken\n' >"$work/r/chamarel-0.4.1/README.md"
@@ -55,9 +56,10 @@ reset() {
 	cp "$work/r/chamarel-0.4.1/palette.json" "$work/t/brand/chamarel/"
 	cp "$work/r/chamarel-0.4.1/tools/theme.py" "$work/t/brand/chamarel/tools/"
 	printf '# the release\nurl %s\nsha256 %s\n' "$url" "$sum" >"$work/t/packages/chamarel-theme/upstream"
+	printf '# the same release\nurl %s\nsha256 %s\n' "$url" "$sum" >"$work/t/packages/chamarel-terminal-theme/upstream"
 	printf '# the releases\nkora 2.0.6 https://example.org/v2.0.6.tar.gz %s\nchamarel 0.4.1 %s %s\n' "$sum" "$url" "$sum" \
 		>"$work/t/packages/chamarel-icon-theme/components"
-	for p in chamarel-theme chamarel-icon-theme; do
+	for p in chamarel-theme chamarel-terminal-theme chamarel-icon-theme; do
 		printf '%s (0.4.1-1) unstable; urgency=medium\n\n  * New release.\n' "$p" >"$work/t/packages/$p/debian/changelog"
 	done
 	unset STUB_FAIL
@@ -104,6 +106,16 @@ ed_ packages/chamarel-theme/debian/changelog '1s/(0.4.1-1)/(0.4.0-1)/'
 check "the theme's changelog at another version is refused" 1 "packages/chamarel-theme/debian/changelog: the latest entry is '0.4.0-1'"
 ed_ packages/chamarel-icon-theme/debian/changelog '1s/(0.4.1-1)/(0.4.1-2)/'
 check "the icon theme's changelog at another version is refused" 1 "packages/chamarel-icon-theme/debian/changelog: the latest entry is '0.4.1-2'"
+ed_ packages/chamarel-terminal-theme/debian/changelog '1s/(0.4.1-1)/(0.4.0-1)/'
+check "the terminal themes' changelog at another version is refused" 1 "packages/chamarel-terminal-theme/debian/changelog: the latest entry is '0.4.0-1'"
+ed_ packages/chamarel-terminal-theme/upstream 's|/v0.4.1/chamarel-0.4.1|/v0.4.0/chamarel-0.4.0|'
+check "a terminal themes' pin with another url is refused" 1 "packages/chamarel-terminal-theme/upstream: url and sha256 are not those of packages/chamarel-theme/upstream"
+ed_ packages/chamarel-terminal-theme/upstream 's|^sha256 .*|sha256 0000000000000000000000000000000000000000000000000000000000000000|'
+check "a terminal themes' pin with another sum is refused" 1 "packages/chamarel-terminal-theme/upstream: url and sha256 are not those of packages/chamarel-theme/upstream"
+ed_ packages/chamarel-terminal-theme/upstream 'p'
+check "a terminal themes' pin naming the release twice is refused" 1 "packages/chamarel-terminal-theme/upstream: url and sha256 are not those of packages/chamarel-theme/upstream"
+rm "$work/t/packages/chamarel-terminal-theme/upstream"
+check "no terminal themes' pin is refused" 1 "packages/chamarel-terminal-theme/upstream is missing"
 printf 'x\n' >"$work/t/brand/chamarel/notes.txt"
 check "a file beside the copy is refused" 1 "must hold palette.json and tools/theme.py alone"
 rm "$work/t/brand/chamarel/tools/theme.py"
@@ -123,6 +135,7 @@ check "a download that fails: could not check" 2 "could not download"
 rm "$work/r/chamarel-0.4.1/tools/theme.py"
 archive "$work/r"
 ed_ packages/chamarel-theme/upstream "s|^sha256 .*|sha256 $sum|"
+ed_ packages/chamarel-terminal-theme/upstream "s|^sha256 .*|sha256 $sum|"
 ed_ packages/chamarel-icon-theme/components "s|^\(chamarel .* \)[0-9a-f]*\$|\1$sum|"
 check "a release without the file is refused by its name" 1 "the release 0.4.1 holds no chamarel-0.4.1/tools/theme.py"
 

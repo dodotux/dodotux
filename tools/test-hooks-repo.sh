@@ -48,15 +48,16 @@ git rm -q --cached brand/chamarel/tools/theme.py
 commit "a commit without the copy's tool: the theme check is refused, not skipped" fail "chore: no theme tool" "brand/chamarel/tools/theme.py is not in this commit"
 git add brand/chamarel/tools/theme.py
 git commit -q --no-verify --allow-empty -m "chore: the theme tool back"
-# The copy check: run for the copy, the pin, the chamarel line, the changelogs and itself.
+# The copy check: run for the copy, both pins, the chamarel line, the changelogs and itself.
 put brand/chamarel/bad "x"
 commit "brand/chamarel/ staged, the copy check fails: refused" fail "chore: a bad copy" "is not one release"
 put brand/chamarel/offline "x"
 commit "brand/chamarel/ staged, the copy check cannot check (offline): refused" fail "chore: offline" "could not check the copy of Chamarel"
 put brand/chamarel/bad "x"
 git commit -q --no-verify --allow-empty -m "chore: a bad copy, past the hook"
-for f in packages/chamarel-theme/upstream packages/chamarel-icon-theme/components \
-	packages/chamarel-theme/debian/changelog packages/chamarel-icon-theme/debian/changelog; do
+for f in packages/chamarel-theme/upstream packages/chamarel-terminal-theme/upstream packages/chamarel-icon-theme/components \
+	packages/chamarel-theme/debian/changelog packages/chamarel-terminal-theme/debian/changelog \
+	packages/chamarel-icon-theme/debian/changelog; do
 	put "$f" "x"
 	commit "$f staged, the copy check fails: refused" fail "chore: change $f" "is not one release"
 done

@@ -4,7 +4,7 @@
 #
 # Tests tools/chamarel-bump.sh on throwaway repositories of its own: a Chamarel with tags v0.4.1 and
 # v0.4.2 (a bare repository, its tags asked by git ls-remote through CHAMAREL_GIT), and a Dodotux tree
-# taking 0.4.1 (the pin, the icon theme's components, both changelogs, brand/chamarel/ with this
+# taking 0.4.1 (both pins, the icon theme's components, the three changelogs, brand/chamarel/ with this
 # repository's copy of theme.py, one target of a package dodo-x). gh and curl are stubs: gh answers
 # from the STUB_* variables, curl hands over the archive git made of a tag. Each case changes one thing
 # and wants the script's exit and text; a refusal must leave the tree as committed.
@@ -87,15 +87,16 @@ reset() {
 	git init -q --template= "$work/d"
 	d=$work/d
 	mkdir -p "$d/tools" "$d/brand/chamarel/tools" "$d/packages/chamarel-theme/debian" \
-		"$d/packages/chamarel-icon-theme/debian" "$d/packages/dodo-x"
+		"$d/packages/chamarel-icon-theme/debian" "$d/packages/chamarel-terminal-theme/debian" "$d/packages/dodo-x"
 	cp "$root/tools/chamarel-bump.sh" "$root/tools/check-chamarel.sh" "$d/tools/"
 	git -C "$work/ch" show v0.4.1:palette.json >"$d/brand/chamarel/palette.json"
 	cp "$root/brand/chamarel/tools/theme.py" "$d/brand/chamarel/tools/"
 	u=https://github.com/dodotux/chamarel/releases/download/v0.4.1/chamarel-0.4.1.tar.gz
 	printf '# the release\nurl %s\nsha256 %064d\n' "$u" 9 >"$d/packages/chamarel-theme/upstream"
+	printf '# the same release\nurl %s\nsha256 %064d\n' "$u" 9 >"$d/packages/chamarel-terminal-theme/upstream"
 	printf '# our header\nkora 2.0.6 https://example.org/kora/v2.0.6.tar.gz %064d\ntela 2026-07-07 https://example.org/tela/2026-07-07.tar.gz %064d\nchamarel 0.4.1 %s %064d\n' 1 2 "$u" 9 \
 		>"$d/packages/chamarel-icon-theme/components"
-	for p in chamarel-theme chamarel-icon-theme; do
+	for p in chamarel-theme chamarel-terminal-theme chamarel-icon-theme; do
 		printf '%s (0.4.1-1) unstable; urgency=medium\n\n  * Chamarel 0.4.1.\n\n -- Maint <m@example.org>  Thu, 17 Dec 2026 20:00:00 +0400\n' "$p" \
 			>"$d/packages/$p/debian/changelog"
 	done
@@ -182,15 +183,17 @@ grep -qx "url $new" "$d/packages/chamarel-theme/upstream" && grep -qx "sha256 $s
 holds "the pin names the release file and its sum" "$r"
 grep -qx "# the release" "$d/packages/chamarel-theme/upstream" && r=0 || r=1
 holds "the pin keeps its comments" "$r"
+[ "$(cat "$d/packages/chamarel-terminal-theme/upstream")" = "$(printf '# the same release\nurl %s\nsha256 %s' "$new" "$sum")" ] && r=0 || r=1
+holds "the terminal themes' pin names the same file and sum, its comments kept" "$r"
 [ "$(cat "$d/packages/chamarel-icon-theme/components")" = "$(printf "# our header\nkora 2.0.7 https://example.org/kora/v2.0.7.tar.gz 3333333333333333333333333333333333333333333333333333333333333333\ntela 2026-07-07 https://example.org/tela/2026-07-07.tar.gz %064d\nchamarel 0.4.2 %s %s" 2 "$new" "$sum")" ] && r=0 || r=1
 holds "components: our header, the release's kora and tela, the chamarel line" "$r"
-(for p in chamarel-theme chamarel-icon-theme; do head -n 1 "$d/packages/$p/debian/changelog" | grep -qx "$p (0.4.2-1) unstable; urgency=medium" && grep -m 1 "^ -- " "$d/packages/$p/debian/changelog" | grep -q "^ -- Maint <m@example.org>  " || exit 1; done) && r=0 || r=1
-holds "both changelogs start with 0.4.2-1, signed as before" "$r"
+(for p in chamarel-theme chamarel-terminal-theme chamarel-icon-theme; do head -n 1 "$d/packages/$p/debian/changelog" | grep -qx "$p (0.4.2-1) unstable; urgency=medium" && grep -m 1 "^ -- " "$d/packages/$p/debian/changelog" | grep -q "^ -- Maint <m@example.org>  " || exit 1; done) && r=0 || r=1
+holds "the three changelogs start with 0.4.2-1, signed as before" "$r"
 sed -n 4p "$d/packages/chamarel-icon-theme/debian/changelog" | grep -qx "    built with kora 2.0.7, tela 2026-07-07, chamarel 0.4.2." && r=0 || r=1
 holds "the icon theme's entry names every component release, on a line of its own" "$r"
-grep -qx "chamarel-theme (0.4.1-1) unstable; urgency=medium" "$d/packages/chamarel-theme/debian/changelog" && r=0 || r=1
+(for p in chamarel-theme chamarel-terminal-theme; do grep -qx "$p (0.4.1-1) unstable; urgency=medium" "$d/packages/$p/debian/changelog" || exit 1; done) && r=0 || r=1
 holds "the older entries stay below" "$r"
-(for p in chamarel-theme chamarel-icon-theme; do awk 'NR > 1 && /^[^ ]/ { exit } /^  / && length > 80 { bad = 1 } END { exit bad }' "$d/packages/$p/debian/changelog" || exit 1; done) && r=0 || r=1
+(for p in chamarel-theme chamarel-terminal-theme chamarel-icon-theme; do awk 'NR > 1 && /^[^ ]/ { exit } /^  / && length > 80 { bad = 1 } END { exit bad }' "$d/packages/$p/debian/changelog" || exit 1; done) && r=0 || r=1
 holds "no line of the new entries is longer than 80 characters" "$r"
 git -C "$work/ch" show v0.4.2:palette.json | cmp -s - "$d/brand/chamarel/palette.json" && git -C "$work/ch" show v0.4.2:tools/theme.py | cmp -s - "$d/brand/chamarel/tools/theme.py" && r=0 || r=1
 holds "the copy is the release's palette and tool" "$r"
@@ -206,6 +209,8 @@ holds "a palette that changes an output names its package" "$r"
 reset
 
 refused "an older version is refused" 0.4.0 1 "0.4.0 is older than 0.4.1"
+git -C "$d" rm -q packages/chamarel-terminal-theme/upstream && git -C "$d" commit -q -m "no terminal pin"
+refused "a tree without the terminal themes' pin is refused" 0.4.2 1 "packages/chamarel-terminal-theme/upstream is missing"
 refused "the version taken now is refused" 0.4.1 1 "0.4.1 is the release taken now"
 refused "a word that is no version is refused" 'v0.4.2' 1 "'v0.4.2' is not a version"
 printf 'x\n' >>"$d/packages/dodo-x/a.in"

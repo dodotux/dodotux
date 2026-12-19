@@ -12,8 +12,8 @@
 #      brand/chamarel/tools/theme.py --consumer brand/theme-targets.json --check, run from the top of
 #      the snapshot, a fraction of a second) for brand/ and packages/; the check that the copy and the
 #      chamarel-* packages take one release of Chamarel (tools/check-chamarel.sh, which downloads it,
-#      seconds; offline it cannot, and the commit is refused) for brand/chamarel/, the pin, the chamarel line of the icon theme's components, both
-#      changelogs and the check itself; the tests of tools/check-chamarel.sh and tools/chamarel-bump.sh
+#      seconds; offline it cannot, and the commit is refused) for brand/chamarel/, both pins, the chamarel line of the icon theme's components, the
+#      three changelogs and the check itself; the tests of tools/check-chamarel.sh and tools/chamarel-bump.sh
 #      (seconds) for those tools, their tests and the copy's tool; the file-kind check's tests (tools/test-check-file-kinds.sh, a
 #      second) for that check and its test, the tests of the watch over the copies of the check core
 #      (tools/test-watch-core.sh, seconds) for the watch, its list, the core's check and the scripts that
@@ -61,8 +61,9 @@ clean_env() {
 }
 theme=; archive=; kinds=; copies=; chamarel=; ctests=
 if changes brand/ packages/; then theme=1; fi
-if changes brand/chamarel/ packages/chamarel-theme/upstream packages/chamarel-icon-theme/components \
-	packages/chamarel-theme/debian/changelog packages/chamarel-icon-theme/debian/changelog tools/check-chamarel.sh; then chamarel=1; fi
+if changes brand/chamarel/ packages/chamarel-theme/upstream packages/chamarel-terminal-theme/upstream \
+	packages/chamarel-icon-theme/components packages/chamarel-theme/debian/changelog \
+	packages/chamarel-terminal-theme/debian/changelog packages/chamarel-icon-theme/debian/changelog tools/check-chamarel.sh; then chamarel=1; fi
 if changes tools/check-chamarel.sh tools/test-check-chamarel.sh tools/chamarel-bump.sh tools/test-chamarel-bump.sh \
 	brand/chamarel/tools/theme.py; then ctests=1; fi
 if changes tools/check-file-kinds.sh tools/test-check-file-kinds.sh; then kinds=1; fi

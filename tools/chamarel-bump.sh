@@ -4,10 +4,12 @@
 #
 # Brings a release of Chamarel (github.com/dodotux/chamarel) into this repository, as one change for one
 # commit made by hand:
-#   - packages/chamarel-theme/upstream: the url and sha256 of the release file chamarel-<V>.tar.gz;
+#   - packages/chamarel-theme/upstream and packages/chamarel-terminal-theme/upstream: the url and sha256
+#     of the release file chamarel-<V>.tar.gz;
 #   - packages/chamarel-icon-theme/components: the chamarel line, and the kora and tela lines the
 #     release's icons/components names (the releases its icons are made for);
-#   - a debian/changelog entry <V>-1 in both packages, the icon theme's naming every component release;
+#   - a debian/changelog entry <V>-1 in the three packages, the icon theme's naming every component
+#     release;
 #   - brand/chamarel/palette.json and brand/chamarel/tools/theme.py, the release's own;
 #   - the outputs of brand/theme-targets.json, written again by the new tool from the new palette.
 # Then it names the packages whose outputs changed: each needs a new version, raised by hand.
@@ -39,10 +41,11 @@ done
 cd "$root"
 
 up=packages/chamarel-theme/upstream
+tup=packages/chamarel-terminal-theme/upstream
 comp=packages/chamarel-icon-theme/components
-logs="packages/chamarel-theme/debian/changelog packages/chamarel-icon-theme/debian/changelog"
-# shellcheck disable=SC2086 # $logs: two paths without spaces, split on purpose
-for f in $up $comp $logs brand/chamarel/tools/theme.py brand/theme-targets.json; do
+logs="packages/chamarel-theme/debian/changelog packages/chamarel-terminal-theme/debian/changelog packages/chamarel-icon-theme/debian/changelog"
+# shellcheck disable=SC2086 # $logs: three paths without spaces, split on purpose
+for f in $up $tup $comp $logs brand/chamarel/tools/theme.py brand/theme-targets.json; do
 	[ -f "$f" ] || die "$f is missing"
 done
 # What this writes must be as committed: the change is to be the release alone.
@@ -153,6 +156,7 @@ for f in palette.json tools/theme.py icons/components; do
 	[ -f "$top/$f" ] || die "the release $ver holds no chamarel-$ver/$f"
 done
 sed -e "s|^url .*|url $url|" -e "s|^sha256 .*|sha256 $sum|" "$up" >"$work/new/upstream"
+sed -e "s|^url .*|url $url|" -e "s|^sha256 .*|sha256 $sum|" "$tup" >"$work/new/terminal-upstream"
 # The releases the icons are made for: one kora line and one tela line, nothing else.
 rel=$(grep -v -e '^#' -e '^$' "$top/icons/components") || rel=
 for n in kora tela; do
@@ -171,14 +175,15 @@ entry() { # <package> <text, lines of up to 74 characters>: a new entry on top o
 		cat "packages/$1/debian/changelog"; } >"$work/new/$1.changelog"
 }
 entry chamarel-theme "Chamarel $ver: https://github.com/$repo/releases/tag/v$ver"
+entry chamarel-terminal-theme "Chamarel $ver: https://github.com/$repo/releases/tag/v$ver"
 entry chamarel-icon-theme "Chamarel $ver: https://github.com/$repo/releases/tag/v$ver
     built with ${parts}chamarel $ver."
 
 # The files this writes: its own and the outputs of the targets. Each must still be as committed (the
 # download took a while, and a change made meanwhile is someone's work); each is copied before anything is
 # written, and a refusal or a signal puts back these, and nothing else.
-{ printf '%s\n' "$up" "$comp" packages/chamarel-theme/debian/changelog packages/chamarel-icon-theme/debian/changelog \
-	brand/chamarel/palette.json brand/chamarel/tools/theme.py
+# shellcheck disable=SC2086 # $logs: three paths without spaces, split on purpose
+{ printf '%s\n' "$up" "$tup" "$comp" $logs brand/chamarel/palette.json brand/chamarel/tools/theme.py
 	python3 -I -c 'import json, sys
 for t in json.load(open(sys.argv[1]))["targets"]: print(t["output"])' brand/theme-targets.json; } >"$work/paths" ||
 	die "could not read the outputs of brand/theme-targets.json"
@@ -201,8 +206,10 @@ done <"$work/paths"
 writing=1
 put() { cp "$1" "$2" || die "could not write $2"; }
 put "$work/new/upstream" "$up"
+put "$work/new/terminal-upstream" "$tup"
 put "$work/new/components" "$comp"
 put "$work/new/chamarel-theme.changelog" packages/chamarel-theme/debian/changelog
+put "$work/new/chamarel-terminal-theme.changelog" packages/chamarel-terminal-theme/debian/changelog
 put "$work/new/chamarel-icon-theme.changelog" packages/chamarel-icon-theme/debian/changelog
 put "$top/palette.json" brand/chamarel/palette.json
 put "$top/tools/theme.py" brand/chamarel/tools/theme.py
@@ -217,7 +224,7 @@ writing=0
 rc=0; changed=$(git status --porcelain -- packages) || rc=$?
 [ "$rc" = 0 ] || cannot "git status failed after writing"
 raise=$(printf '%s\n' "$changed" | sed -n 's|^.. packages/\([^/]*\)/.*|\1|p' | grep -v '^chamarel-' | sort -u | tr '\n' ' ') || :
-echo "chamarel-bump: Chamarel $ver brought: $up, $comp, both changelogs, brand/chamarel/"
+echo "chamarel-bump: Chamarel $ver brought: $up, $tup, $comp, the three changelogs, brand/chamarel/"
 if [ -n "$raise" ]; then
 	echo "chamarel-bump: the palette changed outputs of: ${raise% }: raise their versions, then commit it all as one change"
 else
