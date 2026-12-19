@@ -3,8 +3,9 @@ dodo-theme (0.11.0) unstable; urgency=medium
   * The terminal themes moved into Chamarel, its package
     chamarel-terminal-theme: Ghostty's theme and stylesheet, starship's
     prompt, the Midnight Commander skin and the colours of xfce4-terminal.
-    Ghostty's stylesheet is still found at /usr/share/dodo/ghostty, a link to
-    Chamarel's. xfce4-terminal keeps its font and size here; its colours
+    Ghostty's stylesheet and starship's prompt are still found at
+    /usr/share/dodo, links to Chamarel's: users' Ghostty configs name the
+    one, shells started before the upgrade the other. xfce4-terminal keeps its font and size here; its colours
     come from Chamarel's layer, which the session reads from 0.19.0 on.
 
  -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sat, 19 Dec 2026 13:03:04 +0400

@@ -3,8 +3,9 @@
 # shellcheck shell=sh
 #
 # Package test, run by packages/build.sh after install (as root, in a clean debian:forky container):
-#   - Ghostty's stylesheet at the path it had here, which users' configs name, is Chamarel's
-#     (chamarel-terminal-theme, test-with), through a link;
+#   - Ghostty's stylesheet and starship's prompt at the paths they had here, which users' configs and
+#     shells started before an upgrade name, are Chamarel's (chamarel-terminal-theme, test-with),
+#     through links;
 #   - the xfconf defaults of xfce4-terminal are well-formed and hold no colour: the colours are
 #     Chamarel's layer, after this one in the session's XDG_CONFIG_DIRS, and a colour here would win
 #     over it;
@@ -17,8 +18,12 @@ x=/usr/share/dodo/xdg/xfce4/xfconf/xfce-perchannel-xml
 
 echo "Ghostty"
 css=/usr/share/dodo/ghostty/chamarel-night.css
-leads() { [ -L "$css" ] && [ "$(readlink -f "$css")" = /usr/share/chamarel/ghostty/chamarel-night.css ] && [ -s "$css" ]; }
-pf "the old path of Ghostty's stylesheet leads to Chamarel's" leads
+# <old path> <Chamarel's path>: the old one is a link that leads to a file at the new one.
+leads() { [ -L "$1" ] && [ "$(readlink -f "$1")" = "$2" ] && [ -s "$1" ]; }
+pf "the old path of Ghostty's stylesheet leads to Chamarel's" leads "$css" /usr/share/chamarel/ghostty/chamarel-night.css
+echo "starship"
+pf "the old path of starship's prompt leads to Chamarel's" \
+	leads /usr/share/dodo/starship/chamarel-night.toml /usr/share/chamarel/starship/chamarel-night.toml
 
 echo "xfce4-terminal"
 pf "its xfconf defaults are well-formed" xmllint --noout "$x/xfce4-terminal.xml"
