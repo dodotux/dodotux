@@ -60,6 +60,15 @@ apt/release.sh check      # a clean container installs from the signed tree with
 apt/release.sh upload     # rsync to the server: files, indexes, Release, deletions; then move main
 ```
 
+or all five in a row, stopping at the first that refuses; only `upload` reads what is typed:
+
+```sh
+echo yes | apt/release.sh all
+```
+
+`fetch` warns, and goes on, when the watch (`watch.yml`) last ran more than 48 hours ago, has never
+run, or GitHub cannot say: a stopped watch is noticed at the next release.
+
 - `fetch` takes only a push or manual run of `dev` in this repository: by default the green run of
   the commit `dev` points at; a run named by hand may build an older commit of `dev`, never one outside
   its history. No scheduled run: `packages.yml` has none (the watch starts rebuilds on `dev` as manual

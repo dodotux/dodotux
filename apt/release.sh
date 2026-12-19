@@ -19,6 +19,8 @@
 #                   then move main to the commit that tree was built from (a plain push: fast-forward or
 #                   nothing), after checking again that it is still on dev, main has not moved aside, and
 #                   its lint and apt runs are still green
+#   all [run-id]    the five in a row, stopping at the first that refuses; only upload reads what is
+#                   typed (echo yes | apt/release.sh all), the others get no input
 #
 # Branches (CONTRIBUTING.md, "How a change reaches users"): work is pushed to dev, CI builds and tests
 # it there, a release takes a green dev commit, and main names the commit of the last finished
@@ -163,6 +165,23 @@ green() { # <workflow file> <commit> <the commit dev points at>
 	esac
 }
 
+# The watch (watch.yml, daily) must have run in the last 48 hours: GitHub delays a scheduled run by up
+# to a day and drops one now and then, and a watch that stopped would be noticed by nobody. A warning
+# only: what is released does not depend on it.
+watch_fresh() {
+	# shellcheck disable=SC2086 # $limit is empty or a command and its seconds
+	last=$($limit gh run list -R "$repo" --workflow watch.yml --limit 1 --json createdAt \
+		-q '.[0].createdAt // empty | fromdateiso8601' 2>/dev/null) || last=unknown
+	case $last in
+	'') echo "warning: the watch (watch.yml) has never run: see gh run list -R $repo --workflow watch.yml" >&2 ;;
+	*[!0-9]*) echo "warning: cannot ask GitHub when the watch (watch.yml) last ran: see gh run list -R $repo --workflow watch.yml" >&2 ;;
+	*)
+		hours=$((($(date +%s) - last) / 3600))
+		[ "$hours" -lt 48 ] ||
+			echo "warning: the watch (watch.yml) last ran $hours hours ago: GitHub may have dropped its schedule; see gh run list -R $repo --workflow watch.yml" >&2 ;;
+	esac
+}
+
 fetch() {
 	case ${1:-0} in *[!0-9]*) die "a run id is a number, not $1" ;; esac
 	sha=$(tip "$from") || exit 1
@@ -191,6 +210,7 @@ fetch() {
 		die "run $run built $4, and $to ($now) is not in its history: a release moves $to forward only"
 	green lint.yml "$4" "$sha"
 	green apt.yml "$4" "$sha"
+	watch_fresh
 	# New packages void the last check, and the commit of the last fetch: build, sign and check run
 	# again before an upload. A fetch refused before this point (a wrong or red run) leaves both as
 	# they were; one whose download fails leaves neither.
@@ -449,10 +469,21 @@ upload() {
 	fi
 }
 
+# Every step in a row. Line by line, not joined by &&: set -e does not apply inside a function run on
+# the left of &&, and a command failing there without die would go on. The answer typed for upload is
+# read by upload alone: the steps before it get no input, whatever they run.
+all() {
+	fetch "$@" </dev/null
+	build </dev/null
+	sign </dev/null
+	check </dev/null
+	upload
+}
+
 step=${1:-}
 [ $# -eq 0 ] || shift
 case $step in
-fetch) fetch "$@" ;;
+fetch | all) "$step" "$@" ;;
 build | sign | check | upload) "$step" ;;
-*) sed -n '9,21p' "$0" >&2; exit 2 ;;
+*) sed -n '9,23p' "$0" >&2; exit 2 ;;
 esac

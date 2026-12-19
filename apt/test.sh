@@ -7,7 +7,7 @@
 # keyring, gh is a stub that hands out prepared "CI runs", and the upload target is a local
 # directory reached through the same rsync an upload uses.
 #
-# Usage: apt/test.sh [case...]     every case, or the named ones (fetch build_guards release rename pin oldhost keygen)
+# Usage: apt/test.sh [case...]     every case, or the named ones (fetch watch all build_guards release rename pin oldhost keygen)
 # APT_TEST_RELEASE and APT_TEST_KEYGEN run the cases against another copy of a script: that is how a
 # new case is proven to fail, once, by breaking its guard in a copy (the result goes in the commit
 # message; the broken copies are not kept).
@@ -160,7 +160,9 @@ fixtures() {
 	# The runs of lint.yml and apt.yml are JSON lists, cut down to the fields the caller names in --json,
 	# as gh does, and put through its own -q filter with jq; STUB_LINT or STUB_APT set to "gh fails" makes
 	# gh fail. Asked about another repository it fails too; about another branch than dev or another
-	# commit than the run's (STUB_SHA), GitHub would have no runs.
+	# commit than the run's (STUB_SHA), GitHub would have no runs. The watch (watch.yml) last ran
+	# STUB_WATCH hours ago (1 when unset; "gh fails" fails, "none" has no run). STUB_EAT_STDIN makes
+	# gh api, which only fetch calls, read all its input first, as a tool that asks something would.
 	mkdir -p "$work/bin"
 	cat >"$work/bin/gh" <<-'EOF'
 	#!/bin/sh
@@ -172,6 +174,15 @@ fixtures() {
 			shift
 		done
 		green='[{"databaseId":3,"event":"push","status":"completed","conclusion":"success"}]'
+		if [ "$w" = watch.yml ]; then
+			[ "$R" = dodotux/dodotux ] || { echo "gh stub: no runs of $w in '$R'" >&2; exit 1; }
+			case ${STUB_WATCH:-1} in
+			"gh fails") echo "gh stub: HTTP 502" >&2; exit 1 ;;
+			none) list='[]' ;;
+			*) list="[{\"createdAt\":\"$(date -u -d "@$(($(date +%s) - ${STUB_WATCH:-1} * 3600 - 60))" +%Y-%m-%dT%H:%M:%SZ)\"}]" ;;
+			esac
+			printf '%s\n' "$list" | jq -r "$q"; exit
+		fi
 		case $w in
 		lint.yml) list=${STUB_LINT-$green} ;;
 		apt.yml) list=${STUB_APT-$green} ;;
@@ -183,7 +194,7 @@ fixtures() {
 		[ "$b $c" = "dev $STUB_SHA" ] || list='[]'
 		printf '%s\n' "$list" | jq -c --arg f "$f" 'map(with_entries(select(.key as $k | $f | split(",") | index($k))))' |
 			jq -r "$q" ;;
-	"api "*) echo "$STUB_INFO" ;;
+	"api "*) [ -z "${STUB_EAT_STDIN:-}" ] || cat >/dev/null; echo "$STUB_INFO" ;;
 	"run download") shift 2; while [ $# -gt 0 ]; do [ "$1" = -D ] && { mkdir -p "$2"; cp -r "$STUB_ART"/. "$2"/; }; shift; done ;;
 	*) echo "gh stub: $*" >&2; exit 1 ;;
 	esac
@@ -264,6 +275,18 @@ case_fetch() {
 	expect "a commit main is already past: refused" fail "forward only" "" rel f held fetch 11
 	reset_remote
 	case_gates
+}
+
+# A release warns, and goes on, when the watch has not run for 48 hours or GitHub cannot say.
+case_watch() {
+	step "fetch warns when the watch is late, and releases anyway"
+	reset_remote
+	run_as good 1 "$repo push dev $dev success packages"
+	STUB_WATCH=49 expect "watch 49 hours ago: a warning, fetch goes on" pass "last ran 49 hours ago" "" rel w held fetch
+	STUB_WATCH=none expect "watch never ran: a warning, fetch goes on" pass "has never run" "" rel w held fetch
+	STUB_WATCH="gh fails" expect "GitHub cannot say: a warning, fetch goes on" pass "cannot ask GitHub when the watch" "" rel w held fetch
+	out=$(STUB_WATCH=47 rel w held fetch 2>&1) && case $out in *watch*) bad "watch 47 hours ago: no warning: it warned: $out" ;; *) ok "watch 47 hours ago: no warning" ;; esac ||
+		bad "watch 47 hours ago: no warning: fetch failed: $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"
 }
 
 # The commit's own lint and apt runs, as gh lists them for it on dev: every one must be green, in
@@ -405,6 +428,37 @@ case_release() {
 	expect "upload after an unsigned rebuild refused" fail "not checked" "yes" rel a a upload
 }
 
+# all: the five steps in one run; the answer reaches upload alone, and a refusal stops the rest.
+case_all() {
+	step "all: fetch, build, sign, check and upload in one run"
+	reset_remote
+	run_as good 1 "$repo push dev $dev success packages"
+	expect "without a step: the usage names all" fail "all \[run-id\]" "" rel u u
+	fresh_target all1
+	expect "all answered no uploads nothing" fail "not uploaded" "no" rel all1 all1 all 1
+	[ -z "$(ls -A "$work/t-all1")" ] && [ "$(remote_main)" = "$older" ] && ok "after no: target empty, main not moved" ||
+		bad "after no: target empty, main not moved: files sent or main moved to $(remote_main)"
+	# After a fetch that took packages (above): a step that went on past a refused fetch would build,
+	# sign and upload what that one left in incoming/.
+	fresh_target all2
+	out=$(printf 'yes\n' | STUB_LINT="[$gr]" rel all2 all2 all 2>&1) && bad "all stops at a refused fetch: it went on" ||
+		case $out in
+		*"signed with"* | *uploaded*) bad "all stops at a refused fetch: it went on: $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')" ;;
+		*"lint.yml run 9 of $dev is failure"*) ok "all stops at a refused fetch" ;;
+		*) bad "all stops at a refused fetch: refused for another reason: $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')" ;;
+		esac
+	[ -z "$(ls -A "$work/t-all2")" ] && ok "target empty after the refused fetch" || bad "target empty after the refused fetch: files sent"
+	fresh_target all3
+	expect "all answered yes releases" pass "main on origin moved to $dev" "yes" rel all3 all3 all 1 || return 1
+	diff -r --no-dereference "$work/st-all3/public" "$work/t-all3" 2>&1 | grep -v -e '^Only in .*by-hash' >/dev/null &&
+		bad "target equals the checked tree: it differs" || ok "target equals the checked tree"
+	# Input needle: real gh, docker and gpg read no input here; this stands for one that would.
+	reset_remote
+	fresh_target all4
+	STUB_EAT_STDIN=1 expect "the answer reaches upload though a step before it reads its input" pass "main on origin moved to $dev" "yes" rel all4 all4 all 1
+	reset_remote
+}
+
 # The archive was published as Dodobian before it was renamed: aptly keeps the Origin and Label of
 # the first publication, so a build must publish the suite anew, and lose no package doing it.
 case_rename() {
@@ -489,11 +543,11 @@ case_keygen() {
 RELEASE=${APT_TEST_RELEASE:-$root/apt/release.sh}
 KEYGEN=${APT_TEST_KEYGEN:-$root/apt/keygen.sh}
 fixtures
-if [ $# -eq 0 ]; then set -- fetch build_guards release rename pin oldhost keygen; fi
+if [ $# -eq 0 ]; then set -- fetch watch all build_guards release rename pin oldhost keygen; fi
 for c in "$@"; do
 	case $c in
 	pin) case_pin good.deb ;;
-	fetch | build_guards | release | rename | oldhost | keygen) "case_$c" ;;
+	fetch | watch | all | build_guards | release | rename | oldhost | keygen) "case_$c" ;;
 	*) say "no such case: $c"; exit 2 ;;
 	esac
 done

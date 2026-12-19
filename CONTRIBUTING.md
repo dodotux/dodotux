@@ -86,9 +86,9 @@ commit (hooks) --> push to dev --> CI builds and tests what changed --> release 
    rebuilds it with our patches, and on Mondays it starts a rebuild of every package; a new upstream
    release or a package of ours that Debian can no longer install becomes an issue labelled
    `watch-debian` or `watch-upstream` ([packages/README.md](packages/README.md)).
-4. **Release** a green `dev` commit with `apt/release.sh`: it takes that run's packages (built once,
-   in CI), signs the archive with the maintainer's subkey, checks it, uploads it, and moves `main` to
-   that commit. Nothing reaches the archive or `main` any other way.
+4. **Release** a green `dev` commit with `apt/release.sh` (`all` runs its steps in a row): it takes
+   that run's packages (built once, in CI), signs the archive with the maintainer's subkey, checks it,
+   uploads it, and moves `main` to that commit. Nothing reaches the archive or `main` any other way.
 5. **Later, two suites:** releases from `dev` go to `testing` only, and a checked group is copied to
    `main` (the archive's) in one step, which then moves `main` (the branch). `git log main..dev` reads
    as "built and tested, not yet with users".
