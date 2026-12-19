@@ -57,8 +57,11 @@ gtk_settings_ini() (
 		v=$(gsettings get org.gnome.desktop.interface "$g" 2>/dev/null) || fail "gsettings gives no $g"
 		case $v in *'
 '*) fail "$g holds a line break" ;; esac
-		# A string comes quoted ('Chamarel'), a number bare (24).
-		case $v in "'"*"'") v=${v#\'} v=${v%\'} ;; esac
+		# gsettings prints GVariant text: a string quoted ('Chamarel'; "Bob's Sans" when it holds a
+		# quote), a quote or backslash inside escaped with a backslash; a number bare (24).
+		case $v in
+		"'"*"'" | '"'*'"') v=${v#?} v=${v%?} v=$(printf '%s' "$v" | sed 's/\\\(.\)/\1/g') ;;
+		esac
 		[ -n "$v" ] || fail "$g is empty"
 		ini="$ini$k=$v
 "
