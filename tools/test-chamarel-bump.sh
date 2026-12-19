@@ -211,6 +211,8 @@ reset
 refused "an older version is refused" 0.4.0 1 "0.4.0 is older than 0.4.1"
 git -C "$d" rm -q packages/chamarel-terminal-theme/upstream && git -C "$d" commit -q -m "no terminal pin"
 refused "a tree without the terminal themes' pin is refused" 0.4.2 1 "packages/chamarel-terminal-theme/upstream is missing"
+git -C "$d" rm -q packages/chamarel-terminal-theme/debian/changelog && git -C "$d" commit -q -m "no terminal changelog"
+refused "a tree without the terminal themes' changelog is refused" 0.4.2 1 "packages/chamarel-terminal-theme/debian/changelog is missing"
 refused "the version taken now is refused" 0.4.1 1 "0.4.1 is the release taken now"
 refused "a word that is no version is refused" 'v0.4.2' 1 "'v0.4.2' is not a version"
 printf 'x\n' >>"$d/packages/dodo-x/a.in"
