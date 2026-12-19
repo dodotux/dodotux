@@ -175,7 +175,8 @@ grep -q '^\[theme\.custom\]$' "$herdr_want" \
 # folder of the config>" for $HOME/files (no temporary file left), "mode=<the config's mode>" for
 # $HOME/mode, "said=<yes|no>" for $HOME/said (it printed that it could not write), "unread=<yes|no>"
 # for $HOME/unread (it printed that it could not read the package's config) and "without=<yes|no>" for
-# $HOME/without (it printed that it wrote without Chamarel's theme); src_dir=1 puts a folder where the
+# $HOME/without (it printed that it wrote without Chamarel's theme), "notemp=<yes|no>" for $HOME/notemp
+# (it printed that it could not make its temporary file); src_dir=1 puts a folder where the
 # package's config is, part_gone=1 takes Chamarel's theme away. A case that fails
 # stops the test (FAIL, exit 1), as every check of this test does.
 herdr_case() {
@@ -218,6 +219,7 @@ herdr_case() {
 		[ ! -e "$HOME/said" ] || state="$state said=$(grep -q '^herdr: cannot write ' "$h.out" && echo yes || echo no)"
 		[ ! -e "$HOME/unread" ] || state="$state unread=$(grep -q '^herdr: cannot read ' "$h.out" && echo yes || echo no)"
 		[ ! -e "$HOME/without" ] || state="$state without=$(grep -q "without Chamarel's theme" "$h.out" && echo yes || echo no)"
+		[ ! -e "$HOME/notemp" ] || state="$state notemp=$(grep -q '^herdr: cannot make a temporary file ' "$h.out" && echo yes || echo no)"
 		echo "$state"
 	)
 	if [ "$got" = "$2" ]; then echo "PASS herdr config: $1"
@@ -229,6 +231,7 @@ herdr_case "no Herdr installed: nothing written" 'config=none mark=no' 'herdr=no
 herdr_case "Herdr and no config: the check turned off, marked" 'config=written mark=yes files=1' 'touch "$HOME/files"'
 herdr_case "a new config is the user's alone: mode 600" 'config=written mark=yes mode=600' 'touch "$HOME/mode"'
 herdr_case "the package's config cannot be read (a folder): nothing written, said so" 'config=none mark=no unread=yes' 'src_dir=1; touch "$HOME/unread"'
+herdr_case "no temporary file can be made (TMPDIR is gone): nothing written, said so, tried again" 'config=none mark=no notemp=yes' 'export TMPDIR="$HOME/gone"; touch "$HOME/notemp"'
 herdr_case "Herdr and no config, a new one says nothing of a missing theme" 'config=written mark=yes without=no' 'touch "$HOME/without"'
 herdr_case "Chamarel's theme cannot be read: ours alone, said so, marked" 'config=ours mark=yes files=1 without=yes' 'part_gone=1; touch "$HOME/without" "$HOME/files"'
 herdr_case "Herdr's first run and no Chamarel's theme: completed with ours alone" 'config=completed-ours mark=yes without=yes' 'part_gone=1; touch "$HOME/without"; mkdir -p "$HOME/.config/herdr"; printf "onboarding = false\n" > "$HOME/.config/herdr/config.toml"'

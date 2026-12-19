@@ -136,9 +136,9 @@ herdr_config_once() (
 	trap '[ -z "$rec" ] || rm -f -- "$rec"; [ -z "$tmp" ] || rm -f -- "$tmp"' EXIT
 	trap 'exit 1' INT TERM HUP
 	# The recommended config whole, ours then Chamarel's, in a file of its own.
-	if ! { rec=$(mktemp) && user_copy "$src" > "$rec"; }; then
-		echo "herdr: cannot read $src: left alone"; exit 0
-	fi
+	rec=$(mktemp "${TMPDIR:-/tmp}/dodo-herdr.XXXXXX") ||
+		{ echo "herdr: cannot make a temporary file in ${TMPDIR:-/tmp}: left alone"; exit 0; }
+	user_copy "$src" > "$rec" || { echo "herdr: cannot read $src: left alone"; exit 0; }
 	without=
 	if [ -r "$part" ] && { echo && user_copy "$part"; } >> "$rec"; then :
 	elif user_copy "$src" > "$rec"; then without=", without Chamarel's theme (cannot read $part)"
