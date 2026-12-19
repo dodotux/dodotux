@@ -11,16 +11,19 @@ Rules-Requires-Root: no
 
 Package: dodo-theme
 Architecture: all
-Depends: ${misc:Depends}, chamarel-gtk-theme, chamarel-labwc-theme, bibata-cursor-theme
-# The lock screen picture moved to /usr/share/dodo/lock: older sessions look for it in the old place.
-Breaks: dodo-session (<< 0.11.0)
+Depends: ${misc:Depends}, chamarel-gtk-theme, chamarel-labwc-theme, chamarel-terminal-theme (>= 0.5.0),
+ bibata-cursor-theme
+# The terminal colours moved to chamarel-terminal-theme: older sessions neither read its layer of
+# xfce4-terminal colours nor find starship's prompt where it is now. (The lock screen picture moved to
+# /usr/share/dodo/lock in 0.6.1, for sessions older than 0.11.0.)
+Breaks: dodo-session (<< 0.19.0)
 Recommends: labwc, waybar
-Description: Dodo look: the Chamarel style, wallpaper, marks and terminal colours
+Description: Dodo look: the Chamarel style, wallpaper, marks and terminal defaults
  What makes the Dodo desktop look like itself: it brings the Chamarel
- style (GTK and labwc themes) and the Bibata cursors, and ships the lagoon
- wallpaper (and a blurred copy for the lock screen), the Dodo marks used
- by the panel, the "Night lagoon" colours of xfce4-terminal, a Midnight
- Commander skin in the terminal's own colours and a Waybar stylesheet.
+ style (GTK, labwc and terminal themes) and the Bibata cursors, and ships
+ the lagoon wallpaper (and a blurred copy for the lock screen), the Dodo
+ marks used by the panel, the font and size of xfce4-terminal and a Waybar
+ stylesheet.
  .
  Files only: nothing is enabled for existing users; the Dodo session
  (dodo-session) selects all of it.

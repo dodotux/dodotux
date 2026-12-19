@@ -124,15 +124,9 @@ packages/dodo-theme/debian/clean                                                
 packages/dodo-theme/debian/control                                                      packaging
 packages/dodo-theme/debian/copyright                                                    packaging
 packages/dodo-theme/debian/install                                                      packaging
+packages/dodo-theme/debian/links                                                        packaging
 packages/dodo-theme/debian/rules                                                        packaging
 packages/dodo-theme/debian/source/format                                                packaging
-packages/dodo-theme/ghostty/Chamarel-Night                                             data
-packages/dodo-theme/ghostty/Chamarel-Night.in                                          build
-packages/dodo-theme/ghostty/chamarel-night.css                                         data
-packages/dodo-theme/ghostty/chamarel-night.css.in                                      build
-packages/dodo-theme/mc/chamarel.ini                                                     data
-packages/dodo-theme/starship/chamarel-night.toml                                        config starship
-packages/dodo-theme/starship/chamarel-night.toml.in                                     build
 packages/dodo-theme/test-with                                                           build
 packages/dodo-theme/test.sh                                                             test
 packages/dodo-theme/waybar/style.css                                                    data
@@ -140,7 +134,6 @@ packages/dodo-theme/waybar/style.css.in                                         
 packages/dodo-theme/xfce4-notifyd/xfce4-notifyd.xml                                     config xfce4-notifyd
 packages/dodo-theme/xfce4-notifyd/xfce4-notifyd.xml.in                                  build
 packages/dodo-theme/xfce4-terminal/xfce4-terminal.xml                                   config xfconf
-packages/dodo-theme/xfce4-terminal/xfce4-terminal.xml.in                                build
 
 # dodotux
 packages/dodotux/debian/changelog                                                       packaging

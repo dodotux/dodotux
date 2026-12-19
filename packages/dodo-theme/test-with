@@ -1,3 +1,4 @@
 # Our packages dodo-theme depends on, installed alongside it in the package test.
 chamarel-theme
+chamarel-terminal-theme
 adw-gtk3
