@@ -7,4 +7,4 @@
 # icons/components names them (debian/rules checks it). tools/chamarel-bump.sh brings a new release.
 kora 2.0.6 https://github.com/bikass/kora/archive/refs/tags/v2.0.6.tar.gz 159bdb7a09409a12e54a71136ec8889c51b0bf7c145c8b20e3509dc1e90089bd
 tela 2026-07-07 https://github.com/vinceliuice/Tela-icon-theme/archive/refs/tags/2026-07-07.tar.gz 6b8c28f637067a15551459ab90e6720c5aba1215b777b6f1f506fea188a1ddf9
-chamarel 0.5.0 https://github.com/dodotux/chamarel/releases/download/v0.5.0/chamarel-0.5.0.tar.gz 0c2e4de1e27dcb4404c7a8eb187fd8cc363a4301e85e7d677d79c5a03ac6fcc0
+chamarel 0.6.0 https://github.com/dodotux/chamarel/releases/download/v0.6.0/chamarel-0.6.0.tar.gz ec3167a9e0720d076ded6ba4b5ea693b57f3ed8a9b6f10bb2d24f17dd76de087

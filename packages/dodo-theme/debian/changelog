@@ -1,3 +1,11 @@
+dodo-theme (0.11.1) unstable; urgency=medium
+
+  * The Waybar stylesheet is gone, and Waybar from Recommends: the Dodo
+    session has not run Waybar since its panels became xfce4-panel, and
+    Chamarel 0.6.0 no longer gives the roles only that stylesheet drew.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sat, 19 Dec 2026 22:00:17 +0400
+
 dodo-theme (0.11.0) unstable; urgency=medium
 
   * The terminal themes moved into Chamarel, its package

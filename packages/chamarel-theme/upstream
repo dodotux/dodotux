@@ -2,5 +2,5 @@
 # sha256, fetched and checked by packages/build.sh before the build. The chamarel line of
 # packages/chamarel-icon-theme/components names the same file; tools/chamarel-bump.sh brings a new
 # release into both, with the copy of its palette and tool in brand/chamarel/ (tools/check-chamarel.sh).
-url https://github.com/dodotux/chamarel/releases/download/v0.5.0/chamarel-0.5.0.tar.gz
-sha256 0c2e4de1e27dcb4404c7a8eb187fd8cc363a4301e85e7d677d79c5a03ac6fcc0
+url https://github.com/dodotux/chamarel/releases/download/v0.6.0/chamarel-0.6.0.tar.gz
+sha256 ec3167a9e0720d076ded6ba4b5ea693b57f3ed8a9b6f10bb2d24f17dd76de087

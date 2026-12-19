@@ -61,7 +61,7 @@ programs read names the standard instead of one program: `os-release`.
 | `data` | the look and other content | `gtk/apps-light.css`, icons, `.desktop` entries |
 | `code` | programs and scripts that are installed | `libexec/lock` |
 | `test` | tests | `test.sh` |
-| `build` | read only by our tools (the build, the theme generator), never installed | `test-with`, `upstream`, `waybar/style.css.in` |
+| `build` | read only by our tools (the build, the theme generator), never installed | `test-with`, `upstream`, `xfce4-notifyd/xfce4-notifyd.xml.in` |
 | `packaging` | files of `debian/` | `debian/control` |
 
 It covers `packages/dodo-*`, `packages/chamarel-*`, `packages/dodotux*` and `packages/libdodo*`,

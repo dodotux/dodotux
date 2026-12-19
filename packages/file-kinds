@@ -127,8 +127,6 @@ packages/dodo-theme/debian/rules                                                
 packages/dodo-theme/debian/source/format                                                packaging
 packages/dodo-theme/test-with                                                           build
 packages/dodo-theme/test.sh                                                             test
-packages/dodo-theme/waybar/style.css                                                    data
-packages/dodo-theme/waybar/style.css.in                                                 build
 packages/dodo-theme/xfce4-notifyd/xfce4-notifyd.xml                                     config xfce4-notifyd
 packages/dodo-theme/xfce4-notifyd/xfce4-notifyd.xml.in                                  build
 packages/dodo-theme/xfce4-terminal/xfce4-terminal.xml                                   config xfconf

@@ -1,7 +1,6 @@
 {
   "about": "The targets of Chamarel's palette roles in this monorepo: programs whose colours come from the palette. Checked and written by brand/chamarel/tools/theme.py --consumer brand/theme-targets.json, run from the top of the repository; what only these templates draw is listed in the palette's \"given\".",
   "targets": [
-    { "template": "packages/dodo-theme/waybar/style.css.in",  "output": "packages/dodo-theme/waybar/style.css",  "variant": "light", "comment": "/* */" },
     { "template": "packages/dodotux-nest/greetd/greeter.in", "output": "packages/dodotux-nest/greetd/greeter", "variant": "night", "comment": "#" },
     { "template": "packages/dodo-theme/xfce4-notifyd/xfce4-notifyd.xml.in", "output": "packages/dodo-theme/xfce4-notifyd/xfce4-notifyd.xml", "variant": "night", "comment": "<!--" }
   ]
