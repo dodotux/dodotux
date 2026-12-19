@@ -13,6 +13,7 @@ execute_before_dh_auto_configure:
 
 # Chamarel's own meson build installs the themes (meson install into debian/tmp); each theme directory
 # is split between the two packages by their .install files: the GTK parts and the labwc part. The
-# release holds the icon theme too: that is chamarel-icon-theme's, built there with Kora and Tela.
+# release holds the icon theme and the terminal themes too: those are chamarel-icon-theme's, built
+# there with Kora and Tela, and chamarel-terminal-theme's.
 override_dh_auto_configure:
-	dh_auto_configure -- -Dicons=false
+	dh_auto_configure -- -Dicons=false -Dterminal=false

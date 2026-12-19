@@ -244,13 +244,7 @@
   },
   "given": {
     "light": ["win/00", "text/00", "primary/00"],
-    "night": [
-      "term-bg", "term-fg", "term-cursor", "term-sel", "term-bg/E6", "win/E6",
-      "ansi-black", "ansi-red", "ansi-green", "ansi-yellow", "ansi-blue", "ansi-magenta", "ansi-cyan", "ansi-white",
-      "ansi-bright-black", "ansi-bright-red", "ansi-bright-green", "ansi-bright-yellow", "ansi-bright-blue",
-      "ansi-bright-magenta", "ansi-bright-cyan", "ansi-bright-white",
-      "login-bg", "login-fg", "login-line", "login-accent"
-    ]
+    "night": ["win/E6", "login-bg", "login-fg", "login-line", "login-accent"]
   },
   "targets": [
     { "template": "theme/labwc/frames.in", "output": "theme/labwc/frames-light", "variant": "light", "comment": "#" },
@@ -280,6 +274,13 @@
     { "template": "icons/icons-src/actions/16/go-home.svg.in", "output": "icons/icons/actions/16/go-home.svg", "variant": "light", "comment": "<!--" },
     { "template": "icons/icons-src/actions/symbolic/go-home-symbolic.svg.in", "output": "icons/icons/actions/symbolic/go-home-symbolic.svg", "variant": "light", "comment": "<!--" },
     { "template": "icons/icons-src/places/scalable/user-trash.svg.in", "output": "icons/icons/places/scalable/user-trash.svg", "variant": "light", "comment": "<!--" },
-    { "template": "icons/icons-src/places/scalable/user-trash-full.svg.in", "output": "icons/icons/places/scalable/user-trash-full.svg", "variant": "light", "comment": "<!--" }
+    { "template": "icons/icons-src/places/scalable/user-trash-full.svg.in", "output": "icons/icons/places/scalable/user-trash-full.svg", "variant": "light", "comment": "<!--" },
+    { "template": "terminal/ghostty/Chamarel-Night.in", "output": "terminal/ghostty/Chamarel-Night", "variant": "night", "comment": "#" },
+    { "template": "terminal/ghostty/chamarel-night.css.in", "output": "terminal/ghostty/chamarel-night.css", "variant": "night", "comment": "/* */" },
+    { "template": "terminal/xfce4-terminal/xfce4-terminal.xml.in", "output": "terminal/xfce4-terminal/xfce4-terminal.xml", "variant": "night", "comment": "<!--" },
+    { "template": "terminal/xfce4-terminal/chamarel-night.theme.in", "output": "terminal/xfce4-terminal/chamarel-night.theme", "variant": "night", "comment": "#" },
+    { "template": "terminal/starship/chamarel-night.toml.in", "output": "terminal/starship/chamarel-night.toml", "variant": "night", "comment": "#" },
+    { "template": "terminal/herdr/chamarel-night.toml.in", "output": "terminal/herdr/chamarel-night.toml", "variant": "night", "comment": "#" },
+    { "template": "terminal/zsh/chamarel-night.zsh.in", "output": "terminal/zsh/chamarel-night.zsh", "variant": "night", "comment": "#" }
   ]
 }

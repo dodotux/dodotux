@@ -17,9 +17,10 @@ execute_before_dh_auto_configure:
 	[ -n "$$ours" ] && [ "$$ours" = "$$theirs" ] || \
 		{ printf 'components names other Kora or Tela releases than chamarel/icons/components:\n%s\n--\n%s\n' "$$ours" "$$theirs" >&2; exit 1; }
 
-# Theme off, icons on: the icon theme is put together by Chamarel's meson install (its assemble.sh)
+# Themes off (the GTK and labwc ones, and the terminal's: chamarel-theme's and
+# chamarel-terminal-theme's), icons on: the icon theme is put together by Chamarel's meson install (its assemble.sh)
 # from the Kora and Tela releases unpacked beside it (kora/, tela/: relative to chamarel/) and its icons,
 # into debian/chamarel-icon-theme; dh_icons then adds the trigger that builds its icon cache on the
 # user's machine.
 override_dh_auto_configure:
-	dh_auto_configure --sourcedirectory=chamarel -- -Dtheme=false -Dkora=../kora -Dtela=../tela
+	dh_auto_configure --sourcedirectory=chamarel -- -Dtheme=false -Dterminal=false -Dkora=../kora -Dtela=../tela
