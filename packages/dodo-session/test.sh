@@ -976,11 +976,15 @@ gtk_try gtk_settings_ini "$gs/rt" >"$gs/log" 2>&1
 if gtk_is gtk-theme-name Adwaita && gtk_is gtk-font-name "Cantarell 11" && gtk_is gtk-cursor-theme-size 32; then
 	echo "PASS gtk settings.ini: the user's choice"
 else echo "FAIL gtk settings.ini: the user's choice"; cat "$gs/log" "$gs/rt/gtk-3.0/settings.ini"; exit 1; fi
-gtk_try gsettings set org.gnome.desktop.interface font-name "Bob's \"Sans\" 10"
-gtk_try gtk_settings_ini "$gs/rt" >"$gs/log" 2>&1
-if gtk_is gtk-font-name "Bob's \"Sans\" 10"; then
-	echo "PASS gtk settings.ini: a name holding quotes is written as it is"
-else echo "FAIL gtk settings.ini: a name holding quotes is written as it is"; cat "$gs/log" "$gs/rt/gtk-3.0/settings.ini"; exit 1; fi
+for odd in "Bob's Sans 10" 'Foo\Bar 10'; do
+	gtk_try gtk_settings_ini "$gs/rt" >/dev/null 2>&1
+	gtk_try gsettings set org.gnome.desktop.interface font-name "$odd"
+	gtk_try gtk_settings_ini "$gs/rt" >"$gs/log" 2>&1 && rc=0 || rc=$?
+	if [ "$rc" != 0 ] && grep -q "font-name is not a plain name" "$gs/log" && [ ! -e "$gs/rt/gtk-4.0/settings.ini" ]; then
+		echo "PASS gtk settings.ini: a name that is not plain writes nothing ($odd)"
+	else echo "FAIL gtk settings.ini: a name that is not plain writes nothing ($odd)"; cat "$gs/log"; exit 1; fi
+	gtk_try gsettings set org.gnome.desktop.interface font-name 'Cantarell 11'
+done
 mkdir -p "$gs/nobin" && for t in sh mkdir mv rm printf sed date cat; do ln -sf "$(command -v "$t")" "$gs/nobin/$t" 2>/dev/null; done
 # shellcheck disable=SC2123 # a PATH without gsettings, on purpose
 ( PATH=$gs/nobin; gtk_try gtk_settings_ini "$gs/rt" ) >"$gs/log" 2>&1 && rc=0 || rc=$?
@@ -990,7 +994,7 @@ else echo "FAIL gtk settings.ini: without gsettings nothing is written and an ol
 gtk_try gtk_settings_ini "$gs/rt" >/dev/null 2>&1
 gtk_try gsettings set org.gnome.desktop.interface font-name ''
 gtk_try gtk_settings_ini "$gs/rt" >"$gs/log" 2>&1 && rc=0 || rc=$?
-if [ "$rc" != 0 ] && grep -q "font-name is empty" "$gs/log" && [ ! -e "$gs/rt/gtk-3.0/settings.ini" ]; then
+if [ "$rc" != 0 ] && grep -q "font-name is not a plain name" "$gs/log" && [ ! -e "$gs/rt/gtk-3.0/settings.ini" ]; then
 	echo "PASS gtk settings.ini: an empty value writes nothing"
 else echo "FAIL gtk settings.ini: an empty value writes nothing"; cat "$gs/log"; exit 1; fi
 rm -rf "$gs"

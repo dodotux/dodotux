@@ -43,8 +43,8 @@ runtime_dir() {
 # it from there: fastfetch for a desktop it does not know, GTK programs under XWayland without an
 # XSETTINGS manager, GTK 4 without a Settings portal. A change made after login reaches the file at the
 # next login. Each file is written whole beside its place and moved there; a value GSettings does not
-# give (gsettings missing or failing, a line break in it) writes nothing, removes what an earlier login
-# wrote, and is said. Prints what it did.
+# give (gsettings missing or failing) or that is no plain name (letters, digits, space, . _ + -) writes
+# nothing, removes what an earlier login wrote, and is said. Prints what it did.
 gtk_settings_ini() (
 	dir=$1
 	# Nothing half true: a file from an earlier login goes when this one cannot be written.
@@ -55,14 +55,11 @@ gtk_settings_ini() (
 		gtk-cursor-theme-name:cursor-theme gtk-cursor-theme-size:cursor-size; do
 		k=${pair%%:*} g=${pair#*:}
 		v=$(gsettings get org.gnome.desktop.interface "$g" 2>/dev/null) || fail "gsettings gives no $g"
-		case $v in *'
-'*) fail "$g holds a line break" ;; esac
-		# gsettings prints GVariant text: a string quoted ('Chamarel'; "Bob's Sans" when it holds a
-		# quote), a quote or backslash inside escaped with a backslash; a number bare (24).
-		case $v in
-		"'"*"'" | '"'*'"') v=${v#?} v=${v%?} v=$(printf '%s' "$v" | sed 's/\\\(.\)/\1/g') ;;
-		esac
-		[ -n "$v" ] || fail "$g is empty"
+		# gsettings prints GVariant text: a plain string in single quotes ('Chamarel'), a number bare (24).
+		# Only plain names are taken: anything GVariant would escape or GKeyFile would read as an escape
+		# (a quote, a backslash, a control character) is refused, never translated between the two.
+		case $v in "'"*"'") v=${v#\'} v=${v%\'} ;; esac
+		case $v in '' | *[!A-Za-z0-9\ ._+-]*) fail "$g is not a plain name: $v" ;; esac
 		ini="$ini$k=$v
 "
 	done
