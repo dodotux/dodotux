@@ -127,16 +127,19 @@ fixtures() {
 		rm -rf t'
 
 	# Stand-ins for our other packages: labwc for two architectures with a debug package beside it,
-	# a session that depends on it, an all-architecture package also left in the arm64 build.
+	# a session that depends on it, an all-architecture package also left in the arm64 build, which
+	# names in Enhances a package of the archive that check does not install (dpkg then knows it, as
+	# "un" with no version: check must not take it for installed).
 	in_image '
-		mk() { # <name> <version> <arch> [depends]
+		mk() { # <name> <version> <arch> [depends] [another control line]
 			d=/w/pkgs/t; rm -rf $d; mkdir -p $d/DEBIAN /w/pkgs
 			printf "Package: %s\nVersion: %s\nArchitecture: %s\nMaintainer: test <test@example.org>\nDescription: test stand-in\n" "$1" "$2" "$3" >$d/DEBIAN/control
 			[ -z "${4:-}" ] || echo "Depends: $4" >>$d/DEBIAN/control
+			[ -z "${5:-}" ] || echo "$5" >>$d/DEBIAN/control
 			dpkg-deb --root-owner-group -b $d /w/pkgs/$1_$2_$3.deb >/dev/null; rm -rf $d; }
 		mk labwc 0.20.3-1+dodotux9 amd64; mk labwc 0.20.3-1+dodotux9 arm64
 		mk labwc-dbgsym 0.20.3-1+dodotux9 amd64
-		mk dodo-session 0.0.9 all labwc; mk dodo-theme 0.0.9 all'
+		mk dodo-session 0.0.9 all labwc; mk dodo-theme 0.0.9 all "" "Enhances: dodo-extra"; mk dodo-extra 0.0.9 all'
 
 	# What gh run download hands out: one directory per artifact, as CI names them.
 	art() { # <dir> <artifact name> <files...>
@@ -149,6 +152,7 @@ fixtures() {
 		art "$a" labwc-arm64 "$work"/pkgs/labwc_*_arm64.deb "$work"/pkgs/dodo-theme_*_all.deb
 		art "$a" dodo-session-all "$work"/pkgs/dodo-session_*.deb
 		art "$a" dodo-theme-all "$work"/pkgs/dodo-theme_*.deb
+		art "$a" dodo-extra-all "$work"/pkgs/dodo-extra_*.deb
 		art "$a" dodotux-archive-keyring-all "$work"/kr/*.dsc "$work"/kr/*.tar.xz
 		case $set in lying) kr=lying.deb ;; *) kr=good.deb ;; esac
 		cp "$work/kr/$kr" "$a/dodotux-archive-keyring-all/$krdeb"

@@ -368,7 +368,10 @@ check() {
 		apt-get install -y -qq --no-install-recommends dodo-session dodo-theme >/dev/null
 		bad=0
 		for p in $(cut -d" " -f1 /tmp/ours | sort -u); do
-			v=$(dpkg-query -W -f="\${Version}" "$p" 2>/dev/null) || continue
+			# Installed ones only: dpkg also knows, as "un" with no version, every package another one
+			# names in its relations (Enhances, Breaks…), and dpkg-query answers for those too.
+			v=$(dpkg-query -W -f="\${db:Status-Abbrev}\${Version}" "$p" 2>/dev/null) || continue
+			case $v in "ii "*) v=${v#"ii "} ;; *) continue ;; esac
 			if grep -qxF "$p $v" /tmp/ours; then echo "ours $p $v"; else echo "NOT OURS: $p $v"; bad=1; fi
 		done
 		[ "$bad" = 0 ]
