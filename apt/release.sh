@@ -445,7 +445,9 @@ upload() {
 	green apt.yml "$c" "$tip_from"
 	echo "upload $public/ to $upload_to ($site), then move $to on $remote to $c?"
 	printf 'type yes: '
-	# No answer at all (end of input) is no yes; an answer without its newline still counts.
+	# No answer at all (end of input) is no yes; an answer without its newline still counts. Emptied
+	# first: bash keeps the old value (one from the environment too) when read itself fails.
+	answer=
 	read -r answer || :
 	[ "$answer" = yes ] || die "not uploaded"
 	# aptly keeps its own symlinks in by-hash/ (absolute paths inside its container); clients use the

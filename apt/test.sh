@@ -218,12 +218,13 @@ reset_remote() {
 }
 remote_main() { git -C "$work/remote.git" rev-parse refs/heads/main; }
 # A release.sh run in its own state, with a given target: rel <state> <target conf> <args...>
+# REL_SH: the shell it runs under (sh when unset).
 rel() {
 	local st=$1 cf=$2; shift 2
 	(cd "$work/clone" || exit 2
 	 env -u SSH_AUTH_SOCK HOME="$work/home" XDG_DATA_HOME="$work/xdg-data" XDG_CONFIG_HOME="$work/cfg-$cf" \
 		DODOTUX_ROOT="$work/clone" DODOTUX_INCOMING="$work/incoming" DODOTUX_APTLY_ROOT="$work/st-$st" \
-		GIT_ALLOW_PROTOCOL=file sh apt/release.sh "$@")
+		GIT_ALLOW_PROTOCOL=file "${REL_SH:-sh}" apt/release.sh "$@")
 }
 run_as() { # <artifact set> <run> <repo event branch sha conclusion name [workflow path]>
 	local info=$3
@@ -378,6 +379,12 @@ case_release() {
 	out=$(rel a a upload </dev/null 2>&1) && bad "upload with no answer at all says not uploaded: it uploaded" ||
 		case $out in *"not uploaded"*) ok "upload with no answer at all says not uploaded" ;;
 		*) bad "upload with no answer at all says not uploaded: $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')" ;; esac
+	# bash keeps a variable's old value when read fails (stdin closed); here the old value is a yes.
+	if command -v bash >/dev/null 2>&1; then
+		out=$(answer=yes REL_SH=bash rel a a upload <&- 2>&1) && bad "upload under bash, stdin closed, answer=yes around: not uploaded: it uploaded" ||
+			case $out in *"not uploaded"*) ok "upload under bash, stdin closed, answer=yes around: not uploaded" ;;
+			*) bad "upload under bash, stdin closed, answer=yes around: not uploaded: $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')" ;; esac
+	else skip "bash for the stale answer"; fi
 	[ -z "$(ls -A "$work/t-a")" ] && ok "target still empty after no" || bad "files sent after no"
 	git -C "$work/clone" push -q origin "$aside:refs/heads/aside"
 	reset_remote "$aside"
