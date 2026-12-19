@@ -51,6 +51,7 @@ in_image() { docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$work:/w" "
 expect() {
 	local label=$1 want=$2 pat=$3 input=$4 out rc; shift 4
 	out=$(printf '%s\n' "$input" | "$@" 2>&1); rc=$?
+	last=$out # what the step said, for a case to read further
 	if { [ "$want" = pass ] && [ $rc = 0 ]; } || { [ "$want" = fail ] && [ $rc != 0 ]; }; then
 		if printf '%s' "$out" | grep -q -- "$pat"; then ok "$label"; return 0; fi
 	fi
@@ -373,6 +374,10 @@ case_release() {
 	expect "build on an empty state, empty target" pass "next: apt/release.sh sign" "" rel a a build || return 1
 	expect "sign" pass "signed with" "" rel a a sign || return 1
 	expect "check" pass "checked; next" "" rel a a check || return 1
+	# It compared what it installed, our versions: the session, the theme and labwc they pull in.
+	for want in "ours dodo-session 0.0.9" "ours dodo-theme 0.0.9" "ours labwc 0.20.3-1+dodotux9"; do
+		printf '%s\n' "$last" | grep -qxF "$want" && ok "check reports '$want'" || bad "check reports '$want'"
+	done
 	# A refused fetch (a typo in the run id, a red run) keeps what was signed and checked.
 	run_as good 2 "someone/fork push dev $dev success packages"
 	expect "a refused fetch after check" fail "not $repo" "" rel a a fetch 2

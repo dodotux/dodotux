@@ -367,16 +367,25 @@ check() {
 		echo "--- install"
 		apt-get install -y -qq --no-install-recommends dodo-session dodo-theme >/dev/null
 		bad=0
+		: >/tmp/checked
 		for p in $(cut -d" " -f1 /tmp/ours | sort -u); do
 			# Installed ones only: dpkg also knows, as "un" with no version, every package another one
-			# names in its relations (Enhances, Breaks…), and dpkg-query answers for those too.
-			v=$(dpkg-query -W -f="\${db:Status-Abbrev}\${Version}" "$p" 2>/dev/null) || continue
-			case $v in "ii "*) v=${v#"ii "} ;; *) continue ;; esac
+			# names in its relations (Enhances, Breaks…), and dpkg-query answers for those too. One line
+			# per instance of the name (another architecture is another instance), the installed one
+			# taken: state "ii" (the third mark is dpkg'"'"'s error flag, kept: a broken package is still
+			# compared).
+			v=$(dpkg-query -W -f="\${db:Status-Abbrev}\${Version}\n" "$p" 2>/dev/null | sed -n "s/^ii.//p") || v=
+			[ -n "$v" ] || continue
+			echo "$p" >>/tmp/checked
 			if grep -qxF "$p $v" /tmp/ours; then echo "ours $p $v"; else echo "NOT OURS: $p $v"; bad=1; fi
+		done
+		# What check installs itself must have been compared: a check that compared nothing passes nothing.
+		for p in dodo-session dodo-theme labwc; do
+			grep -qx "$p" /tmp/checked || { echo "NOT CHECKED: $p, which check installs"; bad=1; }
 		done
 		[ "$bad" = 0 ]
 		echo "--- pin: a higher Debian labwc must not win, with or without APT::Default-Release"
-		ourv=$(dpkg-query -W -f="\${Version}" labwc)
+		ourv=$(dpkg-query -W -f="\${db:Status-Abbrev}\${Version}\n" labwc | sed -n "s/^ii.//p")
 		mkdir -p /tmp/deb/labwc/DEBIAN /tmp/fake && cd /tmp/fake
 		printf "Package: labwc\nVersion: 99:1-1\nArchitecture: %s\nMaintainer: test <t@t>\nDescription: higher Debian version\n" \
 			"$(dpkg --print-architecture)" >/tmp/deb/labwc/DEBIAN/control
