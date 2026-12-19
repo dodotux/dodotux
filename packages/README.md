@@ -154,4 +154,7 @@ activity in the repository; re-enable the workflow if that happens.
 Chamarel, the visual style, is followed as any upstream: the `upstream` files of `chamarel-theme` and
 `chamarel-terminal-theme` and the `chamarel` line of `chamarel-icon-theme` name its release file, so a new
 release of it is one finding for each. `tools/chamarel-bump.sh <version>` brings it into all three, with
-the copy of its palette and tool in `brand/chamarel/` (`brand/README.md`).
+the copy of its palette and tool in `brand/chamarel/` (`brand/README.md`). A release that stops giving
+what only one of this repository's targets drew is brought with `--drop <output>` for that target: the
+target, its output and its template go in the same change, and the bump names the files that still name
+them.

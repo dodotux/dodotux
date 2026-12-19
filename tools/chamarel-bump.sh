@@ -11,8 +11,13 @@
 #   - a debian/changelog entry <V>-1 in the three packages, the icon theme's naming every component
 #     release;
 #   - brand/chamarel/palette.json and brand/chamarel/tools/theme.py, the release's own;
-#   - the outputs of brand/theme-targets.json, written again by the new tool from the new palette.
-# Then it names the packages whose outputs changed: each needs a new version, raised by hand.
+#   - the outputs of brand/theme-targets.json, written again by the new tool from the new palette;
+#   - with --drop <output> (once for each): that target out of brand/theme-targets.json, its output and,
+#     when no other target uses it, its template removed. A new palette may stop giving what only a
+#     target to drop drew; neither the old palette without the target nor the new one with it passes,
+#     so the two go in one change. <output> must be the output of exactly one target.
+# Then it names the packages whose outputs changed (or went): each needs a new version, raised by hand,
+# and the files that still name a dropped template or output, to be changed by hand before the commit.
 # The release must be Chamarel's latest, published (no draft, no pre-release) with that file; the file's
 # sha256 must be the one GitHub gives for it, and uncompressed it must be, byte for byte, the archive git
 # makes of the tag v<V> (git archive --prefix=chamarel-<V>/ of its commit): nothing more, nothing other.
@@ -20,7 +25,7 @@
 # first; a palette the targets do not pass, or a stop by a signal, puts those copies back and removes
 # what did not exist, so the tree is as it was.
 #
-# Usage: tools/chamarel-bump.sh <version>
+# Usage: tools/chamarel-bump.sh [--drop <output>]... <version>
 #   CHAMAREL_REPO  owner/name on GitHub (default dodotux/chamarel), for gh and the release url
 #   CHAMAREL_GIT   the git url of its tags (default https://github.com/<CHAMAREL_REPO>.git)
 # Exit:  0 brought (or said what to raise); 1 refused, nothing written; 2 could not ask or fetch,
@@ -32,7 +37,19 @@ repo=${CHAMAREL_REPO:-dodotux/chamarel}
 giturl=${CHAMAREL_GIT:-https://github.com/$repo.git}
 die() { echo "chamarel-bump: $*" >&2; exit 1; }
 cannot() { echo "chamarel-bump: $*: nothing written" >&2; exit 2; }
-[ $# = 1 ] || { echo "usage: tools/chamarel-bump.sh <version>" >&2; exit 2; }
+usage() { echo "usage: tools/chamarel-bump.sh [--drop <output>]... <version>" >&2; exit 2; }
+# The outputs to drop, one a line.
+drops=''
+while [ $# -gt 1 ]; do
+	case $1 in
+	--drop)
+		drops="$drops$2
+"
+		shift 2 ;;
+	*) usage ;;
+	esac
+done
+[ $# = 1 ] || usage
 ver=$1
 case $ver in '' | [!0-9]* | *[!0-9a-z.~+]*) die "'$ver' is not a version" ;; esac
 for t in gh curl sha256sum tar gzip git python3 sort cmp; do
@@ -52,6 +69,30 @@ done
 rc=0; dirty=$(git status --porcelain -- packages brand) || rc=$?
 [ "$rc" = 0 ] || cannot "git status failed"
 [ -z "$dirty" ] || die "packages/ or brand/ has changes not committed: commit or put them away first: $(printf '%s' "$dirty" | head -n 3 | tr '\n' ' ')"
+
+# The targets to drop: each the output of exactly one target, named once. Their templates go too, each
+# that no target kept still uses.
+templates=''
+if [ -n "$drops" ]; then
+	rc=0; templates=$(printf '%s' "$drops" | python3 -I -c 'import json, sys
+drops = sys.stdin.read().splitlines()
+try:
+    targets = json.load(open(sys.argv[1]))["targets"]
+    outs = [t["output"] for t in targets]
+except Exception as e:
+    print(f"{sys.argv[1]} cannot be read: {e}"); sys.exit(2)
+for d in drops:
+    if drops.count(d) > 1: print(f"--drop {d} is given twice"); sys.exit(1)
+    if outs.count(d) != 1: print(f"--drop {d}: {outs.count(d)} targets of {sys.argv[1]} have that output, not one"); sys.exit(1)
+kept = {t["template"] for t in targets if t["output"] not in drops}
+for t in dict.fromkeys(t["template"] for t in targets if t["output"] in drops):
+    if t not in kept: print(t)' brand/theme-targets.json) || rc=$?
+	case $rc in
+	0) ;;
+	1) die "$templates" ;;
+	*) cannot "$templates" ;;
+	esac
+fi
 
 cur=$(sed -n 's|^url .*/chamarel-\(.*\)\.tar\.gz$|\1|p' "$up")
 [ -n "$cur" ] || die "$up names no release of Chamarel"
@@ -178,12 +219,45 @@ entry chamarel-theme "Chamarel $ver: https://github.com/$repo/releases/tag/v$ver
 entry chamarel-terminal-theme "Chamarel $ver: https://github.com/$repo/releases/tag/v$ver"
 entry chamarel-icon-theme "Chamarel $ver: https://github.com/$repo/releases/tag/v$ver
     built with ${parts}chamarel $ver."
+# brand/theme-targets.json without the dropped targets: their lines taken out, the rest as written (a line
+# a target), and what is left must be the same JSON as the targets kept.
+if [ -n "$drops" ]; then
+	rc=0; why=$(printf '%s' "$drops" | python3 -I -c 'import json, sys
+drops = sys.stdin.read().splitlines()
+src, dst = sys.argv[1:]
+text = open(src).read()
+lines = text.split("\n")
+for d in drops:
+    key = "\"output\": " + json.dumps(d)
+    at = [i for i, l in enumerate(lines) if key in l]
+    if len(at) != 1:
+        print(f"{src} holds {len(at)} lines naming the output {d}, not one: take it out by hand"); sys.exit(1)
+    i = at[0]
+    del lines[i]
+    rest = "\n".join(lines[i:]).lstrip()
+    if rest.startswith("]") and i > 0:
+        lines[i - 1] = lines[i - 1].rstrip()
+        if lines[i - 1].endswith(","): lines[i - 1] = lines[i - 1][:-1]
+new = "\n".join(lines)
+old = json.loads(text)
+old["targets"] = [t for t in old["targets"] if t["output"] not in drops]
+try:
+    same = json.loads(new) == old
+except ValueError:
+    same = False
+if not same:
+    print(f"{src} without the dropped lines is not the targets kept: take them out by hand"); sys.exit(1)
+open(dst, "w").write(new)' brand/theme-targets.json "$work/new/theme-targets.json") || rc=$?
+	[ "$rc" = 0 ] || die "$why"
+fi
 
 # The files this writes: its own and the outputs of the targets. Each must still be as committed (the
 # download took a while, and a change made meanwhile is someone's work); each is copied before anything is
 # written, and a refusal or a signal puts back these, and nothing else.
 # shellcheck disable=SC2086 # $logs: three paths without spaces, split on purpose
 { printf '%s\n' "$up" "$tup" "$comp" $logs brand/chamarel/palette.json brand/chamarel/tools/theme.py
+	[ -z "$drops" ] || printf '%s\n' brand/theme-targets.json
+	[ -z "$templates" ] || printf '%s\n' "$templates"
 	python3 -I -c 'import json, sys
 for t in json.load(open(sys.argv[1]))["targets"]: print(t["output"])' brand/theme-targets.json; } >"$work/paths" ||
 	die "could not read the outputs of brand/theme-targets.json"
@@ -213,6 +287,13 @@ put "$work/new/chamarel-terminal-theme.changelog" packages/chamarel-terminal-the
 put "$work/new/chamarel-icon-theme.changelog" packages/chamarel-icon-theme/debian/changelog
 put "$top/palette.json" brand/chamarel/palette.json
 put "$top/tools/theme.py" brand/chamarel/tools/theme.py
+if [ -n "$drops" ]; then
+	put "$work/new/theme-targets.json" brand/theme-targets.json
+	printf '%s%s\n' "$drops" "$templates" >"$work/gone"
+	while IFS= read -r p; do
+		[ -z "$p" ] || rm -f -- "$p" || die "could not remove $p"
+	done <"$work/gone"
+fi
 rc=0; python3 brand/chamarel/tools/theme.py --consumer brand/theme-targets.json >"$work/theme" 2>&1 || rc=$?
 if [ "$rc" != 0 ]; then
 	cat "$work/theme" >&2
@@ -225,6 +306,19 @@ rc=0; changed=$(git status --porcelain -- packages) || rc=$?
 [ "$rc" = 0 ] || cannot "git status failed after writing"
 raise=$(printf '%s\n' "$changed" | sed -n 's|^.. packages/\([^/]*\)/.*|\1|p' | grep -v '^chamarel-' | sort -u | tr '\n' ' ') || :
 echo "chamarel-bump: Chamarel $ver brought: $up, $tup, $comp, the three changelogs, brand/chamarel/"
+if [ -n "$drops" ]; then
+	echo "chamarel-bump: dropped from brand/theme-targets.json, with their files: $(printf '%s' "$drops" | tr '\n' ' ')"
+	# Where the dropped files are still named: the whole path anywhere, the path inside its package there.
+	named=$(printf '%s%s\n' "$drops" "$templates" | while IFS= read -r p; do
+		[ -n "$p" ] || continue
+		git grep -l -F -e "$p" -- . || :
+		case $p in packages/*/*)
+			pkg=${p#packages/} pkg=packages/${pkg%%/*} inner=${p#"$pkg"/}
+			git grep -l -F -e "$inner" -- "$pkg" || : ;;
+		esac
+	done | sort -u | tr '\n' ' ')
+	[ -z "$named" ] || echo "chamarel-bump: still named in: ${named% }: change them before the commit"
+fi
 if [ -n "$raise" ]; then
 	echo "chamarel-bump: the palette changed outputs of: ${raise% }: raise their versions, then commit it all as one change"
 else

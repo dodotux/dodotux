@@ -61,14 +61,21 @@ palette() { # <fg colour> <about>: a palette whose one consumer target draws fg 
 	printf '  "pairs": { "light": [ ["fg", "bg", "text"] ] }, "targets": [], "given": { "light": ["fg", "bg"] } }\n'
 }
 
+# palette() with a role old besides, given: only a second target draws it.
+palette_old() { # <about>
+	printf '{ "about": "%s", "brand": {}, "variants": { "light": { "fg": { "color": "#101010" }, "bg": { "color": "#FFFFFF" }, "old": { "color": "#202020" } } },\n' "$1"
+	printf '  "pairs": { "light": [ ["fg", "bg", "text"] ] }, "targets": [], "given": { "light": ["fg", "bg", "old"] } }\n'
+}
+
 # Chamarel: v0.4.1, then v0.4.2 with a new Kora and its own palette (fg $1) and, given $2, that file as
-# its tools/theme.py; each an annotated tag; the archive of v0.4.2 as GitHub makes it, its sum.
+# its tools/theme.py; each an annotated tag; the archive of v0.4.2 as GitHub makes it, its sum. Given $3
+# (old), v0.4.1's palette has the role old, which v0.4.2's no longer gives.
 chamarel() {
 	rm -rf "$work/ch" "$work/ch.git"
 	git init -q --template= "$work/ch"
 	mkdir -p "$work/ch/tools" "$work/ch/icons"
 	cp "$root/brand/chamarel/tools/theme.py" "$work/ch/tools/"
-	palette '#101010' 0.4.1 >"$work/ch/palette.json"
+	if [ "${3:-}" = old ]; then palette_old 0.4.1; else palette '#101010' 0.4.1; fi >"$work/ch/palette.json"
 	printf '# releases\nkora 2.0.6 https://example.org/kora/v2.0.6.tar.gz %064d\ntela 2026-07-07 https://example.org/tela/2026-07-07.tar.gz %064d\n' 1 2 >"$work/ch/icons/components"
 	git -C "$work/ch" add -A && git -C "$work/ch" commit -q -m 0.4.1 && git -C "$work/ch" tag -a -m v0.4.1 v0.4.1
 	palette "$1" 0.4.2 >"$work/ch/palette.json"
@@ -80,9 +87,10 @@ chamarel() {
 	sum=$(sha256sum "$work/archive.tar.gz") sum=${sum%% *}
 }
 
-# Dodotux at 0.4.1, committed, its one target fresh; the stubs answering for a whole v0.4.2.
+# Dodotux at 0.4.1, committed, its one target fresh; the stubs answering for a whole v0.4.2. Given $3
+# (old): a second target, b-old, drawing the role old, and a file of its package naming it.
 reset() {
-	chamarel "${1:-#101010}" "${2:-}"
+	chamarel "${1:-#101010}" "${2:-}" "${3:-}"
 	rm -rf "$work/d"
 	git init -q --template= "$work/d"
 	d=$work/d
@@ -103,6 +111,15 @@ reset() {
 	printf '%s\n' '# a template' 'fg @@fg@@ on @@bg@@' >"$d/packages/dodo-x/a.in"
 	printf '%s\n' '{ "targets": [ { "template": "packages/dodo-x/a.in", "output": "packages/dodo-x/a", "variant": "light", "comment": "#" } ] }' \
 		>"$d/brand/theme-targets.json"
+	if [ "${3:-}" = old ]; then
+		printf '%s\n' '# the old one' 'old @@old@@' >"$d/packages/dodo-x/b-old.in"
+		printf '%s\n' 'b-old usr/share/dodo-x/' >"$d/packages/dodo-x/install"
+		printf '%s\n' 'packages/dodo-x/b-old data' >"$d/packages/kinds"
+		printf '%s\n' '{ "targets": [' \
+			'  { "template": "packages/dodo-x/a.in", "output": "packages/dodo-x/a", "variant": "light", "comment": "#" },' \
+			'  { "template": "packages/dodo-x/b-old.in", "output": "packages/dodo-x/b-old", "variant": "light", "comment": "#" }' \
+			'] }' >"$d/brand/theme-targets.json"
+	fi
 	(cd "$d" && python3 brand/chamarel/tools/theme.py --consumer brand/theme-targets.json >/dev/null) ||
 		{ echo "test-chamarel-bump: the fixture's target does not build" >&2; exit 2; }
 	git -C "$d" add -A && git -C "$d" commit -q -m fixture
@@ -120,7 +137,8 @@ fail() {
 # $work/out, its exit in $rc.
 bump() {
 	v=$1; shift
-	(cd "$d" && env CHAMAREL_GIT="$work/ch.git" PATH="$work/bin:$PATH" "$@" sh tools/chamarel-bump.sh "$v") >"$work/out" 2>&1 && rc=0 || rc=$?
+	# shellcheck disable=SC2086 # $BUMP_ARGS: options of the case, words without spaces, split on purpose
+	(cd "$d" && env CHAMAREL_GIT="$work/ch.git" PATH="$work/bin:$PATH" "$@" sh tools/chamarel-bump.sh ${BUMP_ARGS:-} "$v") >"$work/out" 2>&1 && rc=0 || rc=$?
 }
 
 # <label> <version> <want exit> <text said> [<git status the case made>]: a refusal, which must leave
@@ -377,6 +395,81 @@ git -C "$work/ch" archive --format=tar.gz --prefix=chamarel-0.4.2/ v0.4.2 >"$wor
 sum=$(sha256sum "$work/archive.tar.gz") sum=${sum%% *}
 STUB_INFO="false false sha256:$sum"
 refused "a release without icons/components is refused by its name" 0.4.2 1 "holds no chamarel-0.4.2/icons/components"
+
+# --drop: a target the new palette no longer gives to (b-old draws old, which v0.4.2 drops).
+reset '#101010' '' old
+refused "a target drawing what the new palette no longer gives refuses it without --drop" 0.4.2 1 "the targets of this repository refuse the palette of 0.4.2"
+reset '#202020' '' old
+BUMP_ARGS="--drop packages/dodo-x/b-old"
+bump 0.4.2
+want=$(printf '%s\n' '{ "targets": [' \
+	'  { "template": "packages/dodo-x/a.in", "output": "packages/dodo-x/a", "variant": "light", "comment": "#" }' '] }')
+[ "$rc" = 0 ] && [ "$(cat "$d/brand/theme-targets.json")" = "$want" ] && r=0 || r=1
+holds "--drop takes the target's line out, the rest as written, its comma with it" "$r"
+[ ! -e "$d/packages/dodo-x/b-old" ] && [ ! -e "$d/packages/dodo-x/b-old.in" ] && [ -f "$d/packages/dodo-x/a.in" ] && [ -f "$d/packages/dodo-x/a" ] && r=0 || r=1
+holds "--drop removes the target's output and template, and nothing of the others" "$r"
+[ "$rc" = 0 ] && grep -qx "fg #202020 on #FFFFFF" "$d/packages/dodo-x/a" &&
+	(cd "$d" && python3 brand/chamarel/tools/theme.py --consumer brand/theme-targets.json --check >/dev/null 2>&1) && r=0 || r=1
+holds "after --drop the targets kept are written from the new palette and pass it" "$r"
+grep -qF "dropped from brand/theme-targets.json, with their files: packages/dodo-x/b-old" "$work/out" && grep -qF "changed outputs of: dodo-x: raise" "$work/out" && r=0 || r=1
+holds "--drop says what it dropped and names the package to raise" "$r"
+grep -qF "packages/dodo-x/install" "$work/out" && grep -qF "still named in:" "$work/out" && r=0 || r=1
+holds "--drop names a file of the package that still names a dropped file by its path there" "$r"
+grep -qF "packages/kinds" "$work/out" && r=0 || r=1
+holds "--drop names a file outside the package that still names a dropped file by its whole path" "$r"
+BUMP_ARGS=''
+reset '#101010' '' old
+BUMP_ARGS="--drop packages/dodo-x/a"
+refused "dropping a target while another still refuses the palette puts every file back" 0.4.2 1 "the targets of this repository refuse the palette of 0.4.2"
+BUMP_ARGS="--drop packages/dodo-x/nothing"
+refused "--drop of an output no target has is refused" 0.4.2 1 "--drop packages/dodo-x/nothing: 0 targets of brand/theme-targets.json have that output, not one"
+BUMP_ARGS="--drop packages/dodo-x/a --drop packages/dodo-x/a"
+refused "--drop of the same output twice is refused" 0.4.2 1 "--drop packages/dodo-x/a is given twice"
+BUMP_ARGS="--drop"
+refused "--drop without an output is a usage error" 0.4.2 2 "usage: tools/chamarel-bump.sh [--drop <output>]... <version>"
+BUMP_ARGS="--frob x"
+refused "an unknown option is a usage error" 0.4.2 2 "usage: tools/chamarel-bump.sh"
+BUMP_ARGS=''
+# A template that a target kept still uses stays; a target in the middle goes with its line alone.
+reset '#101010' '' old
+printf '%s\n' '{ "targets": [' \
+	'  { "template": "packages/dodo-x/a.in", "output": "packages/dodo-x/a", "variant": "light", "comment": "#" },' \
+	'  { "template": "packages/dodo-x/a.in", "output": "packages/dodo-x/a2", "variant": "light", "comment": "#" },' \
+	'  { "template": "packages/dodo-x/b-old.in", "output": "packages/dodo-x/b-old", "variant": "light", "comment": "#" }' \
+	'] }' >"$d/brand/theme-targets.json"
+(cd "$d" && python3 brand/chamarel/tools/theme.py --consumer brand/theme-targets.json >/dev/null) && git -C "$d" add -A && git -C "$d" commit -q -m "a second output of a.in"
+BUMP_ARGS="--drop packages/dodo-x/a2 --drop packages/dodo-x/b-old"
+bump 0.4.2
+want=$(printf '%s\n' '{ "targets": [' \
+	'  { "template": "packages/dodo-x/a.in", "output": "packages/dodo-x/a", "variant": "light", "comment": "#" }' '] }')
+[ "$rc" = 0 ] && [ -f "$d/packages/dodo-x/a.in" ] && [ ! -e "$d/packages/dodo-x/a2" ] && [ "$(cat "$d/brand/theme-targets.json")" = "$want" ] && r=0 || r=1
+holds "--drop keeps a template another target uses and takes a middle line out alone" "$r"
+BUMP_ARGS=''
+# Two targets on one line: taking the line out would drop the other too.
+reset '#101010' '' old
+printf '%s\n' '{ "targets": [ { "template": "packages/dodo-x/a.in", "output": "packages/dodo-x/a", "variant": "light", "comment": "#" }, { "template": "packages/dodo-x/b-old.in", "output": "packages/dodo-x/b-old", "variant": "light", "comment": "#" } ] }' \
+	>"$d/brand/theme-targets.json"
+git -C "$d" commit -q -a -m "one line"
+BUMP_ARGS="--drop packages/dodo-x/b-old"
+refused "--drop of a target sharing its line with another is refused" 0.4.2 1 "without the dropped lines is not the targets kept"
+# A targets file --drop cannot read, and a target written in another form than the file's own.
+reset '#101010' '' old
+printf 'not json\n' >"$d/brand/theme-targets.json"
+git -C "$d" commit -q -a -m "broken targets"
+BUMP_ARGS="--drop packages/dodo-x/b-old"
+refused "--drop with a targets file that cannot be read: could not" 0.4.2 2 "brand/theme-targets.json cannot be read"
+reset '#101010' '' old
+sed -i 's|"output": "packages/dodo-x/b-old"|"output":"packages/dodo-x/b-old"|' "$d/brand/theme-targets.json"
+git -C "$d" commit -q -a -m "another form"
+BUMP_ARGS="--drop packages/dodo-x/b-old"
+refused "--drop of a target written in another form is refused, to be taken out by hand" 0.4.2 1 "holds 0 lines naming the output packages/dodo-x/b-old, not one"
+# A dropped target's template edited while the release is fetched: nothing written.
+reset '#101010' '' old
+BUMP_ARGS="--drop packages/dodo-x/b-old"
+STUB_CURL_DURING='echo kept >>packages/dodo-x/b-old.in'
+export STUB_CURL_DURING
+refused "a dropped template changed while the release was fetched: nothing written" 0.4.2 1 "changed while the release was fetched" " M packages/dodo-x/b-old.in"
+BUMP_ARGS=''
 
 echo "test-chamarel-bump: $failures failed"
 [ "$failures" = 0 ]
