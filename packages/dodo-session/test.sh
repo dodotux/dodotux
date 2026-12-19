@@ -54,7 +54,7 @@
 #   - the login screen offers the session as Dodotux;
 #   - xfce4-terminal through the layers the session puts in XDG_CONFIG_DIRS: its colours are
 #     Chamarel's (chamarel-terminal-theme), its font Dodo's (dodo-theme), xfconf merging the two;
-#   - Midnight Commander: at the first login the session writes skin=chamarel (dodo-theme's skin)
+#   - Midnight Commander: at the first login the session writes skin=chamarel (chamarel-terminal-theme's)
 #     into the user's mc ini, in its [Midnight-Commander] section, when that names no skin or mc's
 #     own default, keeping every other line; it keeps a skin the user chose, edits a linked ini in
 #     place, never touches the ini again once its marker is there, and leaves an ini it cannot read

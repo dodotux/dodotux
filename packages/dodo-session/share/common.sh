@@ -37,8 +37,8 @@ runtime_dir() {
 	printf '%s/dodo' "${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}"
 }
 
-# Midnight Commander takes dodo-theme's chamarel skin, in the terminal's own colours, once: at the
-# first Dodo login the user's mc ini gets skin=chamarel in its [Midnight-Commander] section when it
+# Midnight Commander takes Chamarel's skin (chamarel-terminal-theme), in the terminal's own colours,
+# once: at the first Dodo login the user's mc ini gets skin=chamarel in its [Midnight-Commander] section when it
 # names no skin there or mc's own default (which mc writes itself on saving), and a marker keeps
 # the session from touching the ini again, so a skin picked in mc later stays. The new ini is
 # written next to the file a link points to and moved over it, so a link stays a link and a write

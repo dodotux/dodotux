@@ -8,6 +8,7 @@
 #   ~/.config                           the user's own: always wins
 #   $XDG_RUNTIME_DIR/dodo/xdg       generated at login from session.conf (monitor names)
 #   /usr/share/dodo/xdg             the package's defaults, updated by apt
+#   /usr/share/chamarel/xdg             Chamarel's (chamarel-terminal-theme): xfce4-terminal's colours
 #   /etc/xdg                            the system's
 # Per-machine settings: /etc/dodo/session.conf, then ~/.config/dodo/session.conf.
 # Log: ~/.local/state/dodo-session.log.
