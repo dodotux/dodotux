@@ -402,19 +402,19 @@ refused "a target drawing what the new palette no longer gives refuses it withou
 reset '#202020' '' old
 BUMP_ARGS="--drop packages/dodo-x/b-old"
 bump 0.4.2
-want=$(printf '%s\n' '{ "targets": [' \
-	'  { "template": "packages/dodo-x/a.in", "output": "packages/dodo-x/a", "variant": "light", "comment": "#" }' '] }')
-[ "$rc" = 0 ] && [ "$(cat "$d/brand/theme-targets.json")" = "$want" ] && r=0 || r=1
+printf '%s\n' '{ "targets": [' \
+	'  { "template": "packages/dodo-x/a.in", "output": "packages/dodo-x/a", "variant": "light", "comment": "#" }' '] }' >"$work/want"
+[ "$rc" = 0 ] && cmp -s "$work/want" "$d/brand/theme-targets.json" && r=0 || r=1
 holds "--drop takes the target's line out, the rest as written, its comma with it" "$r"
 [ ! -e "$d/packages/dodo-x/b-old" ] && [ ! -e "$d/packages/dodo-x/b-old.in" ] && [ -f "$d/packages/dodo-x/a.in" ] && [ -f "$d/packages/dodo-x/a" ] && r=0 || r=1
 holds "--drop removes the target's output and template, and nothing of the others" "$r"
 [ "$rc" = 0 ] && grep -qx "fg #202020 on #FFFFFF" "$d/packages/dodo-x/a" &&
 	(cd "$d" && python3 brand/chamarel/tools/theme.py --consumer brand/theme-targets.json --check >/dev/null 2>&1) && r=0 || r=1
 holds "after --drop the targets kept are written from the new palette and pass it" "$r"
-grep -qF "dropped from brand/theme-targets.json, with their files: packages/dodo-x/b-old" "$work/out" && grep -qF "changed outputs of: dodo-x: raise" "$work/out" && r=0 || r=1
+grep -qF "dropped from brand/theme-targets.json, with their files: packages/dodo-x/b-old packages/dodo-x/b-old.in" "$work/out" && grep -qF "changed outputs of: dodo-x: raise" "$work/out" && r=0 || r=1
 holds "--drop says what it dropped and names the package to raise" "$r"
 grep -qF "packages/dodo-x/install" "$work/out" && grep -qF "still named in:" "$work/out" && r=0 || r=1
-holds "--drop names a file of the package that still names a dropped file by its path there" "$r"
+holds "--drop names a file of the package that still names a dropped file by its install line" "$r"
 grep -qF "packages/kinds" "$work/out" && r=0 || r=1
 holds "--drop names a file outside the package that still names a dropped file by its whole path" "$r"
 BUMP_ARGS=''
@@ -426,7 +426,7 @@ refused "--drop of an output no target has is refused" 0.4.2 1 "--drop packages/
 BUMP_ARGS="--drop packages/dodo-x/a --drop packages/dodo-x/a"
 refused "--drop of the same output twice is refused" 0.4.2 1 "--drop packages/dodo-x/a is given twice"
 BUMP_ARGS="--drop"
-refused "--drop without an output is a usage error" 0.4.2 2 "usage: tools/chamarel-bump.sh [--drop <output>]... <version>"
+refused "--drop with only the version after it is a usage error (the version taken for its output)" 0.4.2 2 "usage: tools/chamarel-bump.sh [--drop <output>]... <version>"
 BUMP_ARGS="--frob x"
 refused "an unknown option is a usage error" 0.4.2 2 "usage: tools/chamarel-bump.sh"
 BUMP_ARGS=''
@@ -463,6 +463,56 @@ sed -i 's|"output": "packages/dodo-x/b-old"|"output":"packages/dodo-x/b-old"|' "
 git -C "$d" commit -q -a -m "another form"
 BUMP_ARGS="--drop packages/dodo-x/b-old"
 refused "--drop of a target written in another form is refused, to be taken out by hand" 0.4.2 1 "holds 0 lines naming the output packages/dodo-x/b-old, not one"
+# A kept target on the line of a dropped one, in a file of several lines: the line out would lose it.
+reset '#101010' '' old
+printf '%s\n' '{ "targets": [' \
+	'  { "template": "packages/dodo-x/a.in", "output": "packages/dodo-x/a", "variant": "light", "comment": "#" }, { "template": "packages/dodo-x/b-old.in", "output": "packages/dodo-x/b-old", "variant": "light", "comment": "#" }' \
+	'] }' >"$d/brand/theme-targets.json"
+git -C "$d" commit -q -a -m "two on a line of several"
+BUMP_ARGS="--drop packages/dodo-x/b-old"
+refused "--drop of a target sharing a line with a kept one is refused, the kept one not lost" 0.4.2 1 "without the dropped lines is not the targets kept"
+# A targets file with CRLF line ends keeps them.
+reset '#101010' '' old
+sed -i 's/$/\r/' "$d/brand/theme-targets.json"
+git -C "$d" commit -q -a -m crlf
+BUMP_ARGS="--drop packages/dodo-x/b-old"
+bump 0.4.2
+[ "$rc" = 0 ] && [ "$(grep -c "$(printf '\r')\$" "$d/brand/theme-targets.json")" = 3 ] && r=0 || r=1
+holds "--drop keeps the line ends of a CRLF targets file" "$r"
+BUMP_ARGS=''
+# A target whose output is not ASCII.
+reset '#101010' '' old
+git -C "$d" mv packages/dodo-x/b-old.in packages/dodo-x/b-é.in && git -C "$d" mv packages/dodo-x/b-old packages/dodo-x/b-é
+sed -i 's|packages/dodo-x/b-old|packages/dodo-x/b-é|g' "$d/brand/theme-targets.json"
+git -C "$d" commit -q -a -m "not ascii"
+BUMP_ARGS="--drop packages/dodo-x/b-é"
+bump 0.4.2
+[ "$rc" = 0 ] && [ ! -e "$d/packages/dodo-x/b-é" ] && r=0 || r=1
+holds "--drop finds a target whose output is not ASCII" "$r"
+BUMP_ARGS=''
+# A template with a line break in its name, and a target without a template.
+reset '#101010' '' old
+python3 -I -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["targets"][1]["template"]="packages/dodo-x/b\nold.in"; json.dump(d,open(p,"w"))' "$d/brand/theme-targets.json"
+git -C "$d" commit -q -a -m "line break"
+BUMP_ARGS="--drop packages/dodo-x/b-old"
+refused "--drop with a template named with a line break is refused" 0.4.2 1 "names a template with a line break"
+reset '#101010' '' old
+python3 -I -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); del d["targets"][1]["template"]; json.dump(d,open(p,"w"))' "$d/brand/theme-targets.json"
+git -C "$d" commit -q -a -m "no template"
+BUMP_ARGS="--drop packages/dodo-x/b-old"
+refused "--drop with a target without a template: could not read" 0.4.2 2 "cannot be read"
+# The hint: the bare name inside the package (an install path), and no kept file by a prefix.
+reset '#101010' '' old
+printf '%s\n' 'chmod 0755 debian/tmp/usr/share/dodo-x/b-old' >"$d/packages/dodo-x/rules"
+printf '%s\n' 'packages/dodo-x/b-older keep' >"$d/packages/other-kinds"
+git -C "$d" add -A && git -C "$d" commit -q -m "more names"
+BUMP_ARGS="--drop packages/dodo-x/b-old"
+bump 0.4.2
+grep -q "still named in:.*packages/dodo-x/rules" "$work/out" && r=0 || r=1
+holds "--drop names a file of the package that names a dropped file by its bare name" "$r"
+! grep -q "still named in:.*packages/other-kinds" "$work/out" && [ "$rc" = 0 ] && r=0 || r=1
+holds "--drop names no file that names only a longer path the dropped one begins" "$r"
+BUMP_ARGS=''
 # A dropped target's template edited while the release is fetched: nothing written.
 reset '#101010' '' old
 BUMP_ARGS="--drop packages/dodo-x/b-old"

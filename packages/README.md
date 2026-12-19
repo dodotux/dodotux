@@ -8,7 +8,7 @@ Sources of our Debian packages. Configs ship as `.deb`, so `apt upgrade` updates
 | `chamarel-theme` | all | Chamarel, the visual style of the Dodotux desktop, in variants Chamarel, Chamarel-Night and Chamarel-Day, built from a release of its own repository ([dodotux/chamarel](https://github.com/dodotux/chamarel), `upstream`): builds `chamarel-gtk-theme` (GTK 3 and GTK 4) and `chamarel-labwc-theme` (window frames, menus, OSDs), installable on their own |
 | `chamarel-icon-theme` | all | Chamarel's icon theme, built from the same release of Chamarel with the Kora and Tela releases it is made for (`components`) |
 | `chamarel-terminal-theme` | all | Chamarel Night for the terminal (Ghostty, xfce4-terminal, starship, Midnight Commander, Herdr, zsh), built from the same release (`upstream`); its test takes Ghostty and Herdr from the archive |
-| `dodo-theme` | all | The Dodo look: depends on the Chamarel packages and the Bibata cursors; ships the wallpaper, the marks for the panel, xfce4-terminal's font and size and a Waybar style (the terminal themes are `chamarel-terminal-theme`'s) |
+| `dodo-theme` | all | The Dodo look: depends on the Chamarel packages and the Bibata cursors; ships the wallpaper, the marks for the panel, and xfce4-terminal's font and size (the terminal themes are `chamarel-terminal-theme`'s) |
 | `libxfce4windowing` | any | Debian's package rebuilt with our patches: the session can name the primary monitor (`XFW_PRIMARY_MONITOR`) |
 | `libxfce4ui` | any | Debian's package rebuilt with our patches: with `XFCE_SPAWN_SCOPE=1`, a program started through `xfce_spawn` (panel launchers, the applications menu, Whisker) goes into a systemd scope of its own, so restarting the panel does not close it |
 | `xfce4-whiskermenu-plugin` | any | Debian's package rebuilt with our patch: with a menu on every monitor, each menu shows only the session buttons its settings name |
@@ -76,8 +76,8 @@ Any failed check fails the build:
   path that is empty, absolute or holds `..`; a path with no `test.sh`; `test-in-source` beside
   `test.sh`, or in a package of another kind.
 
-The files listed under `targets` in `brand/theme-targets.json` (the Waybar style, the terminals, the
-shell prompt, the login screen's greeter of `dodotux-nest`) are generated from Chamarel's palette by
+The files listed under `targets` in `brand/theme-targets.json` (the login screen's greeter of
+`dodotux-nest`, the notification card's opacity of `dodo-theme`) are generated from Chamarel's palette by
 Chamarel's own tool, from the copy of its release in `brand/chamarel/` ([brand/README.md](../brand/README.md)):
 edit their `.in` templates, not the files themselves. `build.sh` refuses to build when they are stale.
 Chamarel's own themes and icons come from its release, built.
@@ -156,5 +156,5 @@ Chamarel, the visual style, is followed as any upstream: the `upstream` files of
 release of it is one finding for each. `tools/chamarel-bump.sh <version>` brings it into all three, with
 the copy of its palette and tool in `brand/chamarel/` (`brand/README.md`). A release that stops giving
 what only one of this repository's targets drew is brought with `--drop <output>` for that target: the
-target, its output and its template go in the same change, and the bump names the files that still name
-them.
+target, its output and its template (when no other target uses it) go in the same change, and the bump
+names the files that still name them.

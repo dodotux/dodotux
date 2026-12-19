@@ -79,8 +79,11 @@ drops = sys.stdin.read().splitlines()
 try:
     targets = json.load(open(sys.argv[1]))["targets"]
     outs = [t["output"] for t in targets]
+    tpls = [t["template"] for t in targets]
 except Exception as e:
-    print(f"{sys.argv[1]} cannot be read: {e}"); sys.exit(2)
+    print(f"{sys.argv[1]} cannot be read: {e!r}"); sys.exit(2)
+for t in tpls:
+    if "\n" in t: print(f"{sys.argv[1]} names a template with a line break: {t!r}"); sys.exit(1)
 for d in drops:
     if drops.count(d) > 1: print(f"--drop {d} is given twice"); sys.exit(1)
     if outs.count(d) != 1: print(f"--drop {d}: {outs.count(d)} targets of {sys.argv[1]} have that output, not one"); sys.exit(1)
@@ -225,10 +228,10 @@ if [ -n "$drops" ]; then
 	rc=0; why=$(printf '%s' "$drops" | python3 -I -c 'import json, sys
 drops = sys.stdin.read().splitlines()
 src, dst = sys.argv[1:]
-text = open(src).read()
+text = open(src, newline="").read()
 lines = text.split("\n")
 for d in drops:
-    key = "\"output\": " + json.dumps(d)
+    key = "\"output\": " + json.dumps(d, ensure_ascii=False)
     at = [i for i, l in enumerate(lines) if key in l]
     if len(at) != 1:
         print(f"{src} holds {len(at)} lines naming the output {d}, not one: take it out by hand"); sys.exit(1)
@@ -236,8 +239,10 @@ for d in drops:
     del lines[i]
     rest = "\n".join(lines[i:]).lstrip()
     if rest.startswith("]") and i > 0:
+        end = "\r" if lines[i - 1].endswith("\r") else ""
         lines[i - 1] = lines[i - 1].rstrip()
         if lines[i - 1].endswith(","): lines[i - 1] = lines[i - 1][:-1]
+        lines[i - 1] += end
 new = "\n".join(lines)
 old = json.loads(text)
 old["targets"] = [t for t in old["targets"] if t["output"] not in drops]
@@ -247,7 +252,7 @@ except ValueError:
     same = False
 if not same:
     print(f"{src} without the dropped lines is not the targets kept: take them out by hand"); sys.exit(1)
-open(dst, "w").write(new)' brand/theme-targets.json "$work/new/theme-targets.json") || rc=$?
+open(dst, "w", newline="").write(new)' brand/theme-targets.json "$work/new/theme-targets.json") || rc=$?
 	[ "$rc" = 0 ] || die "$why"
 fi
 
@@ -307,14 +312,18 @@ rc=0; changed=$(git status --porcelain -- packages) || rc=$?
 raise=$(printf '%s\n' "$changed" | sed -n 's|^.. packages/\([^/]*\)/.*|\1|p' | grep -v '^chamarel-' | sort -u | tr '\n' ' ') || :
 echo "chamarel-bump: Chamarel $ver brought: $up, $tup, $comp, the three changelogs, brand/chamarel/"
 if [ -n "$drops" ]; then
-	echo "chamarel-bump: dropped from brand/theme-targets.json, with their files: $(printf '%s' "$drops" | tr '\n' ' ')"
-	# Where the dropped files are still named: the whole path anywhere, the path inside its package there.
+	gone=$(printf '%s%s\n' "$drops" "$templates" | sed '/^$/d' | tr '\n' ' ')
+	echo "chamarel-bump: dropped from brand/theme-targets.json, with their files: ${gone% }"
+	# Where the dropped files are still named: the whole path anywhere, the file's own name in its package
+	# (an install line, debian/rules, a test).
+	# git grep: 0 found, 1 none, anything else an error, said and not taken for none.
+	look() { rc=0; git grep -l -w -F -e "$1" -- "$2" || rc=$?; [ "$rc" -le 1 ] || echo "chamarel-bump: git grep failed ($rc) looking for $1" >&2; }
 	named=$(printf '%s%s\n' "$drops" "$templates" | while IFS= read -r p; do
 		[ -n "$p" ] || continue
-		git grep -l -F -e "$p" -- . || :
+		look "$p" .
 		case $p in packages/*/*)
-			pkg=${p#packages/} pkg=packages/${pkg%%/*} inner=${p#"$pkg"/}
-			git grep -l -F -e "$inner" -- "$pkg" || : ;;
+			pkg=${p#packages/} pkg=packages/${pkg%%/*}
+			look "${p##*/}" "$pkg" ;;
 		esac
 	done | sort -u | tr '\n' ' ')
 	[ -z "$named" ] || echo "chamarel-bump: still named in: ${named% }: change them before the commit"
