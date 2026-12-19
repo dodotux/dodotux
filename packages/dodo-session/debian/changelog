@@ -1,3 +1,15 @@
+dodo-session (0.19.0) unstable; urgency=medium
+
+  * The terminal's look comes from Chamarel's chamarel-terminal-theme: the
+    session puts its layer, /usr/share/chamarel/xdg, after Dodo's in
+    XDG_CONFIG_DIRS, so xfce4-terminal takes Chamarel's colours with Dodo's
+    font; the shared zshrc reads Chamarel's selection colour for the command
+    line and its starship prompt from /usr/share/chamarel.
+  * Herdr's recommended config, written once, is ours followed by Chamarel's
+    theme for Herdr; without that file, ours alone, said in the log.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sat, 19 Dec 2026 13:20:21 +0400
+
 dodo-session (0.18.0) unstable; urgency=medium
 
   * Ask once whether zsh should become the shell. On a Debian that had

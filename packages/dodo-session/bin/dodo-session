@@ -22,7 +22,9 @@ say "start"
 rt=$(runtime_dir) || exit 1
 rm -rf "$rt"
 mkdir -p "$rt/xdg"
-export XDG_CONFIG_DIRS="$rt/xdg:$DODO_DEFAULTS/xdg:${XDG_CONFIG_DIRS:-/etc/xdg}"
+# The layers of configuration: the runtime one, Dodo's defaults, then Chamarel's (the colours of
+# xfce4-terminal; xfconf merges a channel's files property by property, the earlier layer winning).
+export XDG_CONFIG_DIRS="$rt/xdg:$DODO_DEFAULTS/xdg:/usr/share/chamarel/xdg:${XDG_CONFIG_DIRS:-/etc/xdg}"
 export DODO_SESSION=1
 # Our libxfce4ui: a program started from the panel, its menus or the desktop goes into a systemd
 # scope of its own, so restarting or losing the panel does not close it.

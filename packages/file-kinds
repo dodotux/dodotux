@@ -82,7 +82,6 @@ packages/dodo-session/etc/20_dodo-session.gschema.override                      
 packages/dodo-session/etc/dodo.desktop                                                  data
 packages/dodo-session/etc/session.conf                                                  config dodo-session
 packages/dodo-session/herdr/config.toml                                                 config herdr
-packages/dodo-session/herdr/config.toml.in                                              build
 packages/dodo-session/libexec/browser                                                   code
 packages/dodo-session/libexec/lock                                                      code
 packages/dodo-session/libexec/panel-defaults                                            code
@@ -114,7 +113,6 @@ packages/dodo-session/xdg/xdg-terminals.list                                    
 packages/dodo-session/xdg/xfce4/whiskermenu/defaults.rc                                 config xfce4-whiskermenu-plugin
 packages/dodo-session/zsh/zshrc                                                         config zsh
 packages/dodo-session/zsh/zshrc-stub                                                    config zsh
-packages/dodo-session/zsh/zshrc.in                                                      build
 
 # dodo-theme
 packages/dodo-theme/blur-wallpaper.py                                                   build

@@ -1,6 +1,7 @@
 # Our packages dodo-session depends on, installed alongside it in the package test.
 dodo-theme
 chamarel-theme
+chamarel-terminal-theme
 adw-gtk3
 xfce4-whiskermenu-plugin
 chamarel-icon-theme

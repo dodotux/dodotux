@@ -3,8 +3,6 @@
   "targets": [
     { "template": "packages/dodo-theme/waybar/style.css.in",  "output": "packages/dodo-theme/waybar/style.css",  "variant": "light", "comment": "/* */" },
     { "template": "packages/dodotux-nest/greetd/greeter.in", "output": "packages/dodotux-nest/greetd/greeter", "variant": "night", "comment": "#" },
-    { "template": "packages/dodo-session/zsh/zshrc.in", "output": "packages/dodo-session/zsh/zshrc", "variant": "night", "comment": "#" },
-    { "template": "packages/dodo-session/herdr/config.toml.in", "output": "packages/dodo-session/herdr/config.toml", "variant": "night", "comment": "#" },
     { "template": "packages/dodo-theme/xfce4-notifyd/xfce4-notifyd.xml.in", "output": "packages/dodo-theme/xfce4-notifyd/xfce4-notifyd.xml", "variant": "night", "comment": "<!--" }
   ]
 }

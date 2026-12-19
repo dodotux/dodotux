@@ -111,7 +111,9 @@ user_copy() {
 # Herdr from our archive is updated through apt, while its own update check offers "herdr update",
 # which cannot replace the file the package owns. Once, when /usr/bin/herdr is installed, the session
 # writes the config Dodotux recommends (/usr/share/dodo/herdr/config.toml: the update check off,
-# agents resumed after a restart, the panes' history kept, Chamarel Night) where the user has none,
+# agents resumed after a restart, the panes' history kept; then, after an empty line, Chamarel Night,
+# chamarel-terminal-theme's /usr/share/chamarel/herdr/chamarel-night.toml, as Herdr reads one file
+# and has no include; without it, ours alone, said so) where the user has none,
 # and a marker keeps it from writing again, so a config deleted later stays deleted. Herdr's own
 # first run writes a config of one line, "onboarding = false" (its welcome seen): such a file is
 # completed with ours, its mode kept. Anything else at that path (a file, a link, even to nothing) is
@@ -129,6 +131,19 @@ herdr_config_once() (
 		echo "herdr: HERDR_CONFIG_PATH is set, Herdr reads its config there: left alone"; exit 0
 	fi
 	[ -r "$src" ] || { echo "herdr: cannot read $src: left alone"; exit 0; }
+	part=/usr/share/chamarel/herdr/chamarel-night.toml
+	rec='' tmp=''
+	trap '[ -z "$rec" ] || rm -f -- "$rec"; [ -z "$tmp" ] || rm -f -- "$tmp"' EXIT
+	trap 'exit 1' INT TERM HUP
+	# The recommended config whole, ours then Chamarel's, in a file of its own.
+	if ! { rec=$(mktemp) && user_copy "$src" > "$rec"; }; then
+		echo "herdr: cannot read $src: left alone"; exit 0
+	fi
+	without=
+	if [ -r "$part" ] && { echo && user_copy "$part"; } >> "$rec"; then :
+	elif user_copy "$src" > "$rec"; then without=", without Chamarel's theme (cannot read $part)"
+	else echo "herdr: cannot read $src: left alone"; exit 0
+	fi
 	if [ -L "$cfg" ]; then put=
 	elif [ -f "$cfg" ] && [ "$(cat -- "$cfg" 2>/dev/null)" = 'onboarding = false' ]; then put=first
 	elif [ -e "$cfg" ]; then put=
@@ -137,18 +152,15 @@ herdr_config_once() (
 	if [ -z "$put" ]; then
 		said="herdr: $cfg is the user's: left alone"
 	elif [ "$put" = new ]; then
-		put_new "$cfg" "$src" || { echo "herdr: cannot write $cfg: left alone"; exit 0; }
-		said="herdr: the recommended config written to $cfg"
+		put_new "$cfg" "$rec" || { echo "herdr: cannot write $cfg: left alone"; exit 0; }
+		said="herdr: the recommended config written to $cfg$without"
 	else
-		tmp=
-		trap '[ -z "$tmp" ] || rm -f -- "$tmp"' EXIT
-		trap 'exit 1' INT TERM HUP
 		if ! { tmp=$(mktemp "${cfg%/*}/.config.toml.dodo.XXXXXX") &&
-			{ echo 'onboarding = false' && user_copy "$src"; } > "$tmp" &&
+			{ echo 'onboarding = false' && cat -- "$rec"; } > "$tmp" &&
 			chmod --reference="$cfg" -- "$tmp" && mv -fT -- "$tmp" "$cfg"; }; then
 			echo "herdr: cannot write $cfg: left alone"; exit 0
 		fi
-		said="herdr: the recommended config added to Herdr's own in $cfg"
+		said="herdr: the recommended config added to Herdr's own in $cfg$without"
 	fi
 	# true, not ":": a redirection that fails on a special builtin ends the shell in dash.
 	if ! { mkdir -p "${mark%/*}" && true > "$mark"; }; then
