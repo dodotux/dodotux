@@ -66,7 +66,10 @@ or all five in a row, stopping at the first that refuses; only `upload` reads wh
 echo yes | apt/release.sh all
 ```
 
-`fetch` warns, and goes on, when the watch (`watch.yml`) last ran more than 48 hours ago, has never
+`all` gives `sign` no terminal, so the subkey's passphrase comes from a graphical pinentry or the
+agent's cache; on a console without either, run the steps one by one.
+
+`fetch` warns, and goes on, when the watch (`watch.yml`) last ran 48 hours ago or more, has never
 run, or GitHub cannot say: a stopped watch is noticed at the next release.
 
 - `fetch` takes only a push or manual run of `dev` in this repository: by default the green run of

@@ -445,7 +445,8 @@ upload() {
 	green apt.yml "$c" "$tip_from"
 	echo "upload $public/ to $upload_to ($site), then move $to on $remote to $c?"
 	printf 'type yes: '
-	read -r answer
+	# No answer at all (end of input) is no yes; an answer without its newline still counts.
+	read -r answer || :
 	[ "$answer" = yes ] || die "not uploaded"
 	# aptly keeps its own symlinks in by-hash/ (absolute paths inside its container); clients use the
 	# hash-named files, which are regular files. Symlinks are left out on purpose, without a warning each.
