@@ -7,6 +7,7 @@ Sources of our Debian packages. Configs ship as `.deb`, so `apt upgrade` updates
 | `adw-gtk3` | all | Not in Debian, packaged by us from its upstream release: the libadwaita look for GTK 3, the base of the Chamarel GTK theme |
 | `chamarel-theme` | all | Chamarel, the visual style of the Dodotux desktop, in variants Chamarel, Chamarel-Night and Chamarel-Day, built from a release of its own repository ([dodotux/chamarel](https://github.com/dodotux/chamarel), `upstream`): builds `chamarel-gtk-theme` (GTK 3 and GTK 4) and `chamarel-labwc-theme` (window frames, menus, OSDs), installable on their own |
 | `chamarel-icon-theme` | all | Chamarel's icon theme, built from the same release of Chamarel with the Kora and Tela releases it is made for (`components`) |
+| `chamarel-terminal-theme` | all | Chamarel Night for the terminal (Ghostty, xfce4-terminal, starship, Midnight Commander, Herdr, zsh), built from the same release (`upstream`); its test takes Ghostty and Herdr from the archive |
 | `dodo-theme` | all | The Dodo look: depends on the Chamarel packages and the Bibata cursors; ships the wallpaper, the marks for the panel, the terminal colours and a Waybar style |
 | `libxfce4windowing` | any | Debian's package rebuilt with our patches: the session can name the primary monitor (`XFW_PRIMARY_MONITOR`) |
 | `libxfce4ui` | any | Debian's package rebuilt with our patches: with `XFCE_SPAWN_SCOPE=1`, a program started through `xfce_spawn` (panel launchers, the applications menu, Whisker) goes into a systemd scope of its own, so restarting the panel does not close it |
@@ -150,7 +151,7 @@ older build (see [apt/README.md](../apt/README.md)): the watch is what keeps tha
 `packages/test-watch.sh`, run in `lint.yml`. GitHub pauses scheduled runs after 60 days without
 activity in the repository; re-enable the workflow if that happens.
 
-Chamarel, the visual style, is followed as any upstream: the `upstream` file of `chamarel-theme` and the
-`chamarel` line of `chamarel-icon-theme` name its release file, so a new release of it is one finding for
-each. `tools/chamarel-bump.sh <version>` brings it into both, with the copy of its palette and tool in
-`brand/chamarel/` (`brand/README.md`).
+Chamarel, the visual style, is followed as any upstream: the `upstream` files of `chamarel-theme` and
+`chamarel-terminal-theme` and the `chamarel` line of `chamarel-icon-theme` name its release file, so a new
+release of it is one finding for each. `tools/chamarel-bump.sh <version>` brings it into all three, with
+the copy of its palette and tool in `brand/chamarel/` (`brand/README.md`).

@@ -1,0 +1,29 @@
+Source: chamarel-terminal-theme
+Section: x11
+Priority: optional
+Maintainer: dmitrax <4255553+dmitrax@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), meson
+Standards-Version: 4.7.2
+Homepage: https://github.com/dodotux/chamarel
+Vcs-Browser: https://github.com/dodotux/dodotux/tree/main/packages/chamarel-terminal-theme
+Vcs-Git: https://github.com/dodotux/dodotux.git
+Rules-Requires-Root: no
+
+Package: chamarel-terminal-theme
+Architecture: all
+Multi-Arch: foreign
+Depends: ${misc:Depends}
+# The Ghostty theme and the mc skin were dodo-theme's, at the same paths.
+Breaks: dodo-theme (<< 0.11.0)
+Replaces: dodo-theme (<< 0.11.0)
+Enhances: ghostty, herdr, mc, starship, xfce4-terminal, zsh
+Description: Chamarel themes for the terminal and the programs in it
+ Chamarel is the visual style of the Dodo desktop. Chamarel Night is its
+ terminal: the "Night lagoon" colours, with a theme for Ghostty and a
+ stylesheet that gives Ghostty's tab bar the title bar and round window
+ buttons of Chamarel's labwc frames; the same colours for xfce4-terminal,
+ as a preset and as xfconf defaults; a starship prompt; skins for Midnight
+ Commander and Herdr; and the selection colour of zsh's line editor.
+ .
+ Files only: each is chosen in its program's own settings, as the README
+ of Chamarel says; the Dodo session chooses them all.

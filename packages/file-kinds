@@ -21,6 +21,16 @@ packages/chamarel-icon-theme/debian/rules                                       
 packages/chamarel-icon-theme/debian/source/format                                       packaging
 packages/chamarel-icon-theme/test-in-source                                             build
 
+# chamarel-terminal-theme
+packages/chamarel-terminal-theme/debian/changelog                                       packaging
+packages/chamarel-terminal-theme/debian/control                                         packaging
+packages/chamarel-terminal-theme/debian/copyright                                       packaging
+packages/chamarel-terminal-theme/debian/rules                                           packaging
+packages/chamarel-terminal-theme/debian/source/format                                   packaging
+packages/chamarel-terminal-theme/test-in-source                                         build
+packages/chamarel-terminal-theme/test-with                                              build
+packages/chamarel-terminal-theme/upstream                                               build
+
 # chamarel-theme
 packages/chamarel-theme/debian/chamarel-gtk-theme.install                               packaging
 packages/chamarel-theme/debian/chamarel-labwc-theme.install                             packaging

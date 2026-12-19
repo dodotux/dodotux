@@ -1,0 +1,48 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: chamarel-terminal-theme
+Source: https://github.com/dodotux/chamarel
+Comment: Built from the release file of Chamarel, which holds its GTK, labwc and icon themes too
+ (built by chamarel-theme and chamarel-icon-theme); the files of its icons drawn from Kora and Tela
+ are GPL-3.0-only.
+
+Files: *
+Copyright: 2026 The Dodotux authors
+License: GPL-2+
+
+Files: icons/icons-src/places/scalable/default-user-home.svg.in
+       icons/icons-src/places/scalable/default-user-desktop.svg.in
+       icons/icons/places/scalable/default-user-home.svg
+       icons/icons/places/scalable/default-user-desktop.svg
+Copyright: Vince Liuice <vinceliuice@hotmail.com> (the folder)
+           2026 The Dodotux authors (the pictures on it)
+License: GPL-3.0-only
+
+Files: icons/icons-src/apps/scalable/file-manager-sage.svg.in
+       icons/icons/apps/scalable/file-manager-sage.svg
+       icons/index.theme
+       icons/LICENSE.GPL-3
+Copyright: bikass (Kora icon theme)
+           2026 The Dodotux authors
+License: GPL-3.0-only
+
+License: GPL-2+
+ This program is free software; you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation; either version 2 of the License, or
+ (at your option) any later version.
+ .
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+ .
+ On Debian systems, the full text of the GNU General Public License
+ version 2 can be found in the file `/usr/share/common-licenses/GPL-2'.
+
+License: GPL-3.0-only
+ This program is free software: you can redistribute it and/or modify it
+ under the terms of the GNU General Public License version 3 as published by
+ the Free Software Foundation.
+ .
+ On Debian systems, the complete text of the GNU General Public License
+ version 3 can be found in /usr/share/common-licenses/GPL-3.

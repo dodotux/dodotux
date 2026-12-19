@@ -1,0 +1,4 @@
+# Our packages the test installs alongside: Ghostty's window buttons are read against the labwc
+# frames of chamarel-theme, which needs adw-gtk3.
+chamarel-theme
+adw-gtk3

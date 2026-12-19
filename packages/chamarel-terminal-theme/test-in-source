@@ -1,0 +1,4 @@
+# The package test is the release's own: terminal/test.sh, run after install with terminal/ at /pkg
+# (packages/build.sh). It installs Ghostty and Herdr from the Dodotux archive itself, as their users
+# get them, so a test of these themes never builds Ghostty.
+terminal
