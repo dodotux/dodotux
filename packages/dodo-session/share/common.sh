@@ -37,6 +37,41 @@ runtime_dir() {
 	printf '%s/dodo' "${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}"
 }
 
+# The look in GTK's settings.ini, for GTK 3 and GTK 4, under DIR (the runtime layer at login): theme,
+# icons, font, cursor and its size, as the user's GSettings give them at that moment (docs/settings.md
+# rule 3: what follows from a setting goes into the runtime layer). Programs that read no GSettings take
+# it from there: fastfetch for a desktop it does not know, GTK programs under XWayland without an
+# XSETTINGS manager, GTK 4 without a Settings portal. A change made after login reaches the file at the
+# next login. Each file is written whole beside its place and moved there; a value GSettings does not
+# give (gsettings missing or failing, a line break in it) writes nothing, removes what an earlier login
+# wrote, and is said. Prints what it did.
+gtk_settings_ini() (
+	dir=$1
+	# Nothing half true: a file from an earlier login goes when this one cannot be written.
+	fail() { rm -f "$dir/gtk-3.0/settings.ini" "$dir/gtk-4.0/settings.ini"; echo "gtk settings.ini not written: $1"; exit 1; }
+	ini='[Settings]
+'
+	for pair in gtk-theme-name:gtk-theme gtk-icon-theme-name:icon-theme gtk-font-name:font-name \
+		gtk-cursor-theme-name:cursor-theme gtk-cursor-theme-size:cursor-size; do
+		k=${pair%%:*} g=${pair#*:}
+		v=$(gsettings get org.gnome.desktop.interface "$g" 2>/dev/null) || fail "gsettings gives no $g"
+		case $v in *'
+'*) fail "$g holds a line break" ;; esac
+		# A string comes quoted ('Chamarel'), a number bare (24).
+		case $v in "'"*"'") v=${v#\'} v=${v%\'} ;; esac
+		[ -n "$v" ] || fail "$g is empty"
+		ini="$ini$k=$v
+"
+	done
+	for gtk in gtk-3.0 gtk-4.0; do
+		if ! { mkdir -p "$dir/$gtk" && printf '%s' "$ini" >"$dir/$gtk/.settings.ini.new" &&
+			mv -f "$dir/$gtk/.settings.ini.new" "$dir/$gtk/settings.ini"; }; then
+			fail "cannot write in $dir/$gtk"
+		fi
+	done
+	echo "gtk settings.ini written: $(printf '%s' "$ini" | sed -n 's/^gtk-theme-name=//p')"
+)
+
 # Midnight Commander takes Chamarel's skin (chamarel-terminal-theme), in the terminal's own colours,
 # once: at the first Dodo login the user's mc ini gets skin=chamarel in its [Midnight-Commander] section when it
 # names no skin there or mc's own default (which mc writes itself on saving), and a marker keeps

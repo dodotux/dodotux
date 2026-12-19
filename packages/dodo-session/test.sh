@@ -939,23 +939,58 @@ for v in gtk-theme icon-theme cursor-theme; do
 	d=/usr/share/themes; [ "$v" = gtk-theme ] || d=/usr/share/icons
 	[ -n "$t" ] && [ -d "$d/$t" ] || { echo "$v '$t' is not installed in $d"; exit 1; }
 done
-# settings.ini, for programs that read no GSettings (fastfetch), names what the override names: the
-# theme, the icons, the font, the cursor and its size; GTK 3 and GTK 4 alike.
-ov=/usr/share/glib-2.0/schemas/20_dodo-session.gschema.override
-for v in 3.0 4.0; do
-	ini=/usr/share/dodo/xdg/gtk-$v/settings.ini
-	[ -s "$ini" ] || { echo "$ini is missing"; exit 1; }
-	for pair in gtk-theme-name:gtk-theme gtk-icon-theme-name:icon-theme gtk-font-name:font-name \
-		gtk-cursor-theme-name:cursor-theme gtk-cursor-theme-size:cursor-size; do
-		k=${pair%%:*} o=${pair#*:}
-		got=$(sed -n "s/^$k=//p" "$ini")
-		want=$(sed -n "s/^$o='\{0,1\}\([^']*\)'\{0,1\}\$/\1/p" "$ov")
-		[ -n "$want" ] && [ "$got" = "$want" ] || { echo "$ini: $k is '$got', the override's $o '$want'"; exit 1; }
+# settings.ini for programs that read no GSettings (fastfetch), written at login from the user's
+# GSettings into the runtime layer: the session's defaults, then a choice of the user's; one group,
+# the five names, GTK 3 and GTK 4 the same; without gsettings nothing is written and an old file goes.
+gs=$(mktemp -d)
+mkdir -p "$gs/home"
+gtk_try() {
+	(
+		HOME=$gs/home XDG_CONFIG_HOME=$gs/home/.config GSETTINGS_BACKEND=keyfile
+		export HOME XDG_CONFIG_HOME GSETTINGS_BACKEND
+		# shellcheck source=/dev/null # the installed copy, as the session reads it
+		. /usr/share/dodo-session/common.sh
+		"$@"
+	)
+}
+gtk_is() { # <name> <value>: both files hold it
+	for v in 3.0 4.0; do
+		[ "$(sed -n "s/^$1=//p" "$gs/rt/gtk-$v/settings.ini" 2>/dev/null)" = "$2" ] || return 1
 	done
-	[ "$(grep -c '=' "$ini")" = 5 ] || { echo "$ini sets more than the five names the override holds"; exit 1; }
-done
-echo "PASS settings.ini names the override's look, GTK 3 and GTK 4"
-# The icon theme is named in three places: GTK (above), labwc's window and menu icons, fuzzel.
+}
+ov=/usr/share/glib-2.0/schemas/20_dodo-session.gschema.override
+want() { sed -n "s/^$1='\{0,1\}\([^']*\)'\{0,1\}\$/\1/p" "$ov"; }
+gtk_try gtk_settings_ini "$gs/rt" >"$gs/log" 2>&1
+if gtk_is gtk-theme-name "$(want gtk-theme)" && gtk_is gtk-icon-theme-name "$(want icon-theme)" && gtk_is gtk-font-name "$(want font-name)" \
+	&& gtk_is gtk-cursor-theme-name "$(want cursor-theme)" && gtk_is gtk-cursor-theme-size "$(want cursor-size)"; then
+	echo "PASS gtk settings.ini: the session's defaults"
+else echo "FAIL gtk settings.ini: the session's defaults"; cat "$gs/log" "$gs"/rt/gtk-*/settings.ini 2>/dev/null; exit 1; fi
+if [ "$(head -n 1 "$gs/rt/gtk-3.0/settings.ini")" = "[Settings]" ] && [ "$(wc -l <"$gs/rt/gtk-3.0/settings.ini")" = 6 ] \
+	&& cmp -s "$gs/rt/gtk-3.0/settings.ini" "$gs/rt/gtk-4.0/settings.ini"; then
+	echo "PASS gtk settings.ini: one group, the five names, GTK 3 and GTK 4 the same"
+else echo "FAIL gtk settings.ini: one group, the five names, GTK 3 and GTK 4 the same"; cat "$gs"/rt/gtk-*/settings.ini; exit 1; fi
+gtk_try gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita'
+gtk_try gsettings set org.gnome.desktop.interface font-name 'Cantarell 11'
+gtk_try gsettings set org.gnome.desktop.interface cursor-size 32
+gtk_try gtk_settings_ini "$gs/rt" >"$gs/log" 2>&1
+if gtk_is gtk-theme-name Adwaita && gtk_is gtk-font-name "Cantarell 11" && gtk_is gtk-cursor-theme-size 32; then
+	echo "PASS gtk settings.ini: the user's choice"
+else echo "FAIL gtk settings.ini: the user's choice"; cat "$gs/log" "$gs/rt/gtk-3.0/settings.ini"; exit 1; fi
+mkdir -p "$gs/nobin" && for t in sh mkdir mv rm printf sed date cat; do ln -sf "$(command -v "$t")" "$gs/nobin/$t" 2>/dev/null; done
+# shellcheck disable=SC2123 # a PATH without gsettings, on purpose
+( PATH=$gs/nobin; gtk_try gtk_settings_ini "$gs/rt" ) >"$gs/log" 2>&1 && rc=0 || rc=$?
+if [ "$rc" != 0 ] && grep -q "gsettings gives no" "$gs/log" && [ ! -e "$gs/rt/gtk-3.0/settings.ini" ] && [ ! -e "$gs/rt/gtk-4.0/settings.ini" ]; then
+	echo "PASS gtk settings.ini: without gsettings nothing is written and an old file goes"
+else echo "FAIL gtk settings.ini: without gsettings nothing is written and an old file goes"; cat "$gs/log"; exit 1; fi
+gtk_try gtk_settings_ini "$gs/rt" >/dev/null 2>&1
+gtk_try gsettings set org.gnome.desktop.interface font-name ''
+gtk_try gtk_settings_ini "$gs/rt" >"$gs/log" 2>&1 && rc=0 || rc=$?
+if [ "$rc" != 0 ] && grep -q "font-name is empty" "$gs/log" && [ ! -e "$gs/rt/gtk-3.0/settings.ini" ]; then
+	echo "PASS gtk settings.ini: an empty value writes nothing"
+else echo "FAIL gtk settings.ini: an empty value writes nothing"; cat "$gs/log"; exit 1; fi
+rm -rf "$gs"
+# The icon theme is named in three places: GTK (above), labwc's window and menu icons, fuzzel; the
+# runtime settings.ini (above) copies GTK's.
 for t in "$(sed -n 's#.*<icon>\(.*\)</icon>.*#\1#p' /usr/share/dodo/xdg/labwc/rc.xml)" \
 		"$(sed -n 's/^icon-theme=//p' /usr/share/dodo/xdg/fuzzel/fuzzel.ini)"; do
 	[ -n "$t" ] && [ -s "/usr/share/icons/$t/index.theme" ] || { echo "labwc or fuzzel names icon theme '$t', not installed"; exit 1; }

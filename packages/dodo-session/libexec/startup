@@ -43,6 +43,8 @@ mkdir -p "$x"
 	done
 	printf '    </property>\n  </property>\n</channel>\n'
 } > "$x/xfce4-desktop.xml"
+# The look for programs that read no GSettings, before any of them starts.
+say "$(gtk_settings_ini "$rt/xdg")"
 
 # xfce4-panel places a panel by output name too: the full panels on the primary output, a bottom
 # one on every other. The primary is the one libxfce4windowing picks for the desktop icons: the

@@ -1,9 +1,11 @@
 dodo-session (0.19.1) unstable; urgency=medium
 
-  * The look in settings.ini too, for GTK 3 and GTK 4, at
-    /usr/share/dodo/xdg: programs that read no GSettings take it from
-    there (fastfetch shows the theme, icons and font of a desktop it does
-    not know). The names are the gschema override's; the test holds them so.
+  * At login the session writes the look in GTK's settings.ini, for GTK 3
+    and GTK 4, into its runtime layer, from the user's GSettings: theme,
+    icons, font, cursor. Programs that read no GSettings take it from there
+    (fastfetch for a desktop it does not know, GTK under XWayland, GTK 4
+    without a Settings portal); a change reaches them at the next login.
+    Depends on libglib2.0-bin for gsettings.
   * The warning about Debian's xfdesktop4 names what it still lacks: a
     new wallpaper reaches one monitor only (4.20.3 names monitors right).
 
