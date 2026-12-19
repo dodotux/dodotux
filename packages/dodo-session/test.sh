@@ -939,6 +939,22 @@ for v in gtk-theme icon-theme cursor-theme; do
 	d=/usr/share/themes; [ "$v" = gtk-theme ] || d=/usr/share/icons
 	[ -n "$t" ] && [ -d "$d/$t" ] || { echo "$v '$t' is not installed in $d"; exit 1; }
 done
+# settings.ini, for programs that read no GSettings (fastfetch), names what the override names: the
+# theme, the icons, the font, the cursor and its size; GTK 3 and GTK 4 alike.
+ov=/usr/share/glib-2.0/schemas/20_dodo-session.gschema.override
+for v in 3.0 4.0; do
+	ini=/usr/share/dodo/xdg/gtk-$v/settings.ini
+	[ -s "$ini" ] || { echo "$ini is missing"; exit 1; }
+	for pair in gtk-theme-name:gtk-theme gtk-icon-theme-name:icon-theme gtk-font-name:font-name \
+		gtk-cursor-theme-name:cursor-theme gtk-cursor-theme-size:cursor-size; do
+		k=${pair%%:*} o=${pair#*:}
+		got=$(sed -n "s/^$k=//p" "$ini")
+		want=$(sed -n "s/^$o='\{0,1\}\([^']*\)'\{0,1\}\$/\1/p" "$ov")
+		[ -n "$want" ] && [ "$got" = "$want" ] || { echo "$ini: $k is '$got', the override's $o '$want'"; exit 1; }
+	done
+	[ "$(grep -c '=' "$ini")" = 5 ] || { echo "$ini sets more than the five names the override holds"; exit 1; }
+done
+echo "PASS settings.ini names the override's look, GTK 3 and GTK 4"
 # The icon theme is named in three places: GTK (above), labwc's window and menu icons, fuzzel.
 for t in "$(sed -n 's#.*<icon>\(.*\)</icon>.*#\1#p' /usr/share/dodo/xdg/labwc/rc.xml)" \
 		"$(sed -n 's/^icon-theme=//p' /usr/share/dodo/xdg/fuzzel/fuzzel.ini)"; do

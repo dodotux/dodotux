@@ -83,7 +83,7 @@ for p in labwc libxfce4windowing-0-0 libxfce4ui-2-0 xfce4-panel xfce4-whiskermen
 		libxfce4ui-2-0) what="programs started from the panel launchers and menus close when it restarts" ;;
 		xfce4-panel) what="the Places menu and the panel's own menu do not take the panel's colours" ;;
 		xfce4-whiskermenu-plugin) what="the applications menus of several panels show each other's buttons" ;;
-		*) what="the wallpaper settings miss monitors and a new wallpaper reaches one monitor only" ;;
+		*) what="a new wallpaper reaches one monitor only" ;;
 		esac
 		say "warning: $p $v is not a Dodotux build: $what"
 		;;

@@ -103,6 +103,8 @@ packages/dodo-session/systemd/waybar.service.d/dodo.conf                        
 packages/dodo-session/test-with                                                         build
 packages/dodo-session/test.sh                                                           test
 packages/dodo-session/xdg/fuzzel/fuzzel.ini                                             config fuzzel
+packages/dodo-session/xdg/gtk-3.0/settings.ini                                          config gtk
+packages/dodo-session/xdg/gtk-4.0/settings.ini                                          config gtk
 packages/dodo-session/xdg/gtklock/config.ini                                            config gtklock
 packages/dodo-session/xdg/gtklock/layout.ui                                             data
 packages/dodo-session/xdg/gtklock/style.css                                             data
