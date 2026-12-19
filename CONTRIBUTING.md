@@ -71,8 +71,11 @@ commit (hooks) --> push to dev --> CI builds and tests what changed --> release 
 `main` is the default branch, so the repository shows what users have; open pull requests against
 `dev`.
 
-1. **Before a commit**, build and test the package you changed: `packages/build.sh <package>` runs
-   its lintian checks and its own `test.sh` in clean containers. The hooks check each commit.
+1. **Before a commit**, the hooks check it. Building and testing is CI's work (step 2); build
+   locally when you want to see a package first: `packages/build.sh <package>` runs its lintian
+   checks and its own `test.sh` in clean containers, and `packages/build.sh --test-only <package>`
+   runs the install test again on what `build/<package>` already holds. Needles
+   ([docs/shell.md](docs/shell.md) rule 33) run their tests locally.
 2. **Push to `dev`.** CI (`.github/workflows/packages.yml`) builds and tests on amd64 and arm64 every
    package whose inputs changed since the last green run; the others it takes from that run, so every
    run holds every package, and tests again those that install a changed package in their test.

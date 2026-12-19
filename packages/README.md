@@ -28,6 +28,9 @@ Sources of our Debian packages. Configs ship as `.deb`, so `apt upgrade` updates
 packages/build.sh dodo-theme
 ```
 
+CI builds every package a push changes (below); build here when you want to see a package or its
+test before that.
+
 A directory with `debian/` is our own package; its source holds the files git knows in the directory
 (stage a new one before a build), nothing untracked or ignored. When its `debian/source/format` is `3.0 (quilt)`, it is
 a component of ours laid out by [docs/components.md](../docs/components.md): its version is its own
