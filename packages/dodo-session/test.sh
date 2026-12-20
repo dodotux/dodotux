@@ -986,9 +986,11 @@ for odd in "Bob's Sans 10" 'Foo\Bar 10'; do
 	gtk_try gsettings set org.gnome.desktop.interface font-name 'Cantarell 11'
 done
 mkdir -p "$gs/nobin" && for t in sh mkdir mv rm printf sed date cat; do ln -sf "$(command -v "$t")" "$gs/nobin/$t" 2>/dev/null; done
+# An earlier login's files first, so their going is seen.
+gtk_try gtk_settings_ini "$gs/rt" >"$gs/log" 2>&1 && [ -e "$gs/rt/gtk-3.0/settings.ini" ] && [ -e "$gs/rt/gtk-4.0/settings.ini" ] && old=yes || old=no
 # shellcheck disable=SC2123 # a PATH without gsettings, on purpose
-( PATH=$gs/nobin; gtk_try gtk_settings_ini "$gs/rt" ) >"$gs/log" 2>&1 && rc=0 || rc=$?
-if [ "$rc" != 0 ] && grep -q "gsettings gives no" "$gs/log" && [ ! -e "$gs/rt/gtk-3.0/settings.ini" ] && [ ! -e "$gs/rt/gtk-4.0/settings.ini" ]; then
+( PATH=$gs/nobin; gtk_try gtk_settings_ini "$gs/rt" ) >>"$gs/log" 2>&1 && rc=0 || rc=$?
+if [ "$old" = yes ] && [ "$rc" != 0 ] && grep -q "gsettings gives no" "$gs/log" && [ ! -e "$gs/rt/gtk-3.0/settings.ini" ] && [ ! -e "$gs/rt/gtk-4.0/settings.ini" ]; then
 	echo "PASS gtk settings.ini: without gsettings nothing is written and an old file goes"
 else echo "FAIL gtk settings.ini: without gsettings nothing is written and an old file goes"; cat "$gs/log"; exit 1; fi
 gtk_try gtk_settings_ini "$gs/rt" >/dev/null 2>&1
