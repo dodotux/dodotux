@@ -43,8 +43,12 @@ runtime_dir() {
 # it from there: fastfetch for a desktop it does not know, GTK programs under XWayland without an
 # XSETTINGS manager, GTK 4 without a Settings portal. A change made after login reaches the file at the
 # next login. Each file is written whole beside its place and moved there; a value GSettings does not
-# give (gsettings missing or failing) or that is no plain name (letters, digits, space, . _ + -) writes
-# nothing, removes what an earlier login wrote, and is said. Prints what it did.
+# give (gsettings missing or failing) or that is no plain name writes nothing, removes what an earlier
+# login wrote, and is said. A plain name holds ASCII letters, digits, space and . _ + - , @ = ( ) : #,
+# what Pango itself writes in a font name (Roboto Condensed, 11; Terminus (TTF) 11; Inter 11 @wght=500;
+# Inter 11 #tnum=1). Beyond them a name is refused: a quote, a backslash, a control character, any
+# letter outside ASCII (Noto Sans CJK names stay plain, a family named in Cyrillic does not). Prints what
+# it did.
 gtk_settings_ini() (
 	dir=$1
 	# Nothing half true: a file from an earlier login goes when this one cannot be written.
@@ -57,9 +61,11 @@ gtk_settings_ini() (
 		v=$(gsettings get org.gnome.desktop.interface "$g" 2>/dev/null) || fail "gsettings gives no $g"
 		# gsettings prints GVariant text: a plain string in single quotes ('Chamarel'), a number bare (24).
 		# Only plain names are taken: anything GVariant would escape or GKeyFile would read as an escape
-		# (a quote, a backslash, a control character) is refused, never translated between the two.
+		# (a quote, a backslash, a control character) is refused, never translated between the two. The
+		# rest of Pango's signs mean nothing to GKeyFile inside a value (# starts a comment only at the
+		# start of a line, a key ends at the first =).
 		case $v in "'"*"'") v=${v#\'} v=${v%\'} ;; esac
-		case $v in '' | *[!A-Za-z0-9\ ._+-]*) fail "$g is not a plain name: $v" ;; esac
+		case $v in '' | *[!A-Za-z0-9\ ._+,@=:#\(\)-]*) fail "$g is not a plain name: $v" ;; esac
 		ini="$ini$k=$v
 "
 	done

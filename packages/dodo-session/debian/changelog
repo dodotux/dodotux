@@ -5,7 +5,10 @@ dodo-session (0.19.1) unstable; urgency=medium
     icons, font, cursor. Programs that read no GSettings take it from there
     (fastfetch for a desktop it does not know, GTK under XWayland, GTK 4
     without a Settings portal); a change reaches them at the next login.
-    Depends on libglib2.0-bin for gsettings.
+    Depends on libglib2.0-bin for gsettings. Names are taken as they are
+    when they hold ASCII letters, digits, space and the signs Pango writes
+    in a font name (. _ + - , @ = ( ) : #); a name with a quote, a
+    backslash or a letter outside ASCII writes no file, said in the log.
   * The warning about Debian's xfdesktop4 names what it still lacks: a
     new wallpaper reaches one monitor only (4.20.3 names monitors right).
 

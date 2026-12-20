@@ -941,7 +941,8 @@ for v in gtk-theme icon-theme cursor-theme; do
 done
 # settings.ini for programs that read no GSettings (fastfetch), written at login from the user's
 # GSettings into the runtime layer: the session's defaults, then a choice of the user's; one group,
-# the five names, GTK 3 and GTK 4 the same; without gsettings nothing is written and an old file goes.
+# the five names, GTK 3 and GTK 4 the same; the signs Pango writes in a font name are taken as they are,
+# a quote or a backslash writes nothing; without gsettings nothing is written and an old file goes.
 gs=$(mktemp -d)
 mkdir -p "$gs/home"
 gtk_try() {
@@ -976,6 +977,14 @@ gtk_try gtk_settings_ini "$gs/rt" >"$gs/log" 2>&1
 if gtk_is gtk-theme-name Adwaita && gtk_is gtk-font-name "Cantarell 11" && gtk_is gtk-cursor-theme-size 32; then
 	echo "PASS gtk settings.ini: the user's choice"
 else echo "FAIL gtk settings.ini: the user's choice"; cat "$gs/log" "$gs/rt/gtk-3.0/settings.ini"; exit 1; fi
+for name in 'Roboto Condensed, 11' 'Terminus (TTF) 11' 'Inter 11 @wght=500,opsz=14' 'Inter 11 #tnum=1' 'Fira: Code 10'; do
+	gtk_try gsettings set org.gnome.desktop.interface font-name "$name"
+	gtk_try gtk_settings_ini "$gs/rt" >"$gs/log" 2>&1 && rc=0 || rc=$?
+	if [ "$rc" = 0 ] && gtk_is gtk-font-name "$name" && gtk_is gtk-theme-name Adwaita; then
+		echo "PASS gtk settings.ini: a name Pango writes is written as it is ($name)"
+	else echo "FAIL gtk settings.ini: a name Pango writes is written as it is ($name)"; cat "$gs/log" "$gs/rt/gtk-3.0/settings.ini"; exit 1; fi
+done
+gtk_try gsettings set org.gnome.desktop.interface font-name 'Cantarell 11'
 for odd in "Bob's Sans 10" 'Foo\Bar 10'; do
 	gtk_try gtk_settings_ini "$gs/rt" >/dev/null 2>&1
 	gtk_try gsettings set org.gnome.desktop.interface font-name "$odd"
