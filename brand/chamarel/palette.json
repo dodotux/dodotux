@@ -67,7 +67,7 @@
       "title-btn-fg": { "color": "#FFFFFF",      "use": "text on title-btn" },
       "title-btn-hover": { "color": "#1B5F6B",      "use": "title-btn under the pointer: a step darker (85 % over jungle)" },
       "title-btn-active": { "color": "#19565F",      "use": "title-btn pressed: two steps darker (72 % over jungle)" },
-      "border-on":    { "color": "#8F8A82",      "use": "border of the active window: a quiet grey, as the window's edge on the Mac; the title bar holds no colour" },
+      "border-on":    { "color": "#818D8F",      "use": "border of the active window: a quiet grey in the accent's tint (OKLCH lightness 0.635 with the surfaces' chroma 0.015, at the accent's hue: 207 for the ocean), as the window's edge on the Mac; the title bar holds no colour" },
       "folder":       { "color": "#7BA47E",      "use": "icon theme: the folders (Tela recoloured), our home and desktop folders" },
       "folder-deep":  { "color": "#5C8A60",      "use": "icon theme: the back and dark end of the sage file manager" },
       "folder-bright": { "color": "#A5CDA7",      "use": "icon theme: the light end of the sage file manager" },
@@ -154,7 +154,7 @@
       "title-btn-fg":        { "color": "jungle",       "use": "text on title-btn" },
       "title-btn-hover":     { "color": "#B2D4C0",      "use": "title-btn under the pointer: a step darker" },
       "title-btn-active":    { "color": "#A6C7B3",      "use": "title-btn pressed: two steps darker" },
-      "border-on":           { "color": "#7B705E",      "use": "border of the active window: a dark warm sand, quieter than the focus colour" },
+      "border-on":           { "color": "#6F8586",      "use": "border of the active window: the surfaces' water a step lighter (OKLCH lightness 0.60 with the surfaces' chroma 0.025, at their hue, 198), so it holds against the title bar as against the content; quieter than the focus colour" },
       "login-bg":            { "color": "jungle",       "use": "login screen (tuigreet on the console, dodotux-nest): background, and the text of the selected menu item" },
       "login-fg":            { "color": "sand",         "use": "login screen: text, typed input, and the bar of the selected menu item" },
       "login-line":          { "color": "sage",         "use": "login screen: frame, clock, prompts, key labels" },
@@ -209,7 +209,7 @@
       ["on-attention", "attention", "text"], ["attention", "title-on", "graphic"],
       ["destructive", "view", "text"],
       ["close-fg", "close", "graphic"], ["min-sym", "min-hover", "graphic"], ["max-sym", "max-hover", "graphic"], ["close-sym", "close-hover", "graphic"], ["min-sym-press", "min-press", "graphic"], ["max-sym-press", "max-press", "graphic"], ["close-sym-press", "close-press", "graphic"],
-      ["close-hover-fg", "close-hover", "graphic"], ["border-on", "view", "graphic"], ["title-btn-fg", "title-btn", "text"], ["title-btn", "title-on", "graphic"], ["title-btn-fg", "title-btn-hover", "text"], ["title-btn-fg", "title-btn-active", "text"], ["title-btn-hover", "title-on", "graphic"], ["title-btn-active", "title-on", "graphic"]
+      ["close-hover-fg", "close-hover", "graphic"], ["border-on", "view", "graphic"], ["border-on", "title-on", "graphic"], ["title-btn-fg", "title-btn", "text"], ["title-btn", "title-on", "graphic"], ["title-btn-fg", "title-btn-hover", "text"], ["title-btn-fg", "title-btn-active", "text"], ["title-btn-hover", "title-on", "graphic"], ["title-btn-active", "title-on", "graphic"]
     ],
     "night": [
       ["text", "view", "text"], ["text", "win", "text"], ["text", "panel", "text"], ["text", "side", "text"],
@@ -222,7 +222,7 @@
       ["on-attention", "attention", "text"], ["attention", "panel", "graphic"],
       ["destructive", "view", "text"],
       ["close-fg", "close", "graphic"], ["min-sym", "min-hover", "graphic"], ["max-sym", "max-hover", "graphic"], ["close-sym", "close-hover", "graphic"], ["min-sym-press", "min-press", "graphic"], ["max-sym-press", "max-press", "graphic"], ["close-sym-press", "close-press", "graphic"],
-      ["close-hover-fg", "close-hover", "graphic"], ["border-on", "view", "graphic"], ["title-btn-fg", "title-btn", "text"], ["title-btn", "title-on", "graphic"], ["title-btn-fg", "title-btn-hover", "text"], ["title-btn-fg", "title-btn-active", "text"], ["title-btn-hover", "title-on", "graphic"], ["title-btn-active", "title-on", "graphic"],
+      ["close-hover-fg", "close-hover", "graphic"], ["border-on", "view", "graphic"], ["border-on", "title-on", "graphic"], ["title-btn-fg", "title-btn", "text"], ["title-btn", "title-on", "graphic"], ["title-btn-fg", "title-btn-hover", "text"], ["title-btn-fg", "title-btn-active", "text"], ["title-btn-hover", "title-on", "graphic"], ["title-btn-active", "title-on", "graphic"],
       ["term-fg", "term-bg/E6 over #FFFFFF", "text"], ["term-fg", "term-sel", "text"], ["term-cursor", "term-bg/E6 over #FFFFFF", "graphic"],
       ["ansi-red", "term-bg/E6 over #FFFFFF", "text"], ["ansi-green", "term-bg/E6 over #FFFFFF", "text"], ["ansi-yellow", "term-bg/E6 over #FFFFFF", "text"],
       ["ansi-blue", "term-bg/E6 over #FFFFFF", "text"], ["ansi-magenta", "term-bg/E6 over #FFFFFF", "text"], ["ansi-cyan", "term-bg/E6 over #FFFFFF", "text"],
