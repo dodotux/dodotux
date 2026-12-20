@@ -11,6 +11,9 @@ dodo-session (0.19.1) unstable; urgency=medium
     backslash or a letter outside ASCII writes no file, said in the log.
   * The warning about Debian's xfdesktop4 names what it still lacks: a
     new wallpaper reaches one monitor only (4.20.3 names monitors right).
+  * Depends on xfdesktop4 4.20.3-1+dodotux2: the rebuild before it let a
+    Debian 4.20.2 in, whose wallpaper settings did not name monitors by
+    connector.
 
  -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sat, 19 Dec 2026 22:02:36 +0400
 
