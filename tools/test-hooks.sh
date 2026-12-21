@@ -622,6 +622,199 @@ for m in "feat: add a file" "fix(apt)!: refuse an empty target" "docs(site.ru): 
 	commit "goes through: $(printf '%s' "$m" | head -n 1)" pass "$m"
 done
 
+echo "== a repository with foreign history (checks.conf foreign-branch, foreign-source)"
+# Another project's history, published at a made-up https address that git is told to read from a bare
+# repository here: release v1, then v2. Each holds what our checks would refuse in our own work: a
+# forbidden word in a file and in a file's name and in a commit message, Cyrillic, a script shellcheck
+# finds fault with, a secret.
+# The section stands on the helpers above alone (commit, put), so a needle may run it without the rest.
+token=$(printf 'gh%s_%s' p "$(printf '%s' "Q7mK2vR9xT4nB8cW1zL6yH3jF5sD0aP" | cut -c1-30)abCDef")
+fpast() { put "$1" "$2"; git commit -q --no-verify -m "$3"; }
+fu=$work/foreign-up
+git init -q "$fu"
+fgc() { git -C "$fu" -c user.name=other -c user.email=other@example.org -c commit.gpgsign=false "$@"; }
+mkdir -p "$fu/po" "$fu/scripts"
+printf 'Rules\nbe kind to the zebrafinch\nend\n' >"$fu/CONTRIBUTING.md"
+printf 'msgstr %s\n' "$cyr" >"$fu/po/ru.po"
+printf 'plain\n' >"$fu/zebrafinch-notes.md"
+printf 'plain\n' >"$fu/README"
+# shellcheck disable=SC2016 # the script is text; $1 must stay literal
+printf '#!/bin/sh\necho $1\n' >"$fu/scripts/check.sh"
+printf 'key = %s\n' "$token" >"$fu/rc.conf"
+fgc add -A && fgc commit -q -m "docs: notes on the zebrafinch" && fgc tag v1
+printf 'the zebrafinch sings\n' >>"$fu/README"
+printf 'news %s\nthe zebrafinch\n' "$cyr" >"$fu/NEWS.md"
+fgc add -A && fgc commit -q -m "docs: more zebrafinch" && fgc tag v2
+git init -q --bare "$work/foreign-up.git"
+fgc push -q "$work/foreign-up.git" master v1 v2
+# Our repository: the foreign branch up at v1, our branch on it with the core and checks.conf naming both.
+f=$work/foreign
+git init -q "$f"
+cd "$f"
+git config user.name test
+git config user.email test@example.org
+git config commit.gpgsign false
+git config url."file://$work/foreign-up.git".insteadOf https://example.invalid/up
+git fetch -q https://example.invalid/up 'refs/tags/*:refs/tags/*'
+git checkout -q -b up v1
+git checkout -q -b trunk
+cp -r "$root/.githooks" "$root/tools" .
+rm -f .githooks/pre-commit-repo
+# The tests of the core do not run here (their decoy words would be pushed), and a needle's copy of
+# the hook tests is cut short (tools/needles.py trim).
+for t in tools/test-*.sh; do
+	printf '#!/bin/sh\n# A stand-in: the tests of the core do not run in this repository.\nexit 0\n' >"$t"
+done
+cp "$root/.shellcheckrc" . 2>/dev/null || true
+grep -v -e '^#' -e '^[[:space:]]*$' "$root/tools/core-files" | while IFS= read -r p; do
+	[ -e "$p" ] || { mkdir -p "$(dirname "$p")" && cp -p "$root/$p" "$p"; }
+done
+printf 'core-source yes\nforeign-branch up\nforeign-source https://example.invalid/up\n' >checks.conf
+git add -A
+git commit -q --no-verify -m "chore: take the core"
+git config core.hooksPath .githooks
+cp "$(git -C "$r" rev-parse --absolute-git-dir)/info/forbidden-words" "$(git rev-parse --git-path info/forbidden-words)"
+# <label> <want exit> <text the output must hold> <command...>: a tool run directly.
+run() {
+	label=$1 want=$2 text=$3
+	shift 3
+	out=$("$@" 2>&1) && rc=0 || rc=$?
+	if [ "$rc" = "$want" ] && { [ -z "$text" ] || printf '%s\n' "$out" | grep -qF -- "$text"; }; then ok "$label"
+	else bad "$label (exit $rc, want $want): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
+}
+conf() { cp checks.conf "$work/conf.keep"; printf '%s\n' "$@" >checks.conf; }
+unconf() { cp "$work/conf.keep" checks.conf; }
+conf 'foreign-branch a..b' 'foreign-source https://example.invalid/up'
+run "foreign-branch that is not a plain branch name: refused, by line" 2 "checks.conf:1: foreign-branch is not a plain branch name" sh tools/checks-conf.sh foreign-branch
+unconf; conf 'foreign-branch up' 'foreign-source http://example.invalid/up'
+run "foreign-source that is not https: refused, by line" 2 "checks.conf:2: foreign-source is not an https address" sh tools/checks-conf.sh foreign-branch
+unconf; conf 'foreign-branch up' 'foreign-source https://example.invalid/up' 'foreign-branch up'
+run "foreign-branch twice: refused" 2 "checks.conf:3: foreign-branch a second time" sh tools/checks-conf.sh foreign-branch
+unconf; conf 'foreign-branch up' 'foreign-source https://example.invalid/up' 'foreign-source https://example.invalid/up'
+run "foreign-source twice: refused" 2 "checks.conf:3: foreign-source a second time" sh tools/checks-conf.sh foreign-branch
+unconf; conf 'foreign-branch up'
+run "foreign-branch without foreign-source: refused" 2 "foreign-branch without foreign-source" sh tools/checks-conf.sh cyrillic-allowed
+unconf; conf 'foreign-source https://example.invalid/up'
+run "foreign-source without foreign-branch: refused" 2 "foreign-source without foreign-branch" sh tools/checks-conf.sh cyrillic-allowed
+unconf; conf 'foreign-branch up' 'foreign-source https://example.invalid/u"p'
+run "foreign-source with a character no address holds: refused" 2 "checks.conf:2: foreign-source holds a character" sh tools/checks-conf.sh foreign-branch
+unconf
+run "both keys: the branch is read" 0 "up" sh tools/checks-conf.sh foreign-branch
+v1=$(git rev-parse 'v1^{commit}')
+run "the foreign branch is the clone's own branch" 0 "$v1" sh tools/foreign-history.sh ref
+git update-ref refs/remotes/origin/up "$(git rev-parse 'v2^{commit}')"
+run "the clone's own branch comes before origin's" 0 "$v1" sh tools/foreign-history.sh ref
+git branch -q -m up up-away
+run "no branch of its own: origin's" 0 "$(git rev-parse 'v2^{commit}')" sh tools/foreign-history.sh ref
+git update-ref -d refs/remotes/origin/up
+run "neither branch: checked nothing" 2 "neither a branch of this clone nor of origin" sh tools/foreign-history.sh ref
+put docs/a.md "plain"
+commit "neither branch: a commit refused" fail "docs: add a"
+git branch -q -m up-away up
+run "the base of the work: the foreign commit it stands on" 0 "$v1" sh tools/foreign-history.sh base
+run "not: the foreign branch left out of a log" 0 "--not $v1" sh tools/foreign-history.sh not
+run "verify: the foreign branch is its source's" 0 "is the foreign source's" sh tools/foreign-history.sh verify
+put CONTRIBUTING.md "$(cat CONTRIBUTING.md; printf 'a line of ours')"
+commit "a foreign file with a word in its foreign line, a clean line of ours added: goes through" pass "docs: a line of ours"
+put CONTRIBUTING.md "$(printf 'Rules\nbe kind to the zebrafinch\nwatch the zebrafinch too\nend\na line of ours')"
+commit "a word in a line of ours in a foreign file: refused, by the file's own line number" fail "docs: a word of ours" "CONTRIBUTING.md:3"
+put docs/b.md "a zebrafinch"
+commit "a word in a file of ours: refused" fail "docs: add b"
+put docs/zebrafinch-b.md "plain"
+commit "a word in the name of a file of ours: refused" fail "docs: add a note"
+put zebrafinch-notes.md "$(printf 'plain\nmore')"
+commit "a foreign file whose name holds a word, changed: goes through" pass "docs: more notes"
+put po/ru.po "$(cat po/ru.po; printf 'msgid plain')"
+commit "a foreign file with foreign Cyrillic, a clean line added: goes through" pass "docs: a plain msgid"
+put po/ru.po "$(cat po/ru.po; printf 'msgstr %s' "$cyr")"
+commit "Cyrillic in a line of ours in a foreign file: refused" fail "docs: a translation of ours"
+put scripts/check.sh "$(cat scripts/check.sh; printf '# a comment of ours')"
+commit "a foreign script we changed: linted whole, refused" fail "chore: comment the script" "shellcheck found problems"
+# A release merged: the foreign branch moved to it first, then merged.
+before=$(git rev-parse HEAD)
+git branch -q -f up v2
+out=$(git merge -q --no-ff -m "chore: merge release v2" up 2>&1) && rc=0 || rc=$?
+if [ "$rc" = 0 ]; then ok "a release merged after the foreign branch moved to it: goes through"
+else bad "a release merged after the foreign branch moved to it: goes through (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
+git reset -q --hard "$before"
+git branch -q -f up v1
+out=$(git merge -q --no-ff -m "chore: merge release v2" v2 2>&1) && rc=0 || rc=$?
+if [ "$rc" != 0 ]; then ok "a release merged before the foreign branch moved to it: its lines are judged as ours, refused"
+else bad "a release merged before the foreign branch moved to it: its lines are judged as ours, refused (exit $rc)"; fi
+git merge --abort 2>/dev/null || true
+git reset -q --hard "$before"
+git branch -q -f up v2
+git merge -q --no-ff --no-commit up >/dev/null 2>&1 || true
+put CONTRIBUTING.md "$(cat CONTRIBUTING.md; printf 'a zebrafinch of ours')"
+commit "a merge of a release that adds a word of ours: refused" fail "chore: merge release v2"
+git merge --abort 2>/dev/null || true
+git reset -q --hard "$before"
+git branch -q -f up v1
+# What a push publishes, to a remote of ours.
+git init -q --bare "$work/foreign-ours.git"
+git remote add origin "$work/foreign-ours.git"
+fpushed() {
+	out=$(git push -q origin "$@" 2>&1) && rc=0 || rc=$?
+}
+fpushed up trunk
+if [ "$rc" = 0 ]; then ok "the first push of the foreign branch and ours, with all the foreign history: goes through"
+else bad "the first push of the foreign branch and ours, with all the foreign history: goes through (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
+git -c core.hooksPath=/dev/null merge -q --no-ff -m "chore: merge release v2" v2
+git branch -q -f up v2
+fpushed up trunk
+if [ "$rc" = 0 ]; then ok "a pushed merge of a release: its foreign lines are not judged"
+else bad "a pushed merge of a release: its foreign lines are not judged (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
+fpast CONTRIBUTING.md "$(cat CONTRIBUTING.md; printf 'a zebrafinch of ours')" "docs: a word of ours"
+fpushed trunk
+if [ "$rc" != 0 ] && printf '%s' "$out" | grep -qF "CONTRIBUTING.md (its lines that the foreign branch does not hold):5"; then ok "a pushed commit of ours with a word in a foreign file: refused, by line"
+else bad "a pushed commit of ours with a word in a foreign file: refused, by line (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
+git reset -q --hard HEAD~1
+git branch -q -f side trunk
+git -c core.hooksPath=/dev/null checkout -q side
+fpast docs/side.md "plain" "docs: a side"
+git -c core.hooksPath=/dev/null checkout -q trunk
+fpast docs/trunk.md "plain" "docs: a trunk"
+git -c core.hooksPath=/dev/null merge -q --no-ff --no-commit side >/dev/null
+put CONTRIBUTING.md "$(cat CONTRIBUTING.md; printf 'a zebrafinch in the merge')"
+git commit -q --no-verify -m "chore: merge side"
+fpushed trunk
+if [ "$rc" != 0 ]; then ok "a pushed merge that adds a word of ours: refused"
+else bad "a pushed merge that adds a word of ours: refused (exit $rc)"; fi
+git reset -q --hard origin/trunk 2>/dev/null || git reset -q --hard "$(git ls-remote origin refs/heads/trunk | cut -f1)"
+git branch -q -D side
+own=$(git commit-tree "v2^{tree}" -p "$(git rev-parse 'v2^{commit}')" -m "chore: ours on the foreign branch")
+git branch -q -f up "$own"
+fpast docs/c.md "plain" "docs: add c"
+fpushed trunk
+if [ "$rc" != 0 ] && printf '%s' "$out" | grep -qF "holds a commit its source does not"; then ok "a commit of ours on the foreign branch: the push refused"
+else bad "a commit of ours on the foreign branch: the push refused (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
+git branch -q -f up v2
+git config url."file://$work/nowhere.git".insteadOf https://example.invalid/up
+git config --unset-all url."file://$work/foreign-up.git".insteadOf
+fpushed trunk
+if [ "$rc" != 0 ] && printf '%s' "$out" | grep -qF "could not ask whether the foreign branch"; then ok "a foreign source that does not answer: the push refused"
+else bad "a foreign source that does not answer: the push refused (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
+git config --unset-all url."file://$work/nowhere.git".insteadOf
+git config url."file://$work/foreign-up.git".insteadOf https://example.invalid/up
+git reset -q --hard HEAD~1
+# The history scan of CI, as checks.yml runs it with tools/foreign-history.sh not.
+leaks() { gitleaks git --redact --no-banner --log-opts="--full-history --all --diff-filter=tuxdb $(sh tools/foreign-history.sh not)" . >/dev/null 2>&1; }
+leaks && rc=0 || rc=$?
+if [ "$rc" = 0 ]; then ok "the history scan leaves the foreign history out: its secret is not ours"
+else bad "the history scan leaves the foreign history out: its secret is not ours (exit $rc)"; fi
+fpast docs/key.md "token = $token" "docs: a key of ours"
+leaks && rc=0 || rc=$?
+if [ "$rc" != 0 ]; then ok "the history scan still finds a secret in a commit of ours"
+else bad "the history scan still finds a secret in a commit of ours (exit $rc)"; fi
+git reset -q --hard HEAD~1
+# Without the keys the same repository is judged as before: the foreign word is ours again.
+grep -v '^foreign-' checks.conf >"$work/conf" && cat "$work/conf" >checks.conf && git add checks.conf
+git commit -q --no-verify -m "chore: no foreign history"
+put CONTRIBUTING.md "$(cat CONTRIBUTING.md; printf 'a line of ours')"
+commit "without the keys: the foreign word in a changed file is judged, refused" fail "docs: a line of ours"
+git remote remove origin
+cd "$r"
+
 if [ -f "$root/tools/test-hooks-repo.sh" ]; then
 	ok "the repository's part has cases of its own"
 	echo "== the repository's own cases (tools/test-hooks-repo.sh)"

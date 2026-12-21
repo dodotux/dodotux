@@ -17,6 +17,12 @@
 #                                         the names and addresses of its author and committer, and the
 #                                         lines it adds (a merge: against its first parent), as
 #                                         .githooks/pre-push and CI check what is pushed
+# A repository with foreign history (checks.conf foreign-branch, docs/checks.md) has its lines and commits
+# judged, not the other project's: --commits leaves out the commits the foreign branch holds and judges in
+# a commit only the lines the foreign version it stands on (tools/foreign-history.sh base) does not hold;
+# the tree and --staged judge a file that is on the foreign branch or on the foreign version HEAD stands on
+# only by the lines neither of them holds (the merge of a release, made after the branch moved to it, is
+# compared with the release), and its name not at all. Line numbers stay the file's own.
 # Exit: 0 clean, 1 found something (printed as file:line), 2 could not check.
 # Binary files are skipped. A clone without a word list (or with comments only) checks nothing and exits
 # 2: a skipped list would read as clean. A clone without a list on purpose says so,
@@ -51,6 +57,22 @@ check() {
 		if [ -s "$hit" ]; then report "$1" "a word from the local forbidden list"; fi
 	fi
 	return 0
+}
+# <diff> [<diff>]: the lines a `git diff -U0` adds, in the places of the new file, every other line empty,
+# so grep -n names the file's own line numbers and an empty line matches nothing. With two diffs of the same
+# new file, only the lines both add: the first diff gates, the second gives the text.
+ours() {
+	awk -v n2="$#" '
+		FNR == 1 { file++; h = 0 }
+		/^@@/ { s = $0; sub(/^@@ -[0-9,]+ [+]/, "", s); sub(/[ ,].*/, "", s); n = s + 0; h = 1; next }
+		!h { next }
+		/^[+]/ {
+			if (n2 == 2 && file == 1) keep[n] = 1
+			else if (n2 == 1 || (n in keep)) { line[n] = substr($0, 2); if (n > max) max = n }
+			n++
+		}
+		END { for (i = 1; i <= max; i++) print ((i in line) ? line[i] : "") }
+	' "$@"
 }
 # <label> <why>: one line per line number in $hit.
 report() {
@@ -149,6 +171,58 @@ fi
 # nothing. Read after the word list, so what it says about a line of checks.conf passes the filter.
 "$root/tools/checks-conf.sh" cyrillic-allowed >"$work/cyr-allowed" ||
 	{ echo "check-text: could not read checks.conf (above): checked nothing" >&2; exit 2; }
+# The foreign history, only when checks.conf names it: without the key nothing below changes.
+foreign=$("$root/tools/checks-conf.sh" foreign-branch) ||
+	{ echo "check-text: could not read checks.conf (above): checked nothing" >&2; exit 2; }
+F=
+if [ -n "$foreign" ]; then
+	F=$(sh "$root/tools/foreign-history.sh" ref) ||
+		{ echo "check-text: could not tell the foreign history (above): checked nothing" >&2; exit 2; }
+fi
+# [REV]: the foreign commit the work (or REV) stands on, in $base; empty without the key or a common history.
+base=
+foreign_base() {
+	base=
+	[ -n "$foreign" ] || return 0
+	base=$(sh "$root/tools/foreign-history.sh" base "$@") ||
+		{ echo "check-text: could not tell the foreign history (above): checked nothing" >&2; exit 2; }
+}
+# [--cached]: the paths of the foreign branch and of $base in $work/in-base, and those that differ from both
+# in $work/changed (the working tree, or with --cached the index), one per line.
+foreign_paths() {
+	: >"$work/in-base"
+	for v in "$F" "$base"; do
+		git ls-tree -r -z --name-only "$v" -- >"$work/in-base0" ||
+			{ echo "check-text: could not list the files of the foreign branch" >&2; exit 2; }
+		lines "$work/in-base0" "$work/in-base1"
+		cat "$work/in-base1" >>"$work/in-base"
+	done
+	git diff -z --name-only --no-renames ${1:+"$1"} "$F" -- >"$work/changed0" ||
+		{ echo "check-text: could not list what differs from the foreign branch" >&2; exit 2; }
+	lines "$work/changed0" "$work/changed-f"
+	git diff -z --name-only --no-renames ${1:+"$1"} "$base" -- >"$work/changed0" ||
+		{ echo "check-text: could not list what differs from the foreign branch" >&2; exit 2; }
+	lines "$work/changed0" "$work/changed"
+	# A file equal to either version is wholly the other project's.
+	grep -x -F -f "$work/changed-f" "$work/changed" >"$work/changed-both" && rc=0 || rc=$?
+	[ "$rc" -le 1 ] || { echo "check-text: could not compare the lists of the foreign branch" >&2; exit 2; }
+	mv "$work/changed-both" "$work/changed"
+}
+# <path> [--cached]: in $work/blob, the lines of the file (working tree or index) that neither the foreign
+# branch nor $base holds, in their places.
+foreign_lines() {
+	for v in gate:"$F" diff:"$base"; do
+		git diff ${2:+"$2"} --text --no-ext-diff --no-textconv --no-color --no-renames -U0 "${v#*:}" -- "$1" >"$work/${v%%:*}" ||
+			{ echo "check-text: could not compare $(shown "$1") with the foreign branch" >&2; exit 2; }
+	done
+	ours "$work/gate" "$work/diff" >"$work/blob"
+}
+# <path> <list>: the path is a line of the list (0) or not (1); a list grep cannot read checks nothing.
+listed() {
+	rc=0; grep -q -x -F -e "$1" "$2" || rc=$?
+	[ "$rc" -le 1 ] || { echo "check-text: could not read the list of the foreign branch's files" >&2; exit 2; }
+	return "$rc"
+}
 case ${1:-} in
 --message)
 	f=${2:?usage: tools/check-text.sh --message FILE}
@@ -160,8 +234,18 @@ case ${1:-} in
 	git diff --cached --name-only --diff-filter=ACMRT -z >"$work/list0" ||
 		{ echo "check-text: could not list the staged files" >&2; exit 2; }
 	lines "$work/list0" "$work/list"
+	foreign_base
+	[ -z "$base" ] || foreign_paths --cached
 	while IFS= read -r f; do
 		count=$((count + 1))
+		if [ -n "$base" ] && listed "$f" "$work/in-base"; then
+			# A file of the foreign branch: its name is the other project's, and so is every line its
+			# versions there hold.
+			listed "$f" "$work/changed" || continue
+			foreign_lines "$f" --cached
+			check "$(shown "$f")" "$(cyr_allowed "$f")" "$work/blob"
+			continue
+		fi
 		# :0:<path> is the staged blob of exactly that path, whatever colons the name holds.
 		git show ":0:$f" >"$work/blob" || { echo "check-text: could not read $(shown "$f") from the index" >&2; exit 2; }
 		label=$(shown "$f")
@@ -172,9 +256,18 @@ case ${1:-} in
 '')
 	git ls-files -z >"$work/list0" || { echo "check-text: could not list the files" >&2; exit 2; }
 	lines "$work/list0" "$work/list"
+	foreign_base
+	[ -z "$base" ] || foreign_paths
 	while IFS= read -r f; do
 		count=$((count + 1))
 		label=$(shown "$f")
+		if [ -n "$base" ] && listed "$f" "$work/in-base"; then
+			listed "$f" "$work/changed" || continue
+			[ -f "$f" ] || continue
+			foreign_lines "$f"
+			check "$label" "$(cyr_allowed "$f")" "$work/blob"
+			continue
+		fi
 		name "$label" "$f"
 		[ -f "$f" ] || continue
 		check "$label" "$(cyr_allowed "$f")" "$f"
@@ -203,6 +296,8 @@ case ${1:-} in
 		done
 	done
 	[ -n "$any" ] || { echo "check-text: --commits $(shown "$*") only leaves commits out: nothing was checked" >&2; exit 2; }
+	# The commits of the foreign branch are the other project's.
+	[ -z "$F" ] || set -- "$@" --not "$F"
 	git rev-list --reverse "$@" >"$work/commits" || { echo "check-text: could not list the commits $*" >&2; exit 2; }
 	# A commit with no parent adds its whole tree: it is compared with the empty tree.
 	empty=$(git hash-object -t tree /dev/null) || { echo "check-text: git cannot name the empty tree" >&2; exit 2; }
@@ -215,12 +310,24 @@ case ${1:-} in
 			{ echo "check-text: could not read the author of commit $c" >&2; exit 2; }
 		check "commit $short (author and committer)" no "$work/blob"
 		parent=$(git rev-parse -q --verify "$c^1") || parent=$empty
+		foreign_base "$c"
 		git diff --no-renames --name-only --diff-filter=ACMRT -z "$parent" "$c" >"$work/list0" ||
 			{ echo "check-text: could not list the files of commit $c" >&2; exit 2; }
 		lines "$work/list0" "$work/list"
 		while IFS= read -r f; do
 			count=$((count + 1))
 			label=$(shown "$f")
+			if [ -n "$base" ] && git cat-file -e "$base:$f" 2>/dev/null; then
+				# A file of the foreign branch: what the commit adds and the foreign version it stands on
+				# does not hold. A merge of a new release adds the release's lines, which that version holds.
+				git diff --text --no-ext-diff --no-textconv --no-color --no-renames -U0 "$base" "$c" -- "$f" >"$work/gate" ||
+					{ echo "check-text: could not compare $label in commit $c with the foreign branch" >&2; exit 2; }
+				git diff --text --no-ext-diff --no-textconv --no-color --no-renames -U0 "$parent" "$c" -- "$f" >"$work/diff" ||
+					{ echo "check-text: could not read what commit $c adds to $label" >&2; exit 2; }
+				ours "$work/gate" "$work/diff" >"$work/blob"
+				check "commit $short $label (its lines that the foreign branch does not hold)" "$(cyr_allowed "$f")" "$work/blob"
+				continue
+			fi
 			# --text: an attribute (-diff, binary) must not turn the added lines into "Binary files differ".
 			git diff --text --no-ext-diff --no-textconv --no-color --no-renames -U0 "$parent" "$c" -- "$f" >"$work/diff" ||
 				{ echo "check-text: could not read what commit $c adds to $label" >&2; exit 2; }

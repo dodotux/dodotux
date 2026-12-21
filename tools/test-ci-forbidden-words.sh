@@ -153,5 +153,100 @@ fresh; add docs/a.md "plain" "docs: add a"
 tagpush none; secret=$words; expect "a tag that is not here: could not check" 2 "cannot read the pushed tag"
 unset DODOTUX_REF
 
+# A repository with foreign history (checks.conf foreign-branch, docs/checks.md), as CI sees it: the foreign
+# branch only as origin's, its source at a made-up https address read from a bare repository here.
+up=$work/up
+git init -q "$up"
+ugc() { git -C "$up" -c user.name=other -c user.email=other@example.org -c commit.gpgsign=false "$@"; }
+printf 'be kind to the zebrafinch\n%s\n' "$cyr" >"$up/CONTRIBUTING.md"
+ugc add -A && ugc commit -q -m "docs: a lyrebird"
+printf 'more\n' >>"$up/CONTRIBUTING.md" && ugc commit -q -a -m "docs: more"
+git init -q --bare "$work/up.git"
+ugc push -q "$work/up.git" master
+# A new repository on that history, with the tools of this tree: its path in $r, the foreign commit in $base.
+foreign_fresh() {
+	n=$((n + 1))
+	r=$work/repo$n
+	git init -q "$r"
+	gc config url."file://$work/up.git".insteadOf https://example.invalid/up
+	gc fetch -q https://example.invalid/up master:refs/remotes/origin/up
+	gc checkout -q -b dev origin/up
+	mkdir -p "$r/tools"
+	cp "$root/tools/ci-forbidden-words.sh" "$root/tools/check-text.sh" "$root/tools/checks-conf.sh" "$root/tools/foreign-history.sh" "$r/tools/"
+	printf 'foreign-branch up\nforeign-source https://example.invalid/up\n' >"$r/checks.conf"
+	gc add -A
+	gc commit -q -m "chore: start"
+	base=$(git -C "$r" rev-parse origin/up)
+}
+foreign_fresh; add docs/a.md "plain" "docs: add a"
+push "$zero" HEAD; secret=$words; expect "foreign history, a first push: its words, Cyrillic and messages are not ours" 0 "clean"
+foreign_fresh; add docs/a.md "a lyrebird" "docs: add a"
+push "$zero" HEAD; secret=$words; expect "foreign history: a word in a file of ours is refused" 1 "docs/a.md:1"
+foreign_fresh; printf 'plain\nthe lyrebird of ours\n' >>"$r/CONTRIBUTING.md"; gc commit -q -a -m "docs: ours"
+push "$base" HEAD; secret=$words; expect "foreign history: a word of ours in a foreign file, in the tree and the commit" 1 "CONTRIBUTING.md:5"
+# verify, as the job's step before the text runs it.
+vexpect() {
+	out=$(cd "$r" && sh tools/foreign-history.sh verify --fetch 2>&1) && rc=0 || rc=$?
+	if [ "$rc" = "$2" ] && printf '%s\n' "$out" | grep -qF -- "$3"; then ok "$1"
+	else bad "$1 (exit $rc, want $2): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
+}
+foreign_fresh
+# The source moved on since this clone fetched: its commits come by --fetch.
+ugc commit -q --allow-empty -m "docs: newer" && ugc push -q "$work/up.git" master
+rm -f "$r/.git/FETCH_HEAD"
+git -C "$r" for-each-ref >"$work/refs-before"
+vexpect "verify --fetch: the foreign branch is its source's" 0 "is the foreign source's"
+git -C "$r" for-each-ref >"$work/refs-after"
+if git -C "$r" cat-file -e "$(git -C "$up" rev-parse HEAD)^{commit}" && cmp -s "$work/refs-before" "$work/refs-after" &&
+	[ ! -e "$r/.git/FETCH_HEAD" ]; then
+	ok "verify --fetch brings the commits and makes no ref (a scan of every ref would reach it)"
+else bad "verify --fetch brings the commits and makes no ref (a scan of every ref would reach it)"; fi
+gc update-ref refs/remotes/origin/up "$(gc commit-tree "$base^{tree}" -p "$base" -m "chore: ours")"
+vexpect "verify --fetch: a commit of ours on the foreign branch is refused" 1 "which no branch or tag of the foreign source reaches"
+foreign_fresh
+gc config url."file://$work/nowhere.git".insteadOf https://example.invalid/up
+gc config --unset-all url."file://$work/up.git".insteadOf
+vexpect "verify --fetch: a source that does not answer could not be checked" 2 "could not ask the foreign source"
+foreign_fresh; rm "$r/checks.conf"; printf 'cyrillic-allowed site/ru/\n' >"$r/checks.conf"
+vexpect "verify without the keys: nothing to verify" 0 "names no foreign branch"
+foreign_fresh
+git init -q --bare "$work/empty.git"
+gc config url."file://$work/empty.git".insteadOf https://example.invalid/up
+gc config --unset-all url."file://$work/up.git".insteadOf
+vexpect "verify --fetch: a source with no branch and no tag could not be checked" 2 "holds no branch and no tag"
+foreign_fresh
+ugc commit -q --allow-empty -m "docs: newest" && ugc push -q "$work/up.git" master
+gc update-ref refs/remotes/origin/up "$(git -C "$up" rev-parse HEAD~1)"
+out=$(cd "$r" && sh tools/foreign-history.sh verify 2>&1) && rc=0 || rc=$?
+if [ "$rc" = 2 ] && printf '%s\n' "$out" | grep -qF "no branch or tag of the foreign source is in this clone"; then
+	ok "verify without --fetch: the source's commits not in the clone, could not be checked"
+else bad "verify without --fetch: the source's commits not in the clone, could not be checked (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
+# <label> <want exit> <text> <args...>: tools/foreign-history.sh in $r.
+fexpect() {
+	label=$1 want=$2 text=$3
+	shift 3
+	out=$(cd "$r" && sh tools/foreign-history.sh "$@" 2>&1) && rc=0 || rc=$?
+	if [ "$rc" = "$want" ] && printf '%s\n' "$out" | grep -qF -- "$text"; then ok "$label"
+	else bad "$label (exit $rc, want $want): $(printf '%s' "$out" | tail -n 1)"; fi
+}
+foreign_fresh
+gc update-ref refs/remotes/origin/up "$(printf 'a blob\n' | git -C "$r" hash-object -w --stdin)"
+fexpect "a foreign branch that names no commit: checked nothing" 2 "names no commit" ref
+foreign_fresh
+fexpect "a usage error: checked nothing" 2 "usage:" verify --later
+# Two best common commits of the foreign branch and the work (merges crossed both ways): no one version.
+foreign_fresh
+d=$(git -C "$r" rev-parse HEAD)
+add docs/x.md "x" "docs: x"
+x=$(git -C "$r" rev-parse HEAD)
+gc checkout -q -b other "$d"
+add docs/y.md "y" "docs: y"
+y=$(git -C "$r" rev-parse HEAD)
+gc merge -q --no-ff -m "chore: merge x" "$x"
+gc update-ref refs/remotes/origin/up HEAD
+gc checkout -q dev
+gc merge -q --no-ff -m "chore: merge y" "$y"
+fexpect "the work stands on two foreign commits, not one: checked nothing" 2 "not one" base
+
 echo "== $failures failed"
 [ "$failures" = 0 ]

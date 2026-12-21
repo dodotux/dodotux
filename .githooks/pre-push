@@ -15,6 +15,9 @@
 # commits none of the remote's refs holds, as the remote answers now (git ls-remote): a remote-tracking
 # ref may be stale, or left from another address. A tag publishes its own text (message, tagger) and
 # what it points at; a tag or ref that points at a tree or a blob is refused, as nothing here checks it.
+# In a repository with foreign history (checks.conf foreign-branch, docs/checks.md) the text check leaves
+# out what the foreign branch holds, so first the foreign source is asked that the branch holds nothing of
+# ours (tools/foreign-history.sh verify); that question goes to the network, once a push.
 set -eu
 export LC_ALL=C
 cd "$(git rev-parse --show-toplevel)"
@@ -44,6 +47,17 @@ trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM HUP
 cat >"$work/refs"
 asked=
+foreign=$(GIT_WORK_TREE=$snap sh "$snap/tools/checks-conf.sh" foreign-branch) && rc=0 || rc=$?
+if [ "$rc" != 0 ]; then
+	refuse "could not read checks.conf (exit $rc): nothing was certified"
+elif [ -n "$foreign" ]; then
+	GIT_WORK_TREE=$snap sh "$snap/tools/foreign-history.sh" verify >/dev/null && rc=0 || rc=$?
+	case $rc in
+	0) ;;
+	1) refuse "the foreign branch holds a commit its source does not (above): what it holds is not checked, so nothing was certified" ;;
+	*) refuse "could not ask whether the foreign branch is its source's (exit $rc): nothing was certified" ;;
+	esac
+fi
 # <label> <file>: the text rules on a tag's text.
 text() {
 	GIT_WORK_TREE=$snap sh "$snap/tools/check-text.sh" --message "$2" && rc=0 || rc=$?

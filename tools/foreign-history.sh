@@ -1,0 +1,123 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 The Dodotux authors
+#
+# The foreign history of a repository that carries another project's history and merges its releases
+# (docs/checks.md, "A repository with foreign history"). checks.conf names the branch that holds that
+# history, foreign-branch, and where the other project publishes it, foreign-source. A commit is ours when
+# the foreign branch does not reach it; a line is ours when the version of its file on the foreign branch
+# does not hold it. What the other project published is not ours to judge, so the checks leave it out,
+# and so the foreign branch must hold nothing of ours: verify asks the source.
+#
+# Usage: tools/foreign-history.sh ref        the commit of the foreign branch: the clone's own branch,
+#                                            else origin's (a fresh clone, CI)
+#        tools/foreign-history.sh base [REV] the commit of the foreign branch the work stands on: the newest
+#                                            one REV (or HEAD) holds. During the merge of a new release that
+#                                            is still the old one (git writes MERGE_HEAD only after the
+#                                            pre-merge-commit hook), so the checks of the tree and the index
+#                                            compare a file with both this commit and the foreign branch
+#        tools/foreign-history.sh not        "--not <commit of the foreign branch>", for git log
+#        tools/foreign-history.sh verify [--fetch]
+#                                            every commit of the foreign branch is reached from a branch or
+#                                            a tag of the source, as the source answers now (git ls-remote);
+#                                            --fetch first brings the source's commits (CI), making no ref
+# Without the keys ref, base and not print nothing, and verify says that there is nothing to verify.
+# Values of checks.conf are never printed: a line may hold a forbidden word.
+# Exit: 0 done (verify: the branch is the source's); 1 (verify) the branch holds a commit the source
+# does not; 2 could not tell: the branch is not in this clone, the source did not answer, a bad usage.
+set -eu
+export LC_ALL=C
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+die() { echo "foreign-history: $*" >&2; exit 2; }
+command -v git >/dev/null || die "git is missing: checked nothing"
+branch=$(sh "$root/tools/checks-conf.sh" foreign-branch) || die "could not read checks.conf (above): checked nothing"
+
+# The commit of the foreign branch, in $F; empty without the key.
+F=
+ref() {
+	[ -n "$branch" ] || return 0
+	for r in "refs/heads/$branch" "refs/remotes/origin/$branch"; do
+		git rev-parse -q --verify "$r" >/dev/null || continue
+		F=$(git rev-parse -q --verify "$r^{commit}") || die "the foreign branch (checks.conf foreign-branch) names no commit: checked nothing"
+		return 0
+	done
+	die "the foreign branch (checks.conf foreign-branch) is neither a branch of this clone nor of origin: checked nothing (fetch it)"
+}
+
+case ${1:-} in
+ref)
+	[ "$#" = 1 ] || die "usage: tools/foreign-history.sh ref"
+	ref
+	[ -z "$F" ] || printf '%s\n' "$F"
+	;;
+base)
+	[ "$#" -le 2 ] || die "usage: tools/foreign-history.sh base [REV]"
+	ref
+	[ -n "$F" ] || exit 0
+	if [ "$#" = 2 ]; then
+		c=$(git rev-parse -q --verify "$2^{commit}") || die "base: the revision names no commit"
+	else
+		# No commit yet: nothing stands on the foreign branch.
+		c=$(git rev-parse -q --verify 'HEAD^{commit}') || exit 0
+	fi
+	out=$(git merge-base --all "$F" "$c") && rc=0 || rc=$?
+	case $rc in
+	0) ;;
+	1) exit 0 ;; # no common history: nothing here is foreign
+	*) die "git merge-base failed (exit $rc): checked nothing" ;;
+	esac
+	n=$(printf '%s\n' "$out" | grep -c .) || n=0
+	[ "$n" = 1 ] || die "the work stands on $n commits of the foreign branch, not one: checked nothing (merge them into one first)"
+	printf '%s\n' "$out"
+	;;
+not)
+	[ "$#" = 1 ] || die "usage: tools/foreign-history.sh not"
+	ref
+	[ -z "$F" ] || printf -- '--not %s\n' "$F"
+	;;
+verify)
+	fetch=
+	case $# in
+	1) ;;
+	2) [ "$2" = --fetch ] || die "usage: tools/foreign-history.sh verify [--fetch]"; fetch=1 ;;
+	*) die "usage: tools/foreign-history.sh verify [--fetch]" ;;
+	esac
+	ref
+	if [ -z "$F" ]; then
+		echo "foreign-history: checks.conf names no foreign branch: nothing to verify"
+		exit 0
+	fi
+	src=$(sh "$root/tools/checks-conf.sh" foreign-source) || die "could not read checks.conf (above): nothing was certified"
+	work=$(mktemp -d "${TMPDIR:-/tmp}/foreign-history.XXXXXX") || die "cannot make a work directory: nothing was certified"
+	trap 'rm -rf "$work"' EXIT
+	trap 'exit 130' INT TERM HUP
+	# A source that stops answering ends the question instead of holding the push.
+	export GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=60
+	git ls-remote --heads --tags "$src" >"$work/remote" ||
+		die "could not ask the foreign source (checks.conf foreign-source) what it holds: nothing was certified"
+	cut -f1 "$work/remote" | sort -u >"$work/shas"
+	# What the source says is checked before it is trusted (docs/shell.md rule 24).
+	rc=0; grep -v -x -E '[0-9a-f]{40}|[0-9a-f]{64}' "$work/shas" >/dev/null || rc=$?
+	[ "$rc" = 1 ] || die "the foreign source answered something other than object ids: nothing was certified"
+	[ -s "$work/shas" ] || die "the foreign source holds no branch and no tag: nothing was certified"
+	if [ -n "$fetch" ]; then
+		# By id, so no ref is made: a history scan of every ref (gitleaks --all) must not reach them.
+		git fetch --quiet --no-tags --no-write-fetch-head --stdin "$src" <"$work/shas" ||
+			die "could not fetch the commits of the foreign source: nothing was certified"
+	fi
+	: >"$work/have"
+	while IFS= read -r s; do
+		if git cat-file -e "$s^{commit}" 2>/dev/null; then printf '^%s\n' "$s" >>"$work/have"; fi
+	done <"$work/shas"
+	[ -s "$work/have" ] ||
+		die "no branch or tag of the foreign source is in this clone: nothing was certified (fetch the source, or run with --fetch)"
+	out=$(git rev-list -n 1 "$F" --stdin <"$work/have") || die "git rev-list failed: nothing was certified"
+	if [ -n "$out" ]; then
+		echo "foreign-history: the foreign branch holds commit $(git rev-parse --short "$out"), which no branch or tag of the foreign source reaches: a commit of ours there would pass as foreign" >&2
+		exit 1
+	fi
+	echo "foreign-history: every commit of the foreign branch is the foreign source's"
+	;;
+*) die "usage: tools/foreign-history.sh ref | base [REV] | not | verify [--fetch]" ;;
+esac
