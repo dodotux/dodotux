@@ -20,6 +20,8 @@ ok() { echo "PASS $*"; }
 bad() { echo "FAIL $*"; failures=$((failures + 1)); }
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
 unset DODOTUX_FORBIDDEN_WORDS DODOTUX_EVENT DODOTUX_FORK DODOTUX_FROM DODOTUX_TO DODOTUX_REF
+# CI sets GITHUB_REPOSITORY, which makes tools/foreign-history.sh verify ask GitHub: only ciexpect sets it.
+unset GITHUB_REPOSITORY DODOTUX_GH
 words=$(printf '# decoys\nzebrafinch\nlyrebird\n' | base64 | tr -d '\n')
 cyr=$(printf '\320\224\320\276\320\264\320\276')
 zero=0000000000000000000000000000000000000000
@@ -251,6 +253,7 @@ cat >"$work/gh" <<'EOF'
 [ "$1 $3 $4" = "api --jq .id" ] || { echo "gh stand-in: unexpected call: $*" >&2; exit 9; }
 case $2 in
 repos/other/up) echo 101 ;;
+repos/other/empty) ;;
 repos/dodotux/atoll | repos/dodotux/another-name) echo 202 ;;
 *) exit 1 ;;
 esac
@@ -266,6 +269,8 @@ fsrc=https://github.com/other/up; foreign_fresh
 ciexpect "CI: a source on GitHub that is another repository: vouched for" 0 "is the foreign source's"
 fsrc=https://github.com/dodotux/another-name.git; foreign_fresh
 ciexpect "CI: a source GitHub gives this repository's id (another name): refused" 1 "is this repository"
+fsrc=https://github.com/other/empty; foreign_fresh
+ciexpect "CI: GitHub answers the source with no id at all: not checked" 2 "gave no repository id"
 fsrc=https://github.com/other/missing; foreign_fresh
 ciexpect "CI: GitHub gives no id for the source: not checked" 2 "did not give the id of the foreign source"
 fsrc=https://example.invalid/up; foreign_fresh

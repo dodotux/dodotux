@@ -17,6 +17,9 @@ for t in git shellcheck gitleaks python3; do
 done
 work=$(mktemp -d "${TMPDIR:-/tmp}/test-hooks.XXXXXX")
 trap 'rm -rf "$work"' EXIT
+# CI sets GITHUB_REPOSITORY, which makes tools/foreign-history.sh verify ask GitHub: the cases here are a
+# clone's.
+unset GITHUB_REPOSITORY DODOTUX_GH
 r=$work/repo
 failures=0
 ok() { echo "PASS $*"; }

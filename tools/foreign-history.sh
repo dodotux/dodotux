@@ -115,7 +115,9 @@ verify)
 			die "GitHub did not give the id of the foreign source's repository: nothing was certified"
 		mine=$("$gh" api "repos/$GITHUB_REPOSITORY" --jq .id 2>/dev/null) ||
 			die "GitHub did not give the id of this repository: nothing was certified"
-		case $theirs$mine in '' | *[!0-9]*) die "GitHub gave no repository id for the foreign source or for this repository: nothing was certified" ;; esac
+		for id in "$theirs" "$mine"; do
+			case $id in '' | *[!0-9]*) die "GitHub gave no repository id for the foreign source or for this repository: nothing was certified" ;; esac
+		done
 		if [ "$theirs" = "$mine" ]; then
 			echo "foreign-history: the foreign source (checks.conf foreign-source) is this repository (GitHub gives both one id): it would vouch for our own commits" >&2
 			exit 1
