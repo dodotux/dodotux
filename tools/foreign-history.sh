@@ -23,10 +23,11 @@
 #                                            --fetch first brings the source's commits (CI), making no ref
 # Without the keys ref, base and not print nothing, and verify says that there is nothing to verify.
 # Values of checks.conf are never printed: a line may hold a forbidden word.
-# verify refuses a source that is this repository itself (origin, the push's remote, CI's repository): its
-# own commits would vouch for themselves.
+# verify also refuses a source that holds a commit of this repository's own, one HEAD holds beyond the
+# foreign branch (this repository itself, under whatever address, or a copy of it): such a source would
+# vouch for our own commits. Judged by history, never by comparing addresses.
 # Exit: 0 done (verify: the branch is the source's); 1 (verify) the branch holds a commit the source
-# does not, or the source is this repository; 2 could not tell: the branch is not in this clone, the
+# does not, or the source holds a commit of ours; 2 could not tell: the branch is not in this clone, the
 # source did not answer or holds commits this clone has not fetched, a bad usage.
 set -eu
 export LC_ALL=C
@@ -92,25 +93,6 @@ verify)
 		exit 0
 	fi
 	src=$(sh "$root/tools/checks-conf.sh" foreign-source) || die "could not read checks.conf (above): nothing was certified"
-	# <address>: host and path, lower case, without scheme, user, .git and trailing slashes, so that the
-	# forms of one repository's address compare equal (https://host/a/b.git, git@host:a/b, ssh://...).
-	same() {
-		printf '%s\n' "$1" | tr '[:upper:]' '[:lower:]' |
-			sed -e 's|^[a-z+]*://||' -e 's|^[^/@]*@||' -e 's|^\([^/:]*\):|\1/|' -e 's|/*$||' -e 's|\.git$||' -e 's|/*$||'
-	}
-	# Compared as written and as git connects to them, after url.<base>.insteadOf (git hands pre-push the
-	# address so): either form alike is the same repository.
-	where() { git ls-remote --get-url "$1" || die "git cannot read an address: nothing was certified"; }
-	mine=$(same "$src")
-	mine_at=$(same "$(where "$src")")
-	for other in "$(git config --get remote.origin.url || :)" "$(git config --get remote.origin.pushurl || :)" \
-		"${DODOTUX_PUSH_URL:-}" "${GITHUB_REPOSITORY:+${GITHUB_SERVER_URL:-https://github.com}/$GITHUB_REPOSITORY}"; do
-		[ -n "$other" ] || continue
-		if [ "$(same "$other")" = "$mine" ] || [ "$(same "$(where "$other")")" = "$mine_at" ]; then
-			echo "foreign-history: the foreign source (checks.conf foreign-source) is this repository itself: its own commits would vouch for themselves" >&2
-			exit 1
-		fi
-	done
 	work=$(mktemp -d "${TMPDIR:-/tmp}/foreign-history.XXXXXX") || die "cannot make a work directory: nothing was certified"
 	trap 'rm -rf "$work"' EXIT
 	trap 'exit 130' INT TERM HUP
@@ -145,6 +127,25 @@ verify)
 	done <"$work/shas"
 	[ -s "$work/have" ] ||
 		die "no branch or tag of the foreign source is in this clone: nothing was certified (fetch the source, or run with --fetch)"
+	# A tip of the source that shares with HEAD a commit beyond the foreign branch holds a commit of ours.
+	if h=$(git rev-parse -q --verify 'HEAD^{commit}'); then
+		sed 's/^\^//' "$work/have" >"$work/tips"
+		while IFS= read -r t; do
+			git merge-base --all "$t^{commit}" "$h" >"$work/mb" && rc=0 || rc=$?
+			case $rc in 0) ;; 1) continue ;; *) die "git merge-base failed (exit $rc): nothing was certified" ;; esac
+			while IFS= read -r m; do
+				git merge-base --is-ancestor "$m" "$F" && rc=0 || rc=$?
+				case $rc in
+				0) ;;
+				1)
+					echo "foreign-history: a branch or tag of the foreign source holds commit $(git rev-parse --short "$m"), which HEAD holds beyond the foreign branch: the source holds a commit of ours (it is this repository, or a copy of it), or a release was merged before the foreign branch moved to it" >&2
+					exit 1
+					;;
+				*) die "git merge-base failed (exit $rc): nothing was certified" ;;
+				esac
+			done <"$work/mb"
+		done <"$work/tips"
+	fi
 	out=$(git rev-list -n 1 "$F" --stdin <"$work/have") || die "git rev-list failed: nothing was certified"
 	# A branch or tag of the source this clone has not fetched may be the one that reaches it: not known.
 	if [ -n "$out" ] && [ "$missing" != 0 ]; then

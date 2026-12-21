@@ -231,12 +231,19 @@ out=$(cd "$r" && sh tools/foreign-history.sh verify 2>&1) && rc=0 || rc=$?
 if [ "$rc" = 2 ] && printf '%s\n' "$out" | grep -qF "are not in this clone"; then
 	ok "verify: the source moved on since this clone fetched, not known: could not be checked"
 else bad "verify: the source moved on since this clone fetched, not known: could not be checked (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
-# The source named as the repository CI runs for vouches for nothing.
+# A source that holds a commit of ours (a copy of this repository) vouches for nothing.
 foreign_fresh
-out=$(cd "$r" && GITHUB_SERVER_URL=https://example.invalid GITHUB_REPOSITORY=UP.git sh tools/foreign-history.sh verify --fetch 2>&1) && rc=0 || rc=$?
-if [ "$rc" = 1 ] && printf '%s\n' "$out" | grep -qF "is this repository itself"; then
-	ok "verify in CI: a foreign source that is the repository itself is refused"
-else bad "verify in CI: a foreign source that is the repository itself is refused (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
+git init -q --bare "$work/copy$n.git"
+gc push -q "$work/copy$n.git" dev
+gc config url."file://$work/copy$n.git".insteadOf https://example.invalid/up
+gc config --unset-all url."file://$work/up.git".insteadOf
+vexpect "verify --fetch: a source that holds commits of ours is refused" 1 "the source holds a commit of ours"
+# A release merged into the work while the foreign branch still stands before it.
+foreign_fresh
+ugc commit -q --allow-empty -m "docs: a release" && ugc push -q "$work/up.git" master
+gc fetch -q https://example.invalid/up master:refs/heads/release
+gc merge -q --no-ff -m "chore: merge the release" release
+vexpect "verify --fetch: a release merged before the foreign branch moved to it is refused" 1 "before the foreign branch moved to it"
 # <label> <want exit> <text> <args...>: tools/foreign-history.sh in $r.
 fexpect() {
 	label=$1 want=$2 text=$3

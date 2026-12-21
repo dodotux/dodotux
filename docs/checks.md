@@ -51,41 +51,48 @@ are. One rule decides which is which:
 - **a line is ours when the version of its file on the foreign branch does not hold it.**
 
 The foreign branch is the clone's own branch of that name, or origin's when the clone has none (a fresh
-clone, CI); a key without either branch checks nothing and refuses. A commit is compared with the foreign
-commit it stands on (`tools/foreign-history.sh base`: the newest one it holds), so the merge commit of a
-release is compared with that release. The working tree and the index are compared with two versions,
-the foreign branch and the foreign commit `HEAD` stands on, and a line either of them holds is not ours:
-git writes `MERGE_HEAD` only after the `pre-merge-commit` hook, so while a release is merged `HEAD` still
-stands on the old one, and the foreign branch is already the new one. Move the foreign branch to the
-release first, then merge it.
+clone, CI); a key without either branch checks nothing and refuses. Lines are compared by their content,
+never by reading diffs, whose form a user's settings change (`GIT_DIFF_OPTS`, `diff.interHunkContext`,
+`diff.suppressBlankEmpty` and more): the versions of the file are read whole (`git cat-file`), and a line
+of the file that none of them holds, byte for byte, is ours. A commit's file is compared with the foreign
+commit the commit stands on (`tools/foreign-history.sh base`: the newest one it holds), so the merge commit
+of a release is compared with that release. The working tree and the index are compared with two versions,
+the foreign branch and the foreign commit `HEAD` stands on: git writes `MERGE_HEAD` only after the
+`pre-merge-commit` hook, so while a release is merged `HEAD` still stands on the old one, and the foreign
+branch is already the new one. Move the foreign branch to the release first, then merge it.
 
 | Check | Without the keys | With them |
 |---|---|---|
-| text rules, tree and `--staged` | every line and name | a file that is on neither foreign version: every line and its name; a file that is: only the lines neither version holds, never its name; a file equal to one of them: nothing |
-| text rules, `--commits` (`pre-push`, CI) | every commit of the range: message, author, added lines, names | the range without the commits of the foreign branch; in each commit, the lines it adds that the foreign version it stands on does not hold (in a merge of a release, the lines of its conflicts' resolution), and the names of files that version does not have |
+| text rules, tree and `--staged` | every line and name | a file that is on neither foreign version: every line and its name; a file that is: only the lines neither version holds, never its name |
+| text rules, `--commits` (`pre-push`, CI) | every commit of the range: message, author, added lines, names | the range without the commits of the foreign branch; in each commit that touches a file of the foreign branch, the lines of that file the foreign version it stands on does not hold (all of ours in it, again; in a merge of a release, the release's lines are that version's), and the names of files that version does not have |
 | shellcheck | every script | a script equal, byte for byte, to the same path on either foreign version is left out; a script we changed is linted whole |
 | gitleaks in CI | the whole history | the history without the commits of the foreign branch |
 | gitleaks in `pre-commit` | the staged changes | the same: the merge of a release is scanned whole (its new lines are a few hundred); a false finding in the other project's text is set aside by its fingerprint in `.gitleaksignore`, in the commit |
 
 Everything left out is left out only because the foreign branch holds nothing of ours, so that is checked
 before anything is certified: `pre-push` asks the foreign source what it holds (`git ls-remote`, once a
-push; offline, nothing is pushed) and refuses a foreign branch with a commit that no branch or tag of the
-source reaches; CI does the same after fetching the source's commits by their ids, which makes no ref. A
-commit of ours put on the foreign branch would otherwise make its lines pass as the other project's. A
-source that is this repository itself (its `origin`, the remote being pushed to, the repository CI runs
-for, as written or as git connects after `url.<base>.insteadOf`) vouches for nothing and is refused. A
+push, before the first commits it checks; offline, nothing is pushed) and refuses a foreign branch with a
+commit that no branch or tag of the source reaches; CI does the same after fetching the source's commits by
+their ids, which makes no ref. A commit of ours put on the foreign branch would otherwise make its lines
+pass as the other project's. A source that holds a commit of ours vouches for nothing either: a branch or
+tag of the source that shares with `HEAD` a commit beyond the foreign branch is refused. That is judged by
+history, not by comparing addresses, so this repository named under any address (another form, a port, an
+old name GitHub redirects) is caught, and a clone whose `origin` is the other project is not refused. A
 clone that has not fetched the source's newest branches cannot tell and refuses as not checked; a source
 that asks for a password is refused, never answered. git's own messages are shown with the source's
-address replaced, as every value of `checks.conf`.
+address and host replaced, as every value of `checks.conf`.
 
-Every case where the rule errs, errs towards judging more: a line of the other project that we moved, a
-file of it that we renamed (judged whole under its new name), a commit of it picked onto our branch, a
-release merged before the foreign branch was moved to it. Each ends in a refusal, never in a leak.
+Every case where the rule errs, errs towards judging more, or leaves out only what the other project has
+published: a line of ours equal to a line of the other project in the same file is not judged (that text
+is the other project's); a file of it that we renamed is judged whole under its new name; a commit of it
+picked onto our branch is judged as ours; a release merged before the foreign branch was moved to it is
+refused. None of them leaks a line of ours that the other project has not published.
 
 On labwc's real history (3673 commits, 328 files, the forbidden words of a maintainer's list, nine
 commits of ours on top) the commits of a first push are judged in about a second with the keys, against
-more than a minute without them, and the whole `pre-push` of the first push of both branches, the question
-to GitHub included, takes about two and a half seconds; CI's fetch of the source's commits about two.
+more than a minute without them; the whole tree in about two seconds; the whole `pre-push` of the first
+push of both branches, the questions to GitHub included, in under four; CI's fetch of the source's commits
+in about two.
 
 ## The hooks
 

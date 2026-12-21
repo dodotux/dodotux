@@ -57,7 +57,7 @@ foreign_verify() {
 	if [ "$rc" != 0 ]; then
 		refuse "could not read checks.conf (exit $rc): nothing was certified"
 	elif [ -n "$foreign" ]; then
-		GIT_WORK_TREE=$snap DODOTUX_PUSH_URL=$url sh "$snap/tools/foreign-history.sh" verify >/dev/null && rc=0 || rc=$?
+		GIT_WORK_TREE=$snap sh "$snap/tools/foreign-history.sh" verify >/dev/null && rc=0 || rc=$?
 		case $rc in
 		0) ;;
 		1) refuse "the foreign branch is not vouched for by its source (above): what it holds is not checked, so nothing was certified" ;;

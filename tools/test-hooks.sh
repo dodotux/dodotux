@@ -739,8 +739,10 @@ put zebrafinch-notes.md "$(printf 'plain\nmore')"
 commit "a foreign file whose name holds a word, changed: goes through" pass "docs: more notes"
 put po/ru.po "$(cat po/ru.po; printf 'msgid plain')"
 commit "a foreign file with foreign Cyrillic, a clean line added: goes through" pass "docs: a plain msgid"
-put po/ru.po "$(cat po/ru.po; printf 'msgstr %s' "$cyr")"
+put po/ru.po "$(cat po/ru.po; printf 'msgstr %s of ours' "$cyr")"
 commit "Cyrillic in a line of ours in a foreign file: refused" fail "docs: a translation of ours" "po/ru.po:3"
+put po/ru.po "$(cat po/ru.po; printf 'msgstr %s' "$cyr")"
+commit "a line of ours equal to a foreign line of the same file: the other project's text, goes through" pass "docs: a repeated msgstr"
 put scripts/check.sh "$(cat scripts/check.sh; printf '# a comment of ours')"
 commit "a foreign script we changed: linted whole, refused" fail "chore: comment the script" "shellcheck found problems"
 # A release merged: the foreign branch moved to it first, then merged.
@@ -778,13 +780,16 @@ fpushed :refs/heads/up
 if [ "$rc" = 0 ]; then ok "a push that only deletes a ref asks nothing, a checks.conf it cannot read included"
 else bad "a push that only deletes a ref asks nothing, a checks.conf it cannot read included (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
 git checkout -q HEAD -- checks.conf
-# The source named as this repository itself vouches for nothing.
+# A source that holds a commit of ours (here our own remote, under the source's address) vouches for nothing.
+git config --unset-all url."file://$work/foreign-up.git".insteadOf
+git config url."file://$work/foreign-ours.git".insteadOf https://example.invalid/up
+run "a foreign source that holds commits of ours: refused" 1 "the source holds a commit of ours" sh tools/foreign-history.sh verify
+git config --unset-all url."file://$work/foreign-ours.git".insteadOf
+git config url."file://$work/foreign-up.git".insteadOf https://example.invalid/up
+# A clone whose origin is the other project, pushing to ours under another name, is no reason to refuse.
 git remote set-url origin https://example.invalid/up
-run "a foreign source that is this repository's origin: refused" 1 "is this repository itself" sh tools/foreign-history.sh verify
+run "origin at the foreign source's address is no reason to refuse" 0 "is the foreign source's" sh tools/foreign-history.sh verify
 git remote set-url origin "$work/foreign-ours.git"
-out=$(git push -q https://example.invalid/up trunk 2>&1) && rc=0 || rc=$?
-if [ "$rc" != 0 ] && printf '%s' "$out" | grep -qF "not vouched for by its source"; then ok "a push to the foreign source itself: refused"
-else bad "a push to the foreign source itself: refused (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
 # A checks.conf that cannot be read leaves no script out; with the keys the unchanged foreign one is out.
 sh tools/shellcheck-all.sh --list >"$work/list-keys" 2>&1 || true
 mv checks.conf "$work/conf.away"
