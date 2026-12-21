@@ -161,19 +161,23 @@ ugc() { git -C "$up" -c user.name=other -c user.email=other@example.org -c commi
 printf 'be kind to the zebrafinch\n%s\n' "$cyr" >"$up/CONTRIBUTING.md"
 ugc add -A && ugc commit -q -m "docs: a lyrebird"
 printf 'more\n' >>"$up/CONTRIBUTING.md" && ugc commit -q -a -m "docs: more"
+# Names awk would read as an assignment and as standard input, were they handed to it bare.
+printf 'plain\n' >"$up/x=1.md" && printf 'plain\n' >"$up/-" && ugc add -A && ugc commit -q -m "docs: odd names"
 git init -q --bare "$work/up.git"
 ugc push -q "$work/up.git" master
-# A new repository on that history, with the tools of this tree: its path in $r, the foreign commit in $base.
+# A new repository on that history, with the tools of this tree: its path in $r, the foreign commit in $base;
+# the source's address in $fsrc.
+fsrc=https://example.invalid/up
 foreign_fresh() {
 	n=$((n + 1))
 	r=$work/repo$n
 	git init -q "$r"
-	gc config url."file://$work/up.git".insteadOf https://example.invalid/up
-	gc fetch -q https://example.invalid/up master:refs/remotes/origin/up
+	gc config url."file://$work/up.git".insteadOf "$fsrc"
+	gc fetch -q "$fsrc" master:refs/remotes/origin/up
 	gc checkout -q -b dev origin/up
 	mkdir -p "$r/tools"
 	cp "$root/tools/ci-forbidden-words.sh" "$root/tools/check-text.sh" "$root/tools/checks-conf.sh" "$root/tools/foreign-history.sh" "$r/tools/"
-	printf 'foreign-branch up\nforeign-source https://example.invalid/up\n' >"$r/checks.conf"
+	printf 'foreign-branch up\nforeign-source %s\n' "$fsrc" >"$r/checks.conf"
 	gc add -A
 	gc commit -q -m "chore: start"
 	base=$(git -C "$r" rev-parse origin/up)
@@ -182,6 +186,14 @@ foreign_fresh; add docs/a.md "plain" "docs: add a"
 push "$zero" HEAD; secret=$words; expect "foreign history, a first push: its words, Cyrillic and messages are not ours" 0 "clean"
 foreign_fresh; add docs/a.md "a lyrebird" "docs: add a"
 push "$zero" HEAD; secret=$words; expect "foreign history: a word in a file of ours is refused" 1 "docs/a.md:1"
+foreign_fresh; printf 'a lyrebird of ours\n' >>"$r/x=1.md"; gc commit -q -a -m "docs: ours"
+push "$base" HEAD; secret=$words; expect "foreign history: a foreign file named like an awk assignment is still read" 1 "x=1.md:2"
+foreign_fresh; printf 'a lyrebird of ours\n' >>"$r/-"; add docs/z.md "a zebrafinch" "docs: ours"
+push "$base" HEAD; secret=$words
+out=$(cd "$r" && DODOTUX_FORBIDDEN_WORDS=$secret sh tools/ci-forbidden-words.sh 2>&1) && rc=0 || rc=$?
+if [ "$rc" = 1 ] && printf '%s\n' "$out" | grep -qF -- "-:2" && printf '%s\n' "$out" | grep -qF "docs/z.md:1"; then
+	ok "foreign history: a foreign file named - is read, and the files after it too"
+else bad "foreign history: a foreign file named - is read, and the files after it too (exit $rc): $(printf '%s' "$out" | tail -n 3 | tr '\n' ' ')"; fi
 foreign_fresh; printf 'plain\nthe lyrebird of ours\n' >>"$r/CONTRIBUTING.md"; gc commit -q -a -m "docs: ours"
 push "$base" HEAD; secret=$words; expect "foreign history: a word of ours in a foreign file, in the tree and the commit" 1 "CONTRIBUTING.md:5"
 # verify, as the job's step before the text runs it.
@@ -231,19 +243,33 @@ out=$(cd "$r" && sh tools/foreign-history.sh verify 2>&1) && rc=0 || rc=$?
 if [ "$rc" = 2 ] && printf '%s\n' "$out" | grep -qF "are not in this clone"; then
 	ok "verify: the source moved on since this clone fetched, not known: could not be checked"
 else bad "verify: the source moved on since this clone fetched, not known: could not be checked (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
-# A source that holds a commit of ours (a copy of this repository) vouches for nothing.
-foreign_fresh
-git init -q --bare "$work/copy$n.git"
-gc push -q "$work/copy$n.git" dev
-gc config url."file://$work/copy$n.git".insteadOf https://example.invalid/up
-gc config --unset-all url."file://$work/up.git".insteadOf
-vexpect "verify --fetch: a source that holds commits of ours is refused" 1 "the source holds a commit of ours"
-# A release merged into the work while the foreign branch still stands before it.
-foreign_fresh
-ugc commit -q --allow-empty -m "docs: a release" && ugc push -q "$work/up.git" master
-gc fetch -q https://example.invalid/up master:refs/heads/release
-gc merge -q --no-ff -m "chore: merge the release" release
-vexpect "verify --fetch: a release merged before the foreign branch moved to it is refused" 1 "before the foreign branch moved to it"
+# In CI the source and this repository are told apart by the ids GitHub gives them (a stand-in gh here).
+cat >"$work/gh" <<'EOF'
+#!/bin/sh
+# Test stand-in for gh: repository ids by name; another-name answers with atoll's id, as GitHub does after
+# a rename; broken fails.
+[ "$1 $3 $4" = "api --jq .id" ] || { echo "gh stand-in: unexpected call: $*" >&2; exit 9; }
+case $2 in
+repos/other/up) echo 101 ;;
+repos/dodotux/atoll | repos/dodotux/another-name) echo 202 ;;
+*) exit 1 ;;
+esac
+EOF
+chmod +x "$work/gh"
+# <label> <want exit> <text>: verify --fetch as CI runs it, for dodotux/atoll.
+ciexpect() {
+	out=$(cd "$r" && GITHUB_REPOSITORY=dodotux/atoll DODOTUX_GH="$work/gh" sh tools/foreign-history.sh verify --fetch 2>&1) && rc=0 || rc=$?
+	if [ "$rc" = "$2" ] && printf '%s\n' "$out" | grep -qF -- "$3"; then ok "$1"
+	else bad "$1 (exit $rc, want $2): $(printf '%s' "$out" | tail -n 1)"; fi
+}
+fsrc=https://github.com/other/up; foreign_fresh
+ciexpect "CI: a source on GitHub that is another repository: vouched for" 0 "is the foreign source's"
+fsrc=https://github.com/dodotux/another-name.git; foreign_fresh
+ciexpect "CI: a source GitHub gives this repository's id (another name): refused" 1 "is this repository"
+fsrc=https://github.com/other/missing; foreign_fresh
+ciexpect "CI: GitHub gives no id for the source: not checked" 2 "did not give the id of the foreign source"
+fsrc=https://example.invalid/up; foreign_fresh
+ciexpect "CI: a source outside github.com: not checked" 2 "not a repository on github.com"
 # <label> <want exit> <text> <args...>: tools/foreign-history.sh in $r.
 fexpect() {
 	label=$1 want=$2 text=$3

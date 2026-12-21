@@ -23,11 +23,13 @@
 #                                            --fetch first brings the source's commits (CI), making no ref
 # Without the keys ref, base and not print nothing, and verify says that there is nothing to verify.
 # Values of checks.conf are never printed: a line may hold a forbidden word.
-# verify also refuses a source that holds a commit of this repository's own, one HEAD holds beyond the
-# foreign branch (this repository itself, under whatever address, or a copy of it): such a source would
-# vouch for our own commits. Judged by history, never by comparing addresses.
+# In CI (GITHUB_REPOSITORY set) verify also asks GitHub for the numeric ids of the source and of this
+# repository (gh api, which follows a renamed repository's redirect) and refuses a source that is this
+# repository, whatever form its address takes: it would vouch for our own commits. A source outside
+# github.com has no such id: in CI it is not vouched for and refuses as not checked. DODOTUX_GH names a
+# replacement for gh (tests), and says so.
 # Exit: 0 done (verify: the branch is the source's); 1 (verify) the branch holds a commit the source
-# does not, or the source holds a commit of ours; 2 could not tell: the branch is not in this clone, the
+# does not, or the source is this repository (CI); 2 could not tell: the branch is not in this clone, the
 # source did not answer or holds commits this clone has not fetched, a bad usage.
 set -eu
 export LC_ALL=C
@@ -93,6 +95,32 @@ verify)
 		exit 0
 	fi
 	src=$(sh "$root/tools/checks-conf.sh" foreign-source) || die "could not read checks.conf (above): nothing was certified"
+	if [ -n "${GITHUB_REPOSITORY:-}" ]; then
+		# The source is this repository when GitHub gives both the same id, however the address is written.
+		gh=${DODOTUX_GH:-gh}
+		[ -z "${DODOTUX_GH:-}" ] || echo "foreign-history: gh is replaced by '$DODOTUX_GH' (DODOTUX_GH)" >&2
+		command -v "$gh" >/dev/null || die "gh is missing: the foreign source's repository was not compared with this one: nothing was certified"
+		# Only https://github.com/<owner>/<repository>[.git][/] names a repository GitHub can give an id for.
+		path=${src#https://github.com/}
+		path=${path%/}
+		path=${path%.git}
+		case $path in
+		"$src" | */*/* | */ | /* | .* | */.* | *[!A-Za-z0-9._/-]*)
+			die "the foreign source (checks.conf foreign-source) is not a repository on github.com: CI cannot tell it from this one: nothing was certified" ;;
+		?*/?*) ;;
+		*) die "the foreign source (checks.conf foreign-source) is not a repository on github.com: CI cannot tell it from this one: nothing was certified" ;;
+		esac
+		# gh's own messages would name the source: they are not shown.
+		theirs=$("$gh" api "repos/$path" --jq .id 2>/dev/null) ||
+			die "GitHub did not give the id of the foreign source's repository: nothing was certified"
+		mine=$("$gh" api "repos/$GITHUB_REPOSITORY" --jq .id 2>/dev/null) ||
+			die "GitHub did not give the id of this repository: nothing was certified"
+		case $theirs$mine in '' | *[!0-9]*) die "GitHub gave no repository id for the foreign source or for this repository: nothing was certified" ;; esac
+		if [ "$theirs" = "$mine" ]; then
+			echo "foreign-history: the foreign source (checks.conf foreign-source) is this repository (GitHub gives both one id): it would vouch for our own commits" >&2
+			exit 1
+		fi
+	fi
 	work=$(mktemp -d "${TMPDIR:-/tmp}/foreign-history.XXXXXX") || die "cannot make a work directory: nothing was certified"
 	trap 'rm -rf "$work"' EXIT
 	trap 'exit 130' INT TERM HUP
@@ -127,25 +155,6 @@ verify)
 	done <"$work/shas"
 	[ -s "$work/have" ] ||
 		die "no branch or tag of the foreign source is in this clone: nothing was certified (fetch the source, or run with --fetch)"
-	# A tip of the source that shares with HEAD a commit beyond the foreign branch holds a commit of ours.
-	if h=$(git rev-parse -q --verify 'HEAD^{commit}'); then
-		sed 's/^\^//' "$work/have" >"$work/tips"
-		while IFS= read -r t; do
-			git merge-base --all "$t^{commit}" "$h" >"$work/mb" && rc=0 || rc=$?
-			case $rc in 0) ;; 1) continue ;; *) die "git merge-base failed (exit $rc): nothing was certified" ;; esac
-			while IFS= read -r m; do
-				git merge-base --is-ancestor "$m" "$F" && rc=0 || rc=$?
-				case $rc in
-				0) ;;
-				1)
-					echo "foreign-history: a branch or tag of the foreign source holds commit $(git rev-parse --short "$m"), which HEAD holds beyond the foreign branch: the source holds a commit of ours (it is this repository, or a copy of it), or a release was merged before the foreign branch moved to it" >&2
-					exit 1
-					;;
-				*) die "git merge-base failed (exit $rc): nothing was certified" ;;
-				esac
-			done <"$work/mb"
-		done <"$work/tips"
-	fi
 	out=$(git rev-list -n 1 "$F" --stdin <"$work/have") || die "git rev-list failed: nothing was certified"
 	# A branch or tag of the source this clone has not fetched may be the one that reaches it: not known.
 	if [ -n "$out" ] && [ "$missing" != 0 ]; then

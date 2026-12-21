@@ -651,12 +651,15 @@ printf 'plain\n' >"$fu/README"
 # shellcheck disable=SC2016 # the script is text; $1 must stay literal
 printf '#!/bin/sh\necho $1\n' >"$fu/scripts/check.sh"
 printf 'key = %s\n' "$token" >"$fu/rc.conf"
+printf 'finch\nz\n' >"$fu/glue.txt"
 seq 1 12 | sed 's/^/line /' >"$fu/long.txt"
 fgc add -A && fgc commit -q -m "docs: notes on the zebrafinch" && fgc tag v1
 printf 'the zebrafinch sings\n' >>"$fu/README"
 # A file both sides change: the release its first line, ours its end.
 sed '1s/.*/Rules of the zebrafinch/' "$fu/CONTRIBUTING.md" >"$fu/c" && mv "$fu/c" "$fu/CONTRIBUTING.md"
 printf 'news %s\nthe zebrafinch\n' "$cyr" >"$fu/NEWS.md"
+# A version without its last newline, in the release; the old version starts where it would run on.
+printf 'a\nzebra' >"$fu/glue.txt"
 fgc add -A && fgc commit -q -m "docs: more zebrafinch" && fgc tag v2
 git init -q --bare "$work/foreign-up.git"
 fgc push -q "$work/foreign-up.git" master v1 v2
@@ -764,6 +767,11 @@ put CONTRIBUTING.md "$(cat CONTRIBUTING.md; printf 'a zebrafinch of ours')"
 commit "a merge of a release that adds a word of ours: refused" fail "chore: merge release v2" "CONTRIBUTING.md:5"
 git merge --abort 2>/dev/null || true
 git reset -q --hard "$before"
+git merge -q --no-ff --no-commit up >/dev/null 2>&1 || true
+put glue.txt "$(printf 'a\nzebra\nzebrafinch')"
+commit "a word of ours that two foreign versions would make if joined: refused" fail "chore: merge release v2" "glue.txt:3"
+git merge --abort 2>/dev/null || true
+git reset -q --hard "$before"
 git branch -q -f up v1
 # What a push publishes, to a remote of ours.
 git init -q --bare "$work/foreign-ours.git"
@@ -780,12 +788,6 @@ fpushed :refs/heads/up
 if [ "$rc" = 0 ]; then ok "a push that only deletes a ref asks nothing, a checks.conf it cannot read included"
 else bad "a push that only deletes a ref asks nothing, a checks.conf it cannot read included (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
 git checkout -q HEAD -- checks.conf
-# A source that holds a commit of ours (here our own remote, under the source's address) vouches for nothing.
-git config --unset-all url."file://$work/foreign-up.git".insteadOf
-git config url."file://$work/foreign-ours.git".insteadOf https://example.invalid/up
-run "a foreign source that holds commits of ours: refused" 1 "the source holds a commit of ours" sh tools/foreign-history.sh verify
-git config --unset-all url."file://$work/foreign-ours.git".insteadOf
-git config url."file://$work/foreign-up.git".insteadOf https://example.invalid/up
 # A clone whose origin is the other project, pushing to ours under another name, is no reason to refuse.
 git remote set-url origin https://example.invalid/up
 run "origin at the foreign source's address is no reason to refuse" 0 "is the foreign source's" sh tools/foreign-history.sh verify

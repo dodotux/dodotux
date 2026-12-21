@@ -60,14 +60,17 @@ check() {
 }
 # <file> <known>...: the lines of <file> that no <known> file holds, in their places, every other line empty,
 # so grep -n names the file's own line numbers and an empty line matches nothing. A line is compared whole,
-# as bytes. The known lines are read from one file named by its place: an empty one (a version without the
-# file's lines) must not make the next file read as known.
+# as bytes. awk reads each file on its own (joined, a version without its last newline would run into the
+# next one), the file judged last, told by its place; every operand starts with / or ./, so a name such as
+# x=1 or - is read as a file, never as an assignment or standard input.
 ours() {
 	ours_file=$1
 	shift
-	cat "$@" >"$work/known" || { echo "check-text: could not read the versions of a file of the foreign branch" >&2; exit 2; }
-	awk 'FILENAME == ARGV[1] { known[$0]; next } { print (($0 in known) ? "" : $0) }' "$work/known" "$ours_file"
+	for k in "$@"; do set -- "$@" "$(operand "$k")"; shift; done
+	awk 'FILENAME != ARGV[ARGC - 1] { known[$0]; next } { print (($0 in known) ? "" : $0) }' "$@" "$(operand "$ours_file")"
 }
+# <path>: the path as an operand awk reads as a file.
+operand() { case $1 in /*) printf '%s' "$1" ;; *) printf './%s' "$1" ;; esac; }
 # <label> <why>: one line per line number in $hit.
 report() {
 	found=1

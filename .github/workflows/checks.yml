@@ -45,7 +45,10 @@ jobs:
       - name: shellcheck
         run: tools/shellcheck-all.sh
       - name: The foreign branch is its source's
-        # Without checks.conf foreign-branch it says there is nothing to verify.
+        # Without checks.conf foreign-branch it says there is nothing to verify. gh asks GitHub for the ids
+        # of the foreign source's repository and of this one, which must differ.
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: sh tools/foreign-history.sh verify --fetch
       - name: Text rules, with the forbidden words from the secret
         env:

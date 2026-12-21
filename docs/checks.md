@@ -74,16 +74,17 @@ before anything is certified: `pre-push` asks the foreign source what it holds (
 push, before the first commits it checks; offline, nothing is pushed) and refuses a foreign branch with a
 commit that no branch or tag of the source reaches; CI does the same after fetching the source's commits by
 their ids, which makes no ref. A commit of ours put on the foreign branch would otherwise make its lines
-pass as the other project's. A source that holds a commit of ours vouches for nothing either: a branch or
-tag of the source that shares with `HEAD` a commit beyond the foreign branch is refused. That is judged by
-history, not by comparing addresses, so this repository named under any address (another form, a port, an
-old name GitHub redirects) is caught, and a clone whose `origin` is the other project is not refused. A
+pass as the other project's. In CI the source must also not be this repository: GitHub is asked for the numeric
+ids of both (`gh api`, which follows a renamed repository's redirect), and the same id is refused, however
+the address is written. A source outside github.com has no such id, and CI refuses it as not checked. Who
+the other project is, is otherwise what `checks.conf` says, read by people in the commit that sets it, as
+tools that check upstream reachability do. A
 clone that has not fetched the source's newest branches cannot tell and refuses as not checked; a source
 that asks for a password is refused, never answered. git's own messages are shown with the source's
 address and host replaced, as every value of `checks.conf`.
 
 Every case where the rule errs, errs towards judging more, or leaves out only what the other project has
-published: a line of ours equal to a line of the other project in the same file is not judged (that text
+published (or what a `foreign-source` naming a copy of this repository, set in plain sight, vouches for): a line of ours equal to a line of the other project in the same file is not judged (that text
 is the other project's); a file of it that we renamed is judged whole under its new name; a commit of it
 picked onto our branch is judged as ours; a release merged before the foreign branch was moved to it is
 refused. None of them leaks a line of ours that the other project has not published.
