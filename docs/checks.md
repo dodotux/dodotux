@@ -14,7 +14,7 @@ what was not checked, never passes it in silence ([shell.md](shell.md), rule 19)
 |---|---|
 | `.githooks/pre-commit`: text rules, secrets, shellcheck, the core's own pin, then the repository's part | `.githooks/pre-commit-repo`: the repository's own checks and tests (below) |
 | `.githooks/commit-msg`, `.githooks/pre-merge-commit`, `.githooks/pre-push` | `checks.conf`: the settings of the core for this repository (below) |
-| `tools/check-text.sh`, `tools/shellcheck-all.sh` | `.shellcheckrc` |
+| `tools/check-text.sh`, `tools/shellcheck-all.sh`, `tools/foreign-history.sh` | `.shellcheckrc` |
 | `tools/check-core.sh`, `tools/sync-core.sh`, `tools/setup-clone.sh`, `tools/ci-forbidden-words.sh` | `tools/test-hooks-repo.sh`: cases for the repository's part |
 | `tools/needles.py` ([shell.md](shell.md), rule 33) | `.github/workflows/lint.yml`: calls the core's job, then the repository's own steps |
 | the tests of all of the above, `tools/test-hooks.sh` | `CONTRIBUTING.md` |
@@ -37,9 +37,50 @@ forbidden word, and the error reaches the log of every tool that reads the file.
 | `cyrillic-allowed` | a path prefix, e.g. `site/ru/` | Cyrillic is allowed in files under it; one line per prefix; without any line, nowhere. The prefix is matched as written: end a directory with `/`, or `site/ru` would also allow `site/rules.md` |
 | `core-source` | `yes` | this repository is the source of the core (only `dodotux/dodotux`): it has no `.core/source` |
 | `own-part` | `yes` | this repository has a part of its own, `.githooks/pre-commit-repo`: a commit without it is refused |
+| `foreign-branch` | a branch name, e.g. `labwc` | the branch that holds another project's history: what it holds is not judged ([below](#a-repository-with-foreign-history)); at most once, only with `foreign-source` |
+| `foreign-source` | an `https://` address | where that project publishes its history: every commit of the foreign branch must be reached from one of its branches or tags; at most once, only with `foreign-branch` |
 
-More keys come with the repositories that need them (a repository that merges an upstream will judge only
-what it adds on top), each with its own tests.
+## A repository with foreign history
+
+A repository that carries another project's history and merges its releases (Atoll carries labwc's)
+names the branch that holds that history, `foreign-branch`, and where the other project publishes it,
+`foreign-source`. The other project's words, languages, scripts and history are not ours to judge; ours
+are. One rule decides which is which:
+
+- **a commit is ours when the foreign branch does not reach it;**
+- **a line is ours when the version of its file on the foreign branch does not hold it.**
+
+The foreign branch is the clone's own branch of that name, or origin's when the clone has none (a fresh
+clone, CI); a key without either branch checks nothing and refuses. A commit is compared with the foreign
+commit it stands on (`tools/foreign-history.sh base`: the newest one it holds), so the merge commit of a
+release is compared with that release. The working tree and the index are compared with two versions,
+the foreign branch and the foreign commit `HEAD` stands on, and a line either of them holds is not ours:
+git writes `MERGE_HEAD` only after the `pre-merge-commit` hook, so while a release is merged `HEAD` still
+stands on the old one, and the foreign branch is already the new one. Move the foreign branch to the
+release first, then merge it.
+
+| Check | Without the keys | With them |
+|---|---|---|
+| text rules, tree and `--staged` | every line and name | a file that is on neither foreign version: every line and its name; a file that is: only the lines neither version holds, never its name; a file equal to one of them: nothing |
+| text rules, `--commits` (`pre-push`, CI) | every commit of the range: message, author, added lines, names | the range without the commits of the foreign branch; in each commit, the lines it adds that the foreign version it stands on does not hold (in a merge of a release, the lines of its conflicts' resolution), and the names of files that version does not have |
+| shellcheck | every script | a script equal, byte for byte, to the same path on either foreign version is left out; a script we changed is linted whole |
+| gitleaks in CI | the whole history | the history without the commits of the foreign branch |
+| gitleaks in `pre-commit` | the staged changes | the same: the merge of a release is scanned whole (its new lines are a few hundred); a false finding in the other project's text is set aside by its fingerprint in `.gitleaksignore`, in the commit |
+
+Everything left out is left out only because the foreign branch holds nothing of ours, so that is checked
+before anything is certified: `pre-push` asks the foreign source what it holds (`git ls-remote`, once a
+push; offline, nothing is pushed) and refuses a foreign branch with a commit that no branch or tag of the
+source reaches; CI does the same after fetching the source's commits by their ids, which makes no ref. A
+commit of ours put on the foreign branch would otherwise make its lines pass as the other project's.
+
+Every case where the rule errs, errs towards judging more: a line of the other project that we moved, a
+file of it that we renamed (judged whole under its new name), a commit of it picked onto our branch, a
+release merged before the foreign branch was moved to it. Each ends in a refusal, never in a leak.
+
+On labwc's real history (3673 commits, 328 files, the forbidden words of a maintainer's list, nine
+commits of ours on top) the commits of a first push are judged in about a second with the keys, against
+more than a minute without them, and the whole `pre-push` of the first push of both branches, the question
+to GitHub included, takes about two and a half seconds; CI's fetch of the source's commits about two.
 
 ## The hooks
 
@@ -55,7 +96,7 @@ differs from the commit refuses it.
 | `pre-commit` | on `git commit` | Cyrillic outside `cyrillic-allowed`, forbidden words and secrets in staged files, words and Cyrillic in their names too; shellcheck findings; an edited copy of a core file (`.core/source`); then `pre-commit-repo` |
 | `commit-msg` | on `git commit` and on a merge commit | a subject that is not Conventional Commits; Cyrillic and forbidden words anywhere in the message |
 | `pre-merge-commit` | on `git merge` that needs no conflict resolution | the same as `pre-commit`: such a merge would otherwise reach no check before the commit |
-| `pre-push` | on `git push` | forbidden words and Cyrillic in the messages, the author and committer names and addresses, the added lines and the names of the files of every commit the remote does not hold (it asks the remote, `git ls-remote`); the text and tagger of a tag; a tag or ref of a tree or a blob is refused. A few seconds, no build. CI checks a pushed tag again |
+| `pre-push` | on `git push` | forbidden words and Cyrillic in the messages, the author and committer names and addresses, the added lines and the names of the files of every commit the remote does not hold (it asks the remote, `git ls-remote`); the text and tagger of a tag; a tag or ref of a tree or a blob is refused; with foreign history, a foreign branch that holds a commit of ours ([above](#a-repository-with-foreign-history)). A few seconds, no build. CI checks a pushed tag again |
 
 What hooks cannot see: `git commit --no-verify` (never used), commits made by rebase or cherry-pick
 (`pre-push` sees them), edits on github.com and clones whose hooks are off. CI covers those.
