@@ -23,8 +23,11 @@
 #                                            --fetch first brings the source's commits (CI), making no ref
 # Without the keys ref, base and not print nothing, and verify says that there is nothing to verify.
 # Values of checks.conf are never printed: a line may hold a forbidden word.
+# verify refuses a source that is this repository itself (origin, the push's remote, CI's repository): its
+# own commits would vouch for themselves.
 # Exit: 0 done (verify: the branch is the source's); 1 (verify) the branch holds a commit the source
-# does not; 2 could not tell: the branch is not in this clone, the source did not answer, a bad usage.
+# does not, or the source is this repository; 2 could not tell: the branch is not in this clone, the
+# source did not answer or holds commits this clone has not fetched, a bad usage.
 set -eu
 export LC_ALL=C
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -89,13 +92,41 @@ verify)
 		exit 0
 	fi
 	src=$(sh "$root/tools/checks-conf.sh" foreign-source) || die "could not read checks.conf (above): nothing was certified"
+	# <address>: host and path, lower case, without scheme, user, .git and trailing slashes, so that the
+	# forms of one repository's address compare equal (https://host/a/b.git, git@host:a/b, ssh://...).
+	same() {
+		printf '%s\n' "$1" | tr '[:upper:]' '[:lower:]' |
+			sed -e 's|^[a-z+]*://||' -e 's|^[^/@]*@||' -e 's|^\([^/:]*\):|\1/|' -e 's|/*$||' -e 's|\.git$||' -e 's|/*$||'
+	}
+	# Compared as written and as git connects to them, after url.<base>.insteadOf (git hands pre-push the
+	# address so): either form alike is the same repository.
+	where() { git ls-remote --get-url "$1" || die "git cannot read an address: nothing was certified"; }
+	mine=$(same "$src")
+	mine_at=$(same "$(where "$src")")
+	for other in "$(git config --get remote.origin.url || :)" "$(git config --get remote.origin.pushurl || :)" \
+		"${DODOTUX_PUSH_URL:-}" "${GITHUB_REPOSITORY:+${GITHUB_SERVER_URL:-https://github.com}/$GITHUB_REPOSITORY}"; do
+		[ -n "$other" ] || continue
+		if [ "$(same "$other")" = "$mine" ] || [ "$(same "$(where "$other")")" = "$mine_at" ]; then
+			echo "foreign-history: the foreign source (checks.conf foreign-source) is this repository itself: its own commits would vouch for themselves" >&2
+			exit 1
+		fi
+	done
 	work=$(mktemp -d "${TMPDIR:-/tmp}/foreign-history.XXXXXX") || die "cannot make a work directory: nothing was certified"
 	trap 'rm -rf "$work"' EXIT
 	trap 'exit 130' INT TERM HUP
-	# A source that stops answering ends the question instead of holding the push.
-	export GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=60
-	git ls-remote --heads --tags "$src" >"$work/remote" ||
-		die "could not ask the foreign source (checks.conf foreign-source) what it holds: nothing was certified"
+	# A source that stops answering ends the question instead of holding the push; one that asks for a
+	# password is refused, never answered from a terminal or a credential store.
+	export GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=60 GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false
+	# What git says names the source's address, a value of checks.conf: it is shown with the address replaced.
+	said() {
+		host=${src#https://}
+		host=${host%%/*}
+		awk -v s="$src" -v h="$host" '
+			function hide(x, t,   i) { while (x != "" && (i = index($0, x)) > 0) $0 = substr($0, 1, i - 1) t substr($0, i + length(x)) }
+			{ hide(s, "<foreign-source>"); hide(h, "<host>"); print }' "$work/err" >&2
+	}
+	git -c credential.helper= ls-remote --heads --tags "$src" >"$work/remote" 2>"$work/err" ||
+		{ said; die "could not ask the foreign source (checks.conf foreign-source) what it holds: nothing was certified"; }
 	cut -f1 "$work/remote" | sort -u >"$work/shas"
 	# What the source says is checked before it is trusted (docs/shell.md rule 24).
 	rc=0; grep -v -x -E '[0-9a-f]{40}|[0-9a-f]{64}' "$work/shas" >/dev/null || rc=$?
@@ -103,16 +134,22 @@ verify)
 	[ -s "$work/shas" ] || die "the foreign source holds no branch and no tag: nothing was certified"
 	if [ -n "$fetch" ]; then
 		# By id, so no ref is made: a history scan of every ref (gitleaks --all) must not reach them.
-		git fetch --quiet --no-tags --no-write-fetch-head --stdin "$src" <"$work/shas" ||
-			die "could not fetch the commits of the foreign source: nothing was certified"
+		git -c credential.helper= fetch --quiet --no-tags --no-write-fetch-head --stdin "$src" <"$work/shas" 2>"$work/err" ||
+			{ said; die "could not fetch the commits of the foreign source: nothing was certified"; }
 	fi
 	: >"$work/have"
+	missing=0
 	while IFS= read -r s; do
-		if git cat-file -e "$s^{commit}" 2>/dev/null; then printf '^%s\n' "$s" >>"$work/have"; fi
+		if git cat-file -e "$s^{commit}" 2>/dev/null; then printf '^%s\n' "$s" >>"$work/have"
+		else missing=$((missing + 1)); fi
 	done <"$work/shas"
 	[ -s "$work/have" ] ||
 		die "no branch or tag of the foreign source is in this clone: nothing was certified (fetch the source, or run with --fetch)"
 	out=$(git rev-list -n 1 "$F" --stdin <"$work/have") || die "git rev-list failed: nothing was certified"
+	# A branch or tag of the source this clone has not fetched may be the one that reaches it: not known.
+	if [ -n "$out" ] && [ "$missing" != 0 ]; then
+		die "the foreign branch holds commit $(git rev-parse --short "$out"), and $missing branches or tags of the foreign source are not in this clone: nothing was certified (fetch the source, or run with --fetch)"
+	fi
 	if [ -n "$out" ]; then
 		echo "foreign-history: the foreign branch holds commit $(git rev-parse --short "$out"), which no branch or tag of the foreign source reaches: a commit of ours there would pass as foreign" >&2
 		exit 1

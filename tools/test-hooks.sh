@@ -651,6 +651,7 @@ printf 'plain\n' >"$fu/README"
 # shellcheck disable=SC2016 # the script is text; $1 must stay literal
 printf '#!/bin/sh\necho $1\n' >"$fu/scripts/check.sh"
 printf 'key = %s\n' "$token" >"$fu/rc.conf"
+seq 1 12 | sed 's/^/line /' >"$fu/long.txt"
 fgc add -A && fgc commit -q -m "docs: notes on the zebrafinch" && fgc tag v1
 printf 'the zebrafinch sings\n' >>"$fu/README"
 # A file both sides change: the release its first line, ours its end.
@@ -731,15 +732,15 @@ commit "a foreign file with a word in its foreign line, a clean line of ours add
 put CONTRIBUTING.md "$(printf 'Rules\nbe kind to the zebrafinch\nwatch the zebrafinch too\nend\na line of ours')"
 commit "a word in a line of ours in a foreign file: refused, by the file's own line number" fail "docs: a word of ours" "CONTRIBUTING.md:3"
 put docs/b.md "a zebrafinch"
-commit "a word in a file of ours: refused" fail "docs: add b"
+commit "a word in a file of ours: refused" fail "docs: add b" "docs/b.md:1"
 put docs/zebrafinch-b.md "plain"
-commit "a word in the name of a file of ours: refused" fail "docs: add a note"
+commit "a word in the name of a file of ours: refused" fail "docs: add a note" "(its name):1"
 put zebrafinch-notes.md "$(printf 'plain\nmore')"
 commit "a foreign file whose name holds a word, changed: goes through" pass "docs: more notes"
 put po/ru.po "$(cat po/ru.po; printf 'msgid plain')"
 commit "a foreign file with foreign Cyrillic, a clean line added: goes through" pass "docs: a plain msgid"
 put po/ru.po "$(cat po/ru.po; printf 'msgstr %s' "$cyr")"
-commit "Cyrillic in a line of ours in a foreign file: refused" fail "docs: a translation of ours"
+commit "Cyrillic in a line of ours in a foreign file: refused" fail "docs: a translation of ours" "po/ru.po:3"
 put scripts/check.sh "$(cat scripts/check.sh; printf '# a comment of ours')"
 commit "a foreign script we changed: linted whole, refused" fail "chore: comment the script" "shellcheck found problems"
 # A release merged: the foreign branch moved to it first, then merged.
@@ -751,14 +752,14 @@ else bad "a release merged after the foreign branch moved to it: goes through (e
 git reset -q --hard "$before"
 git branch -q -f up v1
 out=$(git merge -q --no-ff -m "chore: merge release v2" v2 2>&1) && rc=0 || rc=$?
-if [ "$rc" != 0 ]; then ok "a release merged before the foreign branch moved to it: its lines are judged as ours, refused"
+if [ "$rc" != 0 ] && printf '%s' "$out" | grep -qF "NEWS.md:"; then ok "a release merged before the foreign branch moved to it: its lines are judged as ours, refused"
 else bad "a release merged before the foreign branch moved to it: its lines are judged as ours, refused (exit $rc)"; fi
 git merge --abort 2>/dev/null || true
 git reset -q --hard "$before"
 git branch -q -f up v2
 git merge -q --no-ff --no-commit up >/dev/null 2>&1 || true
 put CONTRIBUTING.md "$(cat CONTRIBUTING.md; printf 'a zebrafinch of ours')"
-commit "a merge of a release that adds a word of ours: refused" fail "chore: merge release v2"
+commit "a merge of a release that adds a word of ours: refused" fail "chore: merge release v2" "CONTRIBUTING.md:5"
 git merge --abort 2>/dev/null || true
 git reset -q --hard "$before"
 git branch -q -f up v1
@@ -771,6 +772,27 @@ fpushed() {
 fpushed up trunk
 if [ "$rc" = 0 ]; then ok "the first push of the foreign branch and ours, with all the foreign history: goes through"
 else bad "the first push of the foreign branch and ours, with all the foreign history: goes through (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
+# A push that only deletes a ref publishes nothing and reads no checks.conf, as before the keys.
+printf 'foreign-branch up\n' >checks.conf && git add checks.conf
+fpushed :refs/heads/up
+if [ "$rc" = 0 ]; then ok "a push that only deletes a ref asks nothing, a checks.conf it cannot read included"
+else bad "a push that only deletes a ref asks nothing, a checks.conf it cannot read included (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
+git checkout -q HEAD -- checks.conf
+# The source named as this repository itself vouches for nothing.
+git remote set-url origin https://example.invalid/up
+run "a foreign source that is this repository's origin: refused" 1 "is this repository itself" sh tools/foreign-history.sh verify
+git remote set-url origin "$work/foreign-ours.git"
+out=$(git push -q https://example.invalid/up trunk 2>&1) && rc=0 || rc=$?
+if [ "$rc" != 0 ] && printf '%s' "$out" | grep -qF "not vouched for by its source"; then ok "a push to the foreign source itself: refused"
+else bad "a push to the foreign source itself: refused (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
+# A checks.conf that cannot be read leaves no script out; with the keys the unchanged foreign one is out.
+sh tools/shellcheck-all.sh --list >"$work/list-keys" 2>&1 || true
+mv checks.conf "$work/conf.away"
+sh tools/shellcheck-all.sh --list >"$work/list-none" 2>&1 && rc=0 || rc=$?
+mv "$work/conf.away" checks.conf
+if [ "$rc" = 0 ] && grep -qx scripts/check.sh "$work/list-none" && ! grep -qx scripts/check.sh "$work/list-keys"; then
+	ok "shellcheck-all: no checks.conf lints every script, the keys leave the unchanged foreign one out"
+else bad "shellcheck-all: no checks.conf lints every script, the keys leave the unchanged foreign one out (exit $rc)"; fi
 git -c core.hooksPath=/dev/null merge -q --no-ff -m "chore: merge release v2" v2 >/dev/null
 git branch -q -f up v2
 fpushed up trunk
@@ -781,6 +803,17 @@ fpushed trunk
 if [ "$rc" != 0 ] && printf '%s' "$out" | grep -qF "CONTRIBUTING.md (its lines that the foreign branch does not hold):5"; then ok "a pushed commit of ours with a word in a foreign file: refused, by line"
 else bad "a pushed commit of ours with a word in a foreign file: refused, by line (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
 git reset -q --hard HEAD~1
+# Two commits of ours change lines 5 and 9 of a foreign file; diffs asked with context (GIT_DIFF_OPTS, which
+# outranks -U0, or diff.interHunkContext from a user's config) must not shift the line of the word.
+fpast long.txt "$(sed '5s/.*/five of ours/' long.txt)" "docs: five of ours"
+fpast long.txt "$(sed '9s/.*/a zebrafinch of ours/' long.txt)" "docs: nine of ours"
+out=$(GIT_DIFF_OPTS=--unified=3 git push -q origin trunk 2>&1) && rc=0 || rc=$?
+if [ "$rc" != 0 ] && printf '%s' "$out" | grep -qF "long.txt (its lines that the foreign branch does not hold):9"; then ok "GIT_DIFF_OPTS with context: a word of ours still refused, by line"
+else bad "GIT_DIFF_OPTS with context: a word of ours still refused, by line (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
+out=$(git -c diff.interHunkContext=10 push -q origin trunk 2>&1) && rc=0 || rc=$?
+if [ "$rc" != 0 ] && printf '%s' "$out" | grep -qF "long.txt (its lines that the foreign branch does not hold):9"; then ok "diff.interHunkContext: a word of ours still refused, by line"
+else bad "diff.interHunkContext: a word of ours still refused, by line (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
+git reset -q --hard HEAD~2
 mark=$(git rev-parse HEAD)
 git branch -q -f side trunk
 git -c core.hooksPath=/dev/null checkout -q side
@@ -800,32 +833,33 @@ own=$(git commit-tree "v2^{tree}" -p "$(git rev-parse 'v2^{commit}')" -m "chore:
 git branch -q -f up "$own"
 fpast docs/c.md "plain" "docs: add c"
 fpushed trunk
-if [ "$rc" != 0 ] && printf '%s' "$out" | grep -qF "holds a commit its source does not"; then ok "a commit of ours on the foreign branch: the push refused"
+if [ "$rc" != 0 ] && printf '%s' "$out" | grep -qF "which no branch or tag of the foreign source reaches"; then ok "a commit of ours on the foreign branch: the push refused"
 else bad "a commit of ours on the foreign branch: the push refused (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
 git branch -q -f up v2
-git config url."file://$work/nowhere.git".insteadOf https://example.invalid/up
+# The made-up address itself, which no host answers: git's message names it, the hook must not.
 git config --unset-all url."file://$work/foreign-up.git".insteadOf
 fpushed trunk
 if [ "$rc" != 0 ] && printf '%s' "$out" | grep -qF "could not ask whether the foreign branch"; then ok "a foreign source that does not answer: the push refused"
 else bad "a foreign source that does not answer: the push refused (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
-git config --unset-all url."file://$work/nowhere.git".insteadOf
+if printf '%s' "$out" | grep -qF "example.invalid"; then bad "the address of the source (a value of checks.conf) is not printed: $(printf '%s' "$out" | grep -F example.invalid | head -n 1)"
+else ok "the address of the source (a value of checks.conf) is not printed"; fi
 git config url."file://$work/foreign-up.git".insteadOf https://example.invalid/up
 git reset -q --hard HEAD~1
 # The history scan of CI, as checks.yml runs it with tools/foreign-history.sh not.
-leaks() { gitleaks git --redact --no-banner --log-opts="--full-history --all --diff-filter=tuxdb $(sh tools/foreign-history.sh not)" . >/dev/null 2>&1; }
+leaks() { out=$(gitleaks git --redact --no-banner --log-opts="--full-history --all --diff-filter=tuxdb $(sh tools/foreign-history.sh not)" . 2>&1); }
 leaks && rc=0 || rc=$?
-if [ "$rc" = 0 ]; then ok "the history scan leaves the foreign history out: its secret is not ours"
+if [ "$rc" = 0 ] && printf '%s' "$out" | grep -qF "no leaks found"; then ok "the history scan leaves the foreign history out: its secret is not ours"
 else bad "the history scan leaves the foreign history out: its secret is not ours (exit $rc)"; fi
 fpast docs/key.md "token = $token" "docs: a key of ours"
 leaks && rc=0 || rc=$?
-if [ "$rc" != 0 ]; then ok "the history scan still finds a secret in a commit of ours"
+if [ "$rc" = 1 ] && printf '%s' "$out" | grep -qF "leaks found: 1"; then ok "the history scan still finds a secret in a commit of ours"
 else bad "the history scan still finds a secret in a commit of ours (exit $rc)"; fi
 git reset -q --hard HEAD~1
 # Without the keys the same repository is judged as before: the foreign word is ours again.
 grep -v '^foreign-' checks.conf >"$work/conf" && cat "$work/conf" >checks.conf && git add checks.conf
 git commit -q --no-verify -m "chore: no foreign history"
 put CONTRIBUTING.md "$(cat CONTRIBUTING.md; printf 'a line of ours')"
-commit "without the keys: the foreign word in a changed file is judged, refused" fail "docs: a line of ours"
+commit "without the keys: the foreign word in a changed file is judged, refused" fail "docs: a line of ours" "CONTRIBUTING.md:2"
 git remote remove origin
 cd "$r"
 echo "== $failures failed"

@@ -34,7 +34,9 @@ list() {
 
 command -v git >/dev/null || { echo "shellcheck-all: git is missing: could not list the scripts" >&2; exit 2; }
 base=
-foreign=$(sh tools/checks-conf.sh foreign-branch) || { echo "shellcheck-all: could not read checks.conf (above): checked nothing" >&2; exit 2; }
+# A checks.conf that cannot be read leaves nothing out: every script is linted, as without the keys (the
+# text check refuses that checks.conf and says why).
+foreign=$(sh tools/checks-conf.sh foreign-branch 2>/dev/null) || foreign=
 F=
 if [ -n "$foreign" ]; then
 	F=$(sh tools/foreign-history.sh ref) || { echo "shellcheck-all: could not tell the foreign history (above): checked nothing" >&2; exit 2; }

@@ -60,12 +60,15 @@ check() {
 }
 # <diff> [<diff>]: the lines a `git diff -U0` adds, in the places of the new file, every other line empty,
 # so grep -n names the file's own line numbers and an empty line matches nothing. With two diffs of the same
-# new file, only the lines both add: the first diff gates, the second gives the text.
+# new file, only the lines both add: the first diff gates, the second gives the text. A context line counts
+# too: -U0 is asked, but GIT_DIFF_OPTS (which outranks it) and diff.interHunkContext add context lines, and
+# a line number that drifted would set a line of ours aside.
 ours() {
 	awk -v n2="$#" '
 		FNR == 1 { file++; h = 0 }
 		/^@@/ { s = $0; sub(/^@@ -[0-9,]+ [+]/, "", s); sub(/[ ,].*/, "", s); n = s + 0; h = 1; next }
 		!h { next }
+		/^ / { n++; next }
 		/^[+]/ {
 			if (n2 == 2 && file == 1) keep[n] = 1
 			else if (n2 == 1 || (n in keep)) { line[n] = substr($0, 2); if (n > max) max = n }

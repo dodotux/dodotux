@@ -71,7 +71,12 @@ Everything left out is left out only because the foreign branch holds nothing of
 before anything is certified: `pre-push` asks the foreign source what it holds (`git ls-remote`, once a
 push; offline, nothing is pushed) and refuses a foreign branch with a commit that no branch or tag of the
 source reaches; CI does the same after fetching the source's commits by their ids, which makes no ref. A
-commit of ours put on the foreign branch would otherwise make its lines pass as the other project's.
+commit of ours put on the foreign branch would otherwise make its lines pass as the other project's. A
+source that is this repository itself (its `origin`, the remote being pushed to, the repository CI runs
+for, as written or as git connects after `url.<base>.insteadOf`) vouches for nothing and is refused. A
+clone that has not fetched the source's newest branches cannot tell and refuses as not checked; a source
+that asks for a password is refused, never answered. git's own messages are shown with the source's
+address replaced, as every value of `checks.conf`.
 
 Every case where the rule errs, errs towards judging more: a line of the other project that we moved, a
 file of it that we renamed (judged whole under its new name), a commit of it picked onto our branch, a

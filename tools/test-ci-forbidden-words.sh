@@ -221,6 +221,22 @@ out=$(cd "$r" && sh tools/foreign-history.sh verify 2>&1) && rc=0 || rc=$?
 if [ "$rc" = 2 ] && printf '%s\n' "$out" | grep -qF "no branch or tag of the foreign source is in this clone"; then
 	ok "verify without --fetch: the source's commits not in the clone, could not be checked"
 else bad "verify without --fetch: the source's commits not in the clone, could not be checked (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
+# The foreign branch beyond the source's tag this clone has, on a branch the source has moved since: not
+# known whether the source reaches it, so not "a commit of ours".
+ugc tag -f v-old "$(git -C "$up" rev-list --max-parents=0 HEAD)" && ugc push -q -f "$work/up.git" v-old
+foreign_fresh
+gc fetch -q https://example.invalid/up 'refs/tags/*:refs/tags/*'
+ugc commit -q --allow-empty -m "docs: later" && ugc push -q "$work/up.git" master
+out=$(cd "$r" && sh tools/foreign-history.sh verify 2>&1) && rc=0 || rc=$?
+if [ "$rc" = 2 ] && printf '%s\n' "$out" | grep -qF "are not in this clone"; then
+	ok "verify: the source moved on since this clone fetched, not known: could not be checked"
+else bad "verify: the source moved on since this clone fetched, not known: could not be checked (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
+# The source named as the repository CI runs for vouches for nothing.
+foreign_fresh
+out=$(cd "$r" && GITHUB_SERVER_URL=https://example.invalid GITHUB_REPOSITORY=UP.git sh tools/foreign-history.sh verify --fetch 2>&1) && rc=0 || rc=$?
+if [ "$rc" = 1 ] && printf '%s\n' "$out" | grep -qF "is this repository itself"; then
+	ok "verify in CI: a foreign source that is the repository itself is refused"
+else bad "verify in CI: a foreign source that is the repository itself is refused (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
 # <label> <want exit> <text> <args...>: tools/foreign-history.sh in $r.
 fexpect() {
 	label=$1 want=$2 text=$3
