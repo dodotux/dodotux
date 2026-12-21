@@ -2,3 +2,4 @@
 # name a line: tools/watch-core.sh judges each of them every day from this repository. A repository is
 # named here once it exists on GitHub with its copy pushed.
 chamarel
+banyan
