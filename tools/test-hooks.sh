@@ -622,6 +622,16 @@ for m in "feat: add a file" "fix(apt)!: refuse an empty target" "docs(site.ru): 
 	commit "goes through: $(printf '%s' "$m" | head -n 1)" pass "$m"
 done
 
+if [ -f "$root/tools/test-hooks-repo.sh" ]; then
+	ok "the repository's part has cases of its own"
+	echo "== the repository's own cases (tools/test-hooks-repo.sh)"
+	# shellcheck source=/dev/null # each repository has cases of its own, or none
+	. "$root/tools/test-hooks-repo.sh"
+elif [ -f "$root/.githooks/pre-commit-repo" ]; then
+	bad "the repository's part has cases of its own: .githooks/pre-commit-repo is in this tree, tools/test-hooks-repo.sh is not"
+else
+	echo "== no cases of the repository's own: neither .githooks/pre-commit-repo nor tools/test-hooks-repo.sh is in this tree"
+fi
 echo "== a repository with foreign history (checks.conf foreign-branch, foreign-source)"
 # Another project's history, published at a made-up https address that git is told to read from a bare
 # repository here: release v1, then v2. Each holds what our checks would refuse in our own work: a
@@ -643,6 +653,8 @@ printf '#!/bin/sh\necho $1\n' >"$fu/scripts/check.sh"
 printf 'key = %s\n' "$token" >"$fu/rc.conf"
 fgc add -A && fgc commit -q -m "docs: notes on the zebrafinch" && fgc tag v1
 printf 'the zebrafinch sings\n' >>"$fu/README"
+# A file both sides change: the release its first line, ours its end.
+sed '1s/.*/Rules of the zebrafinch/' "$fu/CONTRIBUTING.md" >"$fu/c" && mv "$fu/c" "$fu/CONTRIBUTING.md"
 printf 'news %s\nthe zebrafinch\n' "$cyr" >"$fu/NEWS.md"
 fgc add -A && fgc commit -q -m "docs: more zebrafinch" && fgc tag v2
 git init -q --bare "$work/foreign-up.git"
@@ -709,7 +721,7 @@ run "no branch of its own: origin's" 0 "$(git rev-parse 'v2^{commit}')" sh tools
 git update-ref -d refs/remotes/origin/up
 run "neither branch: checked nothing" 2 "neither a branch of this clone nor of origin" sh tools/foreign-history.sh ref
 put docs/a.md "plain"
-commit "neither branch: a commit refused" fail "docs: add a"
+commit "neither branch: a commit refused" fail "docs: add a" "could not tell the foreign history"
 git branch -q -m up-away up
 run "the base of the work: the foreign commit it stands on" 0 "$v1" sh tools/foreign-history.sh base
 run "not: the foreign branch left out of a log" 0 "--not $v1" sh tools/foreign-history.sh not
@@ -759,7 +771,7 @@ fpushed() {
 fpushed up trunk
 if [ "$rc" = 0 ]; then ok "the first push of the foreign branch and ours, with all the foreign history: goes through"
 else bad "the first push of the foreign branch and ours, with all the foreign history: goes through (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
-git -c core.hooksPath=/dev/null merge -q --no-ff -m "chore: merge release v2" v2
+git -c core.hooksPath=/dev/null merge -q --no-ff -m "chore: merge release v2" v2 >/dev/null
 git branch -q -f up v2
 fpushed up trunk
 if [ "$rc" = 0 ]; then ok "a pushed merge of a release: its foreign lines are not judged"
@@ -769,6 +781,7 @@ fpushed trunk
 if [ "$rc" != 0 ] && printf '%s' "$out" | grep -qF "CONTRIBUTING.md (its lines that the foreign branch does not hold):5"; then ok "a pushed commit of ours with a word in a foreign file: refused, by line"
 else bad "a pushed commit of ours with a word in a foreign file: refused, by line (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
 git reset -q --hard HEAD~1
+mark=$(git rev-parse HEAD)
 git branch -q -f side trunk
 git -c core.hooksPath=/dev/null checkout -q side
 fpast docs/side.md "plain" "docs: a side"
@@ -777,10 +790,11 @@ fpast docs/trunk.md "plain" "docs: a trunk"
 git -c core.hooksPath=/dev/null merge -q --no-ff --no-commit side >/dev/null
 put CONTRIBUTING.md "$(cat CONTRIBUTING.md; printf 'a zebrafinch in the merge')"
 git commit -q --no-verify -m "chore: merge side"
-fpushed trunk
-if [ "$rc" != 0 ]; then ok "a pushed merge that adds a word of ours: refused"
-else bad "a pushed merge that adds a word of ours: refused (exit $rc)"; fi
-git reset -q --hard origin/trunk 2>/dev/null || git reset -q --hard "$(git ls-remote origin refs/heads/trunk | cut -f1)"
+# To a new ref: what an earlier case pushed cannot refuse it as not a fast-forward.
+fpushed trunk:refs/heads/merged
+if [ "$rc" != 0 ] && printf '%s' "$out" | grep -qF "break the text rules"; then ok "a pushed merge that adds a word of ours: refused"
+else bad "a pushed merge that adds a word of ours: refused (exit $rc): $(printf '%s' "$out" | tail -n 2 | tr '\n' ' ')"; fi
+git reset -q --hard "$mark"
 git branch -q -D side
 own=$(git commit-tree "v2^{tree}" -p "$(git rev-parse 'v2^{commit}')" -m "chore: ours on the foreign branch")
 git branch -q -f up "$own"
@@ -814,16 +828,5 @@ put CONTRIBUTING.md "$(cat CONTRIBUTING.md; printf 'a line of ours')"
 commit "without the keys: the foreign word in a changed file is judged, refused" fail "docs: a line of ours"
 git remote remove origin
 cd "$r"
-
-if [ -f "$root/tools/test-hooks-repo.sh" ]; then
-	ok "the repository's part has cases of its own"
-	echo "== the repository's own cases (tools/test-hooks-repo.sh)"
-	# shellcheck source=/dev/null # each repository has cases of its own, or none
-	. "$root/tools/test-hooks-repo.sh"
-elif [ -f "$root/.githooks/pre-commit-repo" ]; then
-	bad "the repository's part has cases of its own: .githooks/pre-commit-repo is in this tree, tools/test-hooks-repo.sh is not"
-else
-	echo "== no cases of the repository's own: neither .githooks/pre-commit-repo nor tools/test-hooks-repo.sh is in this tree"
-fi
 echo "== $failures failed"
 [ "$failures" = 0 ]
