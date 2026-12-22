@@ -1,0 +1,35 @@
+Description: A session lock takes the keyboard from a launcher or an open menu
+ When the session locks, labwc clears the keyboard focus with
+ seat_focus_surface(), and the lock screen gets the focus once it shows its
+ surface. seat_focus_surface() does nothing while a layer surface has the
+ keyboard exclusively, as a launcher does, and wlroots ignores the clearing
+ while a popup has a grab, as the context menu of a program does. In both
+ cases the keys typed after the lock went to the launcher or the program
+ until the lock screen showed its surface, or for as long as it did not.
+ .
+ The lock now clears the focus with seat_focus_lock_surface(), the call that
+ gives the focus to the lock screen: it ends a grab first, which closes the
+ popup, and passes over an exclusive layer surface. A launcher that closes
+ when it loses the focus (fuzzel) is gone after the unlock.
+Author: The Dodotux authors
+Origin: vendor, https://github.com/dodotux/dodotux/tree/main/labwc
+Forwarded: no
+---
+diff --git a/src/session-lock.c b/src/session-lock.c
+index a5f78f0..8e6b295 100644
+--- a/src/session-lock.c
++++ b/src/session-lock.c
+@@ -334,7 +334,12 @@ handle_new_session_lock(struct wl_listener *listener, void *data)
+ 
+ 	/* Remember the focused view to restore it on unlock */
+ 	manager->last_active_view = server.active_view;
+-	seat_focus_surface(&server.seat, NULL);
++	/*
++	 * Not seat_focus_surface(): it leaves the keyboard with a layer surface
++	 * that has it exclusively (a launcher) and with an open popup's grab,
++	 * until the lock screen shows its surface
++	 */
++	seat_focus_lock_surface(&server.seat, NULL);
+ 	/* After the focus left the window, so that the window keeps its layout */
+ 	keyboard_layout_lock(/* first */ !replacing);
+ 

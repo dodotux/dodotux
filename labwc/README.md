@@ -15,6 +15,7 @@ Our patches on top of Labwc releases, one file per patch, each with a DEP-3 head
 | `0007-windows-fit-the-output.patch` | a floating window taken to a smaller output (dragged, `MoveToOutput`, or its output switched off) is fitted to it, and gets the size it had on each output back |
 | `0008-keyboard-layout-protocol.patch` | a private protocol, `dodo_keyboard_layout_v1`, for a panel to show and switch the keyboard layout; `SetKeyboardLayout to="N|next|prev|last"`; `<layoutOnLock>` |
 | `0009-pipe-menu-failure-gives-input-back.patch` | a root pipe menu that fails (no answer, no menu or no items in it, no program) gives the input back instead of keeping it for a menu that is not shown |
+| `0010-lock-takes-the-keyboard.patch` | a session lock takes the keyboard from a launcher that has it exclusively and from an open context menu, at once instead of when the lock screen shows its surface |
 
 Upstream Labwc declined SceneFX (labwc/labwc pull request 3751), so the stack is carried here.
 
@@ -88,6 +89,12 @@ root pipe menu that fails or has no items now leaves the menu mode as Escape doe
 program cannot be started does not enter it. A pipe menu under another menu is left as it was: its
 parent is on the screen, and one with no items still opens and is kept, so its program is not run
 again on every hover. labwc still logs why the menu failed.
+
+**A lock and what holds the keyboard (0010).** labwc clears the focus when the session locks, but a
+layer surface with exclusive keyboard interactivity (a launcher) and a popup with a grab (the context
+menu of a program) kept it: they got what was typed until the lock screen showed its surface, or for
+as long as it did not. The lock now takes the keyboard from both; the context menu closes, and so does
+a launcher that closes when it loses the focus, as fuzzel does.
 
 **GLES2 is required.** The SceneFX renderer is GLES2 only: a patched Labwc does not start with the
 pixman renderer. Software GLES2 (Mesa llvmpipe) works, which is how `packages/labwc/test.sh`

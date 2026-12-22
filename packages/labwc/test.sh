@@ -2,7 +2,7 @@
 # Copyright (C) 2026 The Dodotux authors
 # shellcheck shell=sh
 #
-# Test of our Labwc patches (labwc/patches/0001-0008). Run by packages/build.sh inside the
+# Test of our Labwc patches (labwc/patches/0001-0010). Run by packages/build.sh inside the
 # install-test container, after our labwc is installed.
 #   1. labwc links libscenefx-0.5, ahead of wlroots (they export the same wlr_scene_* symbols).
 #   2. With /dev/udmabuf: labwc starts headless on software GLES2 (Mesa llvmpipe) with two foot
@@ -19,7 +19,8 @@
 #      - outputs.sh checks that a window taken to a smaller output fits it and gets its size
 #        back (0007);
 #      - keyboard.sh checks the keyboard layout protocol, SetKeyboardLayout and <layoutOnLock>
-#        (0008);
+#        (0008), and that a lock takes the keyboard from the window under the overview (0006), a
+#        launcher and an open context menu (0010);
 #      - pipemenu.sh checks that a root pipe menu that fails gives the input back (0009).
 #      Without the device this part is skipped, and says so; in CI that fails the run (exit 2).
 #   Screenshots go to /test-out when packages/build.sh provides it (build/labwc/test/, also in the
@@ -60,7 +61,7 @@ if [ ! -e /dev/udmabuf ]; then
 	exit 0
 fi
 apt-get install -y -qq --no-install-recommends libgl1-mesa-dri libegl-mesa0 grim file foot swaybg \
-	python3-pywayland fonts-dejavu-core wtype wlr-randr wlrctl libwayland-dev pkgconf xz-utils >/dev/null
+	python3-pywayland fonts-dejavu-core wtype wlr-randr wlrctl fuzzel libwayland-dev pkgconf xz-utils >/dev/null
 
 here=$(dirname "$0")
 run=$(mktemp -d)
