@@ -50,7 +50,8 @@ current one long, and its name. Windows are frozen during the slide.
 dims the output nearest to the cursor and shows a strip of thumbnails of its workspaces at the top:
 a click goes to one, "+" adds one and the "x" over a hovered thumbnail removes one (with `dynamic`).
 Left, Right and Return work too; Escape, a click beside the strip or any other keybind closes it.
-Thumbnails are snapshots taken when it opens, as for the slide.
+Thumbnails are snapshots taken when it opens, as for the slide. A session lock closes it before the
+focus is taken from the windows, so nothing typed under the lock reaches them.
 
 **Windows fit the output (0007).** Always on. An output switched off: a floating window larger than
 the usable area of the output it lands on is shrunk to fit (never below the client's minimum), and
