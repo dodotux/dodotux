@@ -1234,7 +1234,7 @@ index 717bf6a..4ed8d86 100644
  	uint32_t modifiers = keyboard_get_all_modifiers(&server.seat);
  
 diff --git a/src/input/keyboard.c b/src/input/keyboard.c
-index 78dfbb4..0dbc21f 100644
+index 78dfbb4..e584e65 100644
 --- a/src/input/keyboard.c
 +++ b/src/input/keyboard.c
 @@ -11,6 +11,7 @@
@@ -1300,7 +1300,21 @@ index 78dfbb4..0dbc21f 100644
  	return LAB_KEY_HANDLED_FALSE;
  }
  
-@@ -656,7 +684,8 @@ handle_key(struct wl_listener *listener, void *data)
+@@ -578,7 +606,12 @@ handle_keybind_repeat(void *data)
+ 		.state = WL_KEYBOARD_KEY_STATE_PRESSED
+ 	};
+ 
+-	handle_compositor_keybindings(keyboard, &event);
++	if (handle_compositor_keybindings(keyboard, &event)
++			== LAB_KEY_HANDLED_TRUE_AND_NO_REPEAT) {
++		/* The key was held for a menu, which has closed since */
++		keyboard_cancel_keybind_repeat(keyboard);
++		return 0;
++	}
+ 	int next_repeat_ms = 1000 / keyboard->keybind_repeat_rate;
+ 	wl_event_source_timer_update(keyboard->keybind_repeat,
+ 		next_repeat_ms);
+@@ -656,7 +689,8 @@ handle_key(struct wl_listener *listener, void *data)
  		 * keybinds and it messes up modifier-onRelease-keybinds.
  		 */
  		if (!is_modifier(keyboard->wlr_keyboard, event->keycode)

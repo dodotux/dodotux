@@ -419,10 +419,10 @@ index 89a8798..4a272a9 100644
  	rc.window_edge_strength = 20;
  	rc.unsnap_threshold = 20;
 diff --git a/src/input/keyboard.c b/src/input/keyboard.c
-index 0dbc21f..6d55629 100644
+index e584e65..c77fc7b 100644
 --- a/src/input/keyboard.c
 +++ b/src/input/keyboard.c
-@@ -748,7 +748,17 @@ keyboard_update_layout(struct seat *seat, xkb_layout_index_t layout)
+@@ -753,7 +753,17 @@ keyboard_update_layout(struct seat *seat, xkb_layout_index_t layout)
  		break;
  	}
  	if (!kb) {
