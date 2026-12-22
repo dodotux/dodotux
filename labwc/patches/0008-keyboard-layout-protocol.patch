@@ -1028,7 +1028,7 @@ index 6e97cb5..27b8c60 100644
  #if WLR_HAS_DRM_BACKEND
  	server.drm_lease_manager = wlr_drm_lease_v1_manager_create(
 diff --git a/src/session-lock.c b/src/session-lock.c
-index 8322ebf..a5f78f0 100644
+index 8322ebf..262c85d 100644
 --- a/src/session-lock.c
 +++ b/src/session-lock.c
 @@ -8,6 +8,7 @@
@@ -1055,15 +1055,19 @@ index 8322ebf..a5f78f0 100644
  	if (manager->locked) {
  		wlr_log(WLR_INFO, "replacing abandoned lock");
  		/* clear manager->lock_outputs */
-@@ -332,6 +335,8 @@ handle_new_session_lock(struct wl_listener *listener, void *data)
- 	/* Remember the focused view to restore it on unlock */
- 	manager->last_active_view = server.active_view;
- 	seat_focus_surface(&server.seat, NULL);
-+	/* After the focus left the window, so that the window keeps its layout */
-+	keyboard_layout_lock(/* first */ !replacing);
+@@ -349,6 +352,12 @@ handle_new_session_lock(struct wl_listener *listener, void *data)
  
- 	struct output *output;
- 	wl_list_for_each(output, &server.outputs, link) {
+ 	manager->locked = true;
+ 	manager->lock = lock;
++	/*
++	 * After the focus left the window, so that the window keeps its layout,
++	 * and once locked: a change of the layout may close an open window
++	 * switcher, which gives the focus to a window
++	 */
++	keyboard_layout_lock(/* first */ !replacing);
+ 	wlr_session_lock_v1_send_locked(lock);
+ }
+ 
 diff --git a/src/view.c b/src/view.c
 index 1dff128..ce6e20a 100644
 --- a/src/view.c

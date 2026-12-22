@@ -16,7 +16,7 @@ Origin: vendor, https://github.com/dodotux/dodotux/tree/main/labwc
 Forwarded: no
 ---
 diff --git a/src/session-lock.c b/src/session-lock.c
-index a5f78f0..8e6b295 100644
+index 262c85d..f317bec 100644
 --- a/src/session-lock.c
 +++ b/src/session-lock.c
 @@ -334,7 +334,12 @@ handle_new_session_lock(struct wl_listener *listener, void *data)
@@ -30,6 +30,6 @@ index a5f78f0..8e6b295 100644
 +	 * until the lock screen shows its surface
 +	 */
 +	seat_focus_lock_surface(&server.seat, NULL);
- 	/* After the focus left the window, so that the window keeps its layout */
- 	keyboard_layout_lock(/* first */ !replacing);
  
+ 	struct output *output;
+ 	wl_list_for_each(output, &server.outputs, link) {
