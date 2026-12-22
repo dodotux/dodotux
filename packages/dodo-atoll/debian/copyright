@@ -22,7 +22,8 @@ Files: include/buffer.h
 Copyright: 2017, 2018 Drew DeVault
            2018-2021 Simon Ser, Simon Zeni
            2026 The Dodotux authors
-License: GPL-2
+Comment: Based on wlr_buffer.c of wlroots, whose notice (Expat) the files keep.
+License: GPL-2 and Expat
 
 Files: src/layers.c
        src/output.c

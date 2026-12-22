@@ -13,7 +13,8 @@ execute_before_dh_auto_configure:
 		{ echo "meson.build has version '$$v', debian/changelog $(DEB_VERSION_UPSTREAM)" >&2; exit 1; }
 
 # Every part a missing build dependency would leave out without a word (meson's "auto") is asked for:
-# without systemd-dev, for one, the session target would only be gone.
+# without systemd-dev, for one, the session target would only be gone. SVG (librsvg) cannot be asked for:
+# meson.build takes it as optional whatever the option says. The package test sees it missing (+rsvg).
 override_dh_auto_configure:
 	dh_auto_configure -- -Dman-pages=enabled -Dxwayland=enabled -Dlabnag=enabled -Dnls=enabled \
 		-Dsystemd-session=enabled
