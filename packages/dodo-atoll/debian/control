@@ -1,0 +1,48 @@
+Source: dodo-atoll
+Section: x11
+Priority: optional
+Maintainer: dmitrax <4255553+dmitrax@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13),
+               cmake,
+               gettext,
+               libcairo2-dev,
+               libdrm-dev,
+               libglib2.0-dev,
+               libinput-dev (>= 1.26),
+               liblzma-dev,
+               libpango1.0-dev,
+               libpng-dev,
+               librsvg2-dev,
+               libscenefx-0.5-dev,
+               libsfdo-dev,
+               libwlroots-0.20-dev (>= 0.20.1),
+               libxkbcommon-dev,
+               libxml2-dev,
+               meson (>= 0.59),
+               pkgconf,
+               scdoc,
+               systemd-dev,
+               wayland-protocols (>= 1.39),
+               xwayland
+Standards-Version: 4.7.2
+Homepage: https://github.com/dodotux/atoll
+Vcs-Browser: https://github.com/dodotux/dodotux/tree/main/packages/dodo-atoll
+Vcs-Git: https://github.com/dodotux/dodotux.git
+Rules-Requires-Root: no
+
+Package: dodo-atoll
+Architecture: any
+Depends: ${misc:Depends}, ${shlibs:Depends}
+Recommends: adwaita-icon-theme, xwayland
+Suggests: foot | x-terminal-emulator, swaybg, xdg-desktop-portal-wlr
+Description: Wayland compositor for classic, floating windows
+ Atoll is the compositor of the Dodotux desktop, and it also runs without
+ the rest of it. Windows float: they are dragged with the mouse, stacked
+ and snapped to edges, corners and regions.
+ .
+ Each monitor can have workspaces of its own, with an overview of them as
+ thumbnails; windows have rounded corners and soft shadows, and remember
+ their size on each monitor. It draws with GLES2.
+ .
+ Atoll is a fork of labwc and reads configuration of the same format, from
+ its own directory. It installs beside the labwc package.

@@ -1,0 +1,22 @@
+#!/usr/bin/make -f
+include /usr/share/dpkg/pkg-info.mk
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+
+%:
+	dh $@
+
+# The version is Atoll's own, in meson.build; the changelog must name the same one, or the package
+# would carry another version than atoll --version says.
+execute_before_dh_auto_configure:
+	v=$$(sed -n "/^project(/,/^)/s/^  version: '\([^']*\)',\$$/\1/p" meson.build); \
+	[ -n "$$v" ] && [ "$$v" = "$(DEB_VERSION_UPSTREAM)" ] || \
+		{ echo "meson.build has version '$$v', debian/changelog $(DEB_VERSION_UPSTREAM)" >&2; exit 1; }
+
+# Every part a missing build dependency would leave out without a word (meson's "auto") is asked for:
+# without systemd-dev, for one, the session target would only be gone.
+override_dh_auto_configure:
+	dh_auto_configure -- -Dman-pages=enabled -Dxwayland=enabled -Dlabnag=enabled -Dnls=enabled \
+		-Dsystemd-session=enabled
+
+override_dh_installchangelogs:
+	dh_installchangelogs NEWS.md

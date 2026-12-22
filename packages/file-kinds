@@ -44,6 +44,16 @@ packages/chamarel-theme/test-in-source                                          
 packages/chamarel-theme/test-with                                                       build
 packages/chamarel-theme/upstream                                                        build
 
+# dodo-atoll
+packages/dodo-atoll/debian/changelog                                                    packaging
+packages/dodo-atoll/debian/control                                                      packaging
+packages/dodo-atoll/debian/copyright                                                    packaging
+packages/dodo-atoll/debian/docs                                                         packaging
+packages/dodo-atoll/debian/rules                                                        packaging
+packages/dodo-atoll/debian/source/format                                                packaging
+packages/dodo-atoll/test.sh                                                             test
+packages/dodo-atoll/upstream                                                            build
+
 # dodo-keyboard
 packages/dodo-keyboard/NEWS                                                             data
 packages/dodo-keyboard/debian/changelog                                                 packaging
