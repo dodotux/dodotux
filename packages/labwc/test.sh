@@ -2,7 +2,7 @@
 # Copyright (C) 2026 The Dodotux authors
 # shellcheck shell=sh
 #
-# Test of our Labwc patches (labwc/patches/0001-0010). Run by packages/build.sh inside the
+# Test of our Labwc patches (labwc/patches/0001-0011). Run by packages/build.sh inside the
 # install-test container, after our labwc is installed.
 #   1. labwc links libscenefx-0.5, ahead of wlroots (they export the same wlr_scene_* symbols).
 #   2. With /dev/udmabuf: labwc starts headless on software GLES2 (Mesa llvmpipe) with two foot
@@ -20,7 +20,8 @@
 #        back (0007);
 #      - keyboard.sh checks the keyboard layout protocol, SetKeyboardLayout and <layoutOnLock>
 #        (0008), and that a lock takes the keyboard from the window under the overview (0006), a
-#        launcher and an open context menu (0010);
+#        launcher and an open context menu (0010) and outlives a lock surface gone with its first frame
+#        (0011);
 #      - pipemenu.sh checks that a root pipe menu that fails gives the input back (0009).
 #      Without the device this part is skipped, and says so; in CI that fails the run (exit 2).
 #   Screenshots go to /test-out when packages/build.sh provides it (build/labwc/test/, also in the

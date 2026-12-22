@@ -16,6 +16,7 @@ Our patches on top of Labwc releases, one file per patch, each with a DEP-3 head
 | `0008-keyboard-layout-protocol.patch` | a private protocol, `dodo_keyboard_layout_v1`, for a panel to show and switch the keyboard layout; `SetKeyboardLayout to="N|next|prev|last"`; `<layoutOnLock>` |
 | `0009-pipe-menu-failure-gives-input-back.patch` | a root pipe menu that fails (no answer, no menu or no items in it, no program) gives the input back instead of keeping it for a menu that is not shown |
 | `0010-lock-takes-the-keyboard.patch` | a session lock takes the keyboard from a launcher that has it exclusively and from an open context menu, at once instead of when the lock screen shows its surface |
+| `0011-lock-surface-gone-with-its-first-frame.patch` | a lock surface that goes away, or an unlock, right with the surface's first frame no longer crashes labwc |
 
 Upstream Labwc declined SceneFX (labwc/labwc pull request 3751), so the stack is carried here.
 
@@ -95,6 +96,11 @@ layer surface with exclusive keyboard interactivity (a launcher) and a popup wit
 menu of a program) kept it: they got what was typed until the lock screen showed its surface, or for
 as long as it did not. The lock now takes the keyboard from both; the context menu closes, and so does
 a launcher that closes when it loses the focus, as fuzzel does.
+
+**A lock surface gone with its first frame (0011).** labwc gives a lock surface the focus a moment after
+it shows, and did so even when the surface was gone by then: a lock client that destroyed it, unlocked or
+was disconnected right with the first frame crashed labwc, and the session with it. The delayed step is now
+cancelled.
 
 **GLES2 is required.** The SceneFX renderer is GLES2 only: a patched Labwc does not start with the
 pixman renderer. Software GLES2 (Mesa llvmpipe) works, which is how `packages/labwc/test.sh`
