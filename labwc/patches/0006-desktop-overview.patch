@@ -34,7 +34,8 @@ Description: A desktop overview, as Mission Control on macOS
  .
  A lock closes the overview before it takes the focus from the windows: the
  overview gives the focus back when it closes, and closed later it handed
- the keyboard to the window under the lock.
+ the keyboard to the window under the lock. labwc's exit closes it before
+ the cursor is freed, which closing it reads.
  .
  Known limits: thumbnails are taken when the overview opens and do not
  follow the windows; a rotated output gets empty tiles, as it gets no
@@ -1367,6 +1368,27 @@ index 38cd617..37075a0 100644
  		output_update_for_layout_change();
  		seat_output_layout_changed(&server.seat);
  	}
+diff --git a/src/server.c b/src/server.c
+index 11780fb..6e97cb5 100644
+--- a/src/server.c
++++ b/src/server.c
+@@ -61,6 +61,7 @@
+ #include "config/session.h"
+ #include "decorations.h"
+ #include "desktop-entry.h"
++#include "desktop-overview.h"
+ #include "idle.h"
+ #include "input/keyboard.h"
+ #include "labwc.h"
+@@ -899,6 +900,8 @@ server_finish(void)
+ 	wl_display_destroy_clients(server.wl_display);
+ 
+ 	nag_finish();
++	/* It uses the cursor when it closes, and seat_finish() frees that */
++	desktop_overview_close(/*animate*/ false);
+ 	seat_finish();
+ 	output_finish();
+ 	xdg_shell_finish();
 diff --git a/src/session-lock.c b/src/session-lock.c
 index 21d3e3d..8322ebf 100644
 --- a/src/session-lock.c

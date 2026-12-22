@@ -1008,18 +1008,18 @@ index 9cbaae5..0c012c3 100644
  		switch (input->wlr_input_device->type) {
  		case WLR_INPUT_DEVICE_KEYBOARD:
 diff --git a/src/server.c b/src/server.c
-index 11780fb..a1ff119 100644
+index 6e97cb5..27b8c60 100644
 --- a/src/server.c
 +++ b/src/server.c
-@@ -63,6 +63,7 @@
- #include "desktop-entry.h"
+@@ -64,6 +64,7 @@
+ #include "desktop-overview.h"
  #include "idle.h"
  #include "input/keyboard.h"
 +#include "keyboard-layout.h"
  #include "labwc.h"
  #include "layers.h"
  #include "magnifier.h"
-@@ -808,6 +809,7 @@ server_init(void)
+@@ -809,6 +810,7 @@ server_init(void)
  	wlr_alpha_modifier_v1_create(server.wl_display);
  
  	session_lock_init();
