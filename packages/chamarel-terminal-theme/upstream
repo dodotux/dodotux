@@ -2,5 +2,5 @@
 # sha256, fetched and checked by packages/build.sh before the build. The same file as
 # packages/chamarel-theme/upstream (tools/check-chamarel.sh); tools/chamarel-bump.sh brings a new
 # release into both.
-url https://github.com/dodotux/chamarel/releases/download/v0.6.2/chamarel-0.6.2.tar.gz
-sha256 d0ae0ffc9ab91dab7a2759d177d60da247dcb618864099cf5def484668c426c5
+url https://github.com/dodotux/chamarel/releases/download/v0.6.3/chamarel-0.6.3.tar.gz
+sha256 58cec3b76d275c7a0e7a153cd6692929e514eacc68b2a94408d52c37de4cc390
