@@ -37,9 +37,8 @@ Recommends: adwaita-icon-theme, xwayland
 Suggests: foot | x-terminal-emulator, swaybg, xdg-desktop-portal-wlr
 Description: Wayland compositor for classic, floating windows
  Atoll is the compositor made for the Dodotux desktop, and it runs without
- the rest of it. The Dodotux session does not use it yet. Windows float:
- they are dragged with the mouse, stacked and snapped to edges, corners
- and regions.
+ the rest of it. Windows float: they are dragged with the mouse, stacked
+ and snapped to edges, corners and regions.
  .
  Each monitor can have workspaces of its own, with an overview of them as
  thumbnails; windows have rounded corners, can have soft shadows, and

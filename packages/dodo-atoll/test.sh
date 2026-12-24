@@ -81,14 +81,6 @@ apt-get install -y -qq --no-install-recommends binutils file libgl1-mesa-dri lib
 dpkg-deb -x "$deb" "$tmp/root" || die "could not unpack $deb"
 rm -r "$tmp/root/usr/share/doc/dodo-atoll" || die "$deb has no documents of its own"
 find "$tmp/root/usr/share" -name '*.gz' -exec gzip -d {} + || die "could not unpack the compressed files of $deb"
-# Until the next release of Atoll: names.sh allows the name of a source file in the strings of atoll-nag, as
-# a build outside the source directory writes it; debhelper builds inside, which writes it one shorter.
-! grep -q -e '[^.]\.\./clients/labnag\.c' "$tmp/src/tests/names.sh" ||
-	die "tests/names.sh of the release allows debhelper's name by itself: drop the change made here"
-sed -i 's|-e \.\./\.\./src/clients/labnag\.c |&-e ../clients/labnag.c |' "$tmp/src/tests/names.sh" ||
-	die "could not change tests/names.sh"
-[ "$(grep -c -e ' -e \.\./clients/labnag\.c ' "$tmp/src/tests/names.sh")" = 1 ] ||
-	die "tests/names.sh of the release did not take the change it needs: look at it again"
 ATOLL_ROOT="$tmp/root" ATOLL_COMMIT="$commit" sh "$tmp/src/tests/test.sh" && rc=0 || rc=$?
 case $rc in 0) ;; 1) result=1 ;; *) exit "$rc" ;; esac
 exit "$result"

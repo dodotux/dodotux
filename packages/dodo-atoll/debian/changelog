@@ -1,3 +1,15 @@
+dodo-atoll (0.2.0-1) unstable; urgency=medium
+
+  * Atoll 0.2.0: https://github.com/dodotux/atoll/releases/tag/v0.2.0
+    - A popup that an X11 program shows by itself, such as the note of a new
+      message in a Zoom call, no longer takes the keyboard from the window
+      in use, and the window switcher leaves it out unless a window rule
+      asks for it (skipWindowSwitcher="no").
+  * The test runs the release's names.sh as it is: 0.2.0 allows the name
+    that a build by debhelper writes.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Thu, 24 Dec 2026 17:51:51 +0400
+
 dodo-atoll (0.1.0-1) unstable; urgency=medium
 
   * Atoll 0.1.0, the first release:
