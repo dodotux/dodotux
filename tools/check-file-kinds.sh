@@ -9,7 +9,9 @@
 # list's diff. Kinds: settings, config <program that reads it>, data, code, test, build, packaging;
 # a file a standard defines and many programs read names the standard (os-release).
 # Refused: a file no line names, a file two lines name, a line that names no file, and a config line
-# whose program is ours - except the one format of our own still read, dodo-session's session.conf.
+# whose program is ours - except the one format of our own still read, dodo-session's session.conf,
+# and the three files Atoll, our compositor, reads in labwc's formats (rc.xml, menu.xml, environment),
+# from dodo-session's layer alone.
 #
 # Both the list and the file names come from the tree the index would commit (git write-tree, so
 # GIT_INDEX_FILE is honoured and a file added with `git add -N` is not in it); in CI the index is the
@@ -81,10 +83,18 @@ while IFS= read -r line || [ -n "$line" ]; do
 	config)
 		[ "$#" = 3 ] || die "$list line $n: config takes one program: '$line'"
 		case $3 in *[!a-z0-9.+-]*) die "$list line $n: a program is a lower-case command name: '$3'" ;; esac
-		if ours "$3" && ! { [ "$1" = packages/dodo-session/etc/session.conf ] && [ "$3" = dodo-session ]; }; then
-			echo "$list:$n: a configuration format of our own ($3): settings go to GSettings (docs/settings.md)"
-			found=1
-		fi
+		case "$1 $3" in
+		"packages/dodo-session/etc/session.conf dodo-session") ;;
+		"packages/dodo-session/xdg/atoll/rc.xml atoll") ;;
+		"packages/dodo-session/xdg/atoll/menu.xml atoll") ;;
+		"packages/dodo-session/xdg/atoll/environment atoll") ;;
+		*)
+			if ours "$3"; then
+				echo "$list:$n: a configuration format of our own ($3): settings go to GSettings (docs/settings.md)"
+				found=1
+			fi
+			;;
+		esac
 		;;
 	*) die "$list line $n: unknown kind '$2': '$line'" ;;
 	esac

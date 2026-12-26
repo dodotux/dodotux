@@ -11,6 +11,7 @@
 # read names the standard (os-release). Whether a file has the right kind is for review.
 # The one configuration format of our own still read is dodo-session's session.conf, until the
 # settings window moves it into a schema (docs/settings.md, "Today").
+# Atoll's three files in dodo-session's layer are in the formats it has from labwc (same place).
 
 # chamarel-icon-theme
 packages/chamarel-icon-theme/components                                                 build

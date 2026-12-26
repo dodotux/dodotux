@@ -66,9 +66,9 @@ programs read names the standard instead of one program: `os-release`.
 
 It covers `packages/dodo-*`, `packages/chamarel-*`, `packages/dodotux*` and `packages/libdodo*`,
 and refuses: a file no line names, a file two lines name, a line that names no file, and a `config`
-line whose program is ours. Whether a file has the right kind is for review: the list is kept by
-people. The check does not see what a program's code reads; a component that parses a file of its
-own breaks rule 2 all the same.
+line whose program is ours (the exceptions are under [Today](#today)). Whether a file has the right
+kind is for review: the list is kept by people. The check does not see what a program's code reads; a
+component that parses a file of its own breaks rule 2 all the same.
 
 ## Today
 
@@ -82,4 +82,6 @@ own breaks rule 2 all the same.
 - Its state is not yet under `dodo/<component>/`: `~/.local/state/dodo-session.log` and
   `~/.local/state/dodo/mc-skin`. It moves when `dodo-session` takes the layout of
   [components.md](components.md).
-- When the compositor becomes ours, `rc.xml` gets its program and its exception in the check.
+- Atoll, our compositor, reads the formats it has from labwc: `rc.xml`, `menu.xml` and `environment`
+  in `packages/dodo-session/xdg/atoll/`. The check lets these three through by their exact paths; a
+  fourth file for it, or one of them in another package, is refused.

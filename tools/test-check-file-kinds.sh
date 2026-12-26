@@ -173,6 +173,25 @@ fresh; base; put packages/dodo-session/etc/session.conf
 { base_kinds; echo "packages/dodo-session/etc/session.conf    config dodo-panel"; } | kinds
 check "another program of ours reading session.conf refused" 1 "a configuration format of our own (dodo-panel)"
 
+# Atoll reads labwc's formats: three files of one layer, by their exact paths.
+for f in rc.xml menu.xml environment; do
+	fresh; base; put "packages/dodo-session/xdg/atoll/$f"
+	{ base_kinds; echo "packages/dodo-session/xdg/atoll/$f    config atoll"; } | kinds
+	check "$f of the session's layer read by atoll goes through" 0 "5 files, 5 lines"
+done
+
+fresh; base; put packages/dodo-session/xdg/atoll/themerc-override
+{ base_kinds; echo "packages/dodo-session/xdg/atoll/themerc-override    config atoll"; } | kinds
+check "a fourth file read by atoll refused" 1 "a configuration format of our own (atoll)"
+
+fresh; base; put packages/dodo-a/xdg/atoll/rc.xml
+{ base_kinds; echo "packages/dodo-a/xdg/atoll/rc.xml    config atoll"; } | kinds
+check "an rc.xml of atoll in another package refused" 1 "a configuration format of our own (atoll)"
+
+fresh; base; put packages/dodo-session/xdg/atoll/rc.xml
+{ base_kinds; echo "packages/dodo-session/xdg/atoll/rc.xml    config dodo-panel"; } | kinds
+check "another program of ours reading atoll's rc.xml refused" 1 "a configuration format of our own (dodo-panel)"
+
 fresh; base; base_kinds | kinds
 cd packages/dodo-a
 check "run from a subdirectory, the whole index is judged" 0 "4 files, 4 lines"
