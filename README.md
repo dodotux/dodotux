@@ -5,9 +5,10 @@ first, floating windows, with the calm polish of a modern desktop: rounded windo
 a little motion. Dodo for short; the mascot is the dodo, a bird that lived only on Mauritius.
 
 Dodotux is built and supported on Debian (Forky now, Stable once Forky is released) and stays
-portable for other distributions to package. Labwc with our patches,
-xfce4-panel and xfdesktop with our patches, and our own packages on top. **Dodotux Nest** is the
-whole system: Debian with the desktop, our package archive, a login screen and its defaults.
+portable for other distributions to package. Our compositor [Atoll](https://github.com/dodotux/atoll)
+(a fork of labwc), xfce4-panel and xfdesktop with our patches, and our own packages on top.
+**Dodotux Nest** is the whole system: Debian with the desktop, our package archive, a login screen
+and its defaults.
 
 > Dodotux is not affiliated with Debian. Debian is a registered trademark owned by
 > Software in the Public Interest, Inc.

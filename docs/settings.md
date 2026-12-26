@@ -13,8 +13,9 @@ format of their own.
    (`brand/chamarel/palette.json`, a copy of its release), read while packages are built, never at run
    time. The layout of monitors belongs to the compositor.
 2. **No configuration file of its own.** A component of ours reads its settings from GSettings and
-   from no file of its own. One exception: the compositor's `rc.xml`, inherited from Labwc, a layer
-   for those who know it, where the user's file wins over ours.
+   from no file of its own. One exception: the compositor's `rc.xml`, `menu.xml` and `environment`,
+   whose formats Atoll has from labwc, a layer for those who know it, where the user's files win over
+   ours.
 3. **Foreign programs read files at their own paths.** A default that no setting changes ships as a
    file of the package at the path the program reads; for a program that reads `XDG_CONFIG_DIRS`,
    under `/usr/share/dodo/xdg/`, a layer below the user's own. What follows from a setting goes into
