@@ -70,10 +70,10 @@ Suggests: glow,
  herdr,
  lazygit,
 Description: classic desktop on Wayland, the Dodotux desktop as a whole
- Dodotux is a classic desktop on Wayland: labwc with desktops of their own
- on every monitor, xfce4-panel panels with the windows of each monitor, a
- menu, desktop icons, the Chamarel look, and everything done with the
- mouse.
+ Dodotux is a classic desktop on Wayland: the Atoll compositor with
+ desktops of their own on every monitor, xfce4-panel panels with the
+ windows of each monitor, a menu, desktop icons, the Chamarel look, and
+ everything done with the mouse.
  .
  This metapackage installs the session (dodo-session, which brings the
  authentication agent) and what a desktop needs around it: sound

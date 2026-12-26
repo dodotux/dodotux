@@ -1,3 +1,10 @@
+dodo-theme (0.11.2) unstable; urgency=medium
+
+  * Recommends dodo-atoll, the compositor the Dodo session runs now, or
+    labwc, which draws the same window theme.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sat, 26 Dec 2026 13:09:24 +0400
+
 dodo-theme (0.11.1) unstable; urgency=medium
 
   * The Waybar stylesheet is gone, and Waybar from Recommends: the Dodo

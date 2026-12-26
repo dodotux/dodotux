@@ -17,10 +17,10 @@ Depends: ${misc:Depends}, chamarel-gtk-theme, chamarel-labwc-theme, chamarel-ter
 # xfce4-terminal colours nor find starship's prompt where it is now. (The lock screen picture moved to
 # /usr/share/dodo/lock in 0.6.1, for sessions older than 0.11.0.)
 Breaks: dodo-session (<< 0.19.0)
-Recommends: labwc
+Recommends: dodo-atoll | labwc
 Description: Dodo look: the Chamarel style, wallpaper, marks and terminal defaults
  What makes the Dodo desktop look like itself: it brings the Chamarel
- style (GTK, labwc and terminal themes) and the Bibata cursors, and ships
+ style (GTK, window and terminal themes) and the Bibata cursors, and ships
  the lagoon wallpaper (and a blurred copy for the lock screen), the Dodo
  marks used by the panel and the font and size of xfce4-terminal.
  .
