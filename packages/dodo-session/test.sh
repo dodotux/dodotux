@@ -10,8 +10,9 @@
 #     not on labwc. Without /dev/udmabuf Atoll cannot draw: the test ends before the session and says
 #     so; in CI that fails the run (exit 2);
 #   - the session and what it starts are called Dodotux (XDG_CURRENT_DESKTOP), the login screen gives
-#     the same name, and xdg-desktop-portal finds dodotux-portals.conf by it: each interface a program
-#     needs goes to a portal that is installed and has it, Inhibit to none;
+#     the same name, and xdg-desktop-portal, run under it, takes dodotux-portals.conf: as it reads the
+#     file, each interface a program needs goes to a portal that is installed and has it, Inhibit to
+#     none;
 #   - "power logout" ends the session, cleanly;
 #   - the login-time files are valid: the xfdesktop wallpaper defaults (XML, one entry per output);
 #     the panel layout is valid XML, gives the primary (primary= in session.conf, a list with a
@@ -724,17 +725,29 @@ same "power logout ends the session" "$([ -e "$run/still-running" ] && echo "sti
 same "what the session starts is told the desktop is Dodotux" "$(cat "$run/desktop")" Dodotux
 name=$(sed -n 's/^DesktopNames=//p' /usr/share/wayland-sessions/dodo.desktop)
 same "the login screen gives the desktop the same name" "$name" "$(cat "$run/desktop")"
-# What each portal serves: portals.conf(5). The three portals are installed only now, so the session
-# above ran without them.
+# What each portal serves: portals.conf(5), as xdg-desktop-portal itself reads our file under the
+# session's name (it logs the file it took and what it gives to whom; it logs nothing of a file it
+# cannot use). The three portals are installed only now, so the session above ran without them.
 apt-get install -y -qq --no-install-recommends xdg-desktop-portal-gtk xdg-desktop-portal-wlr gnome-keyring >/dev/null
 portals=/usr/share/xdg-desktop-portal
-conf=$portals/$(printf '%s' "$(cat "$run/desktop")" | tr '[:upper:]' '[:lower:]')-portals.conf
-same "xdg-desktop-portal finds our file by the desktop's name" \
-	"$(dpkg-query -S "$conf" 2>/dev/null)" "dodo-session: $portals/dodotux-portals.conf"
-# <interface>: the portal the file gives it, or its default.
+mkdir -p "$run/portal/xdg" && chmod 700 "$run/portal/xdg"
+env -i PATH=/usr/bin:/bin HOME="$run/portal" XDG_RUNTIME_DIR="$run/portal/xdg" XDG_CURRENT_DESKTOP="$(cat "$run/desktop")" \
+	timeout 30 dbus-run-session -- /usr/libexec/xdg-desktop-portal -v > "$run/portal.log" 2>&1 &
+portal=$!
+took="XDP: Using portal configuration file '\(.*\)' for desktop .*"
+i=0
+while [ $i -lt 80 ] && kill -0 $portal 2>/dev/null && ! grep -q "^$took\$" "$run/portal.log"; do
+	sleep 0.25; i=$((i + 1))
+done
+kill $portal 2>/dev/null || true
+wait $portal || true
+same "xdg-desktop-portal takes our file, by the desktop's name" \
+	"$(sed -n "s/^$took\$/\1/p" "$run/portal.log" | sort -u)" "$portals/dodotux-portals.conf"
+# <interface>: the portal xdg-desktop-portal read for it, or for the default.
+read_for() { sed -n "s/^XDP: Preferred portals for interface '$1': //p" "$run/portal.log" | sort -u; }
 given() {
-	v=$(sed -n "s/^org\.freedesktop\.impl\.portal\.$1=//p" "$conf")
-	[ -n "$v" ] || v=$(sed -n 's/^default=//p' "$conf")
+	v=$(read_for "org\.freedesktop\.impl\.portal\.$1")
+	[ -n "$v" ] || v=$(read_for default)
 	printf '%s\n' "$v"
 }
 for want in FileChooser:gtk Settings:gtk ScreenCast:wlr Screenshot:wlr Secret:gnome-keyring; do

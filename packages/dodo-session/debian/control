@@ -72,10 +72,10 @@ Description: Dodo Desktop session: Atoll, xfce4-panel and xfdesktop defaults
  panel on the primary monitor (applications, places, a screenshot button,
  tray, keyboard layout, sound and clock) and a bottom panel on every
  monitor (show desktop, the windows and desktops of that monitor, and a
- clock on every monitor but the primary), desktop icons and wallpaper from xfdesktop, a lock
- screen (gtklock) before sleep and on Super+L, the polkit authentication
- agent (lxpolkit), and systemd user units that start and stop them with
- the session.
+ clock on every monitor but the primary), desktop icons and wallpaper from
+ xfdesktop, a lock screen (gtklock) before sleep and on Super+L, the
+ polkit authentication agent (lxpolkit), and systemd user units that start
+ and stop them with the session.
  .
  Defaults live in /usr/share/dodo/xdg and are found through
  XDG_CONFIG_DIRS, so apt upgrades them and a user's own ~/.config always

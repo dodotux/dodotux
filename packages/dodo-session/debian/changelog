@@ -3,9 +3,14 @@ dodo-session (0.20.0) unstable; urgency=medium
   * The session runs Atoll, our compositor, in place of labwc: it depends on
     dodo-atoll (>= 0.2.0), not on labwc, and its defaults are in
     /usr/share/dodo/xdg/atoll. A user's own files move by hand, before the
-    next login: mv ~/.config/labwc ~/.config/atoll (an rc.xml with the
-    labwc_config root is read as it is). "Log out" in the menu of a session
-    started before the upgrade does nothing; "Reboot" does.
+    next login: mv ~/.config/labwc ~/.config/atoll. An rc.xml with the root
+    labwc_config is read as it is; labwc reads no atoll_config, so leave the
+    root alone while you may want to go back.
+  * Restart the computer after this upgrade. Until then the session that
+    runs is still labwc's, without its defaults on disk: "Reload settings"
+    in the desktop menu would take its keys and menus away, and "Log Out" in
+    the Applications menu does nothing ("Restart" there works, and so does
+    "Log out" in the desktop menu).
   * The desktop is called Dodotux (XDG_CURRENT_DESKTOP), where it was
     labwc:wlroots, from the login screen or started by hand.
   * dodotux-portals.conf says which portal serves what: the GTK one, but
@@ -15,7 +20,7 @@ dodo-session (0.20.0) unstable; urgency=medium
   * The description names the screenshot button, "show desktop" and the
     clock of the second monitor.
 
- -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sat, 26 Dec 2026 13:09:24 +0400
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sat, 26 Dec 2026 13:53:46 +0400
 
 dodo-session (0.19.1) unstable; urgency=medium
 
