@@ -2,4 +2,4 @@
 # Copyright (C) 2026 The Dodotux authors
 # Our packages installed alongside dodo-keyboard in the package test: the compositor that offers
 # the protocol.
-labwc
+dodo-atoll

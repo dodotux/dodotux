@@ -8,8 +8,8 @@
  *                              index, mark (current, previous or -), label, code, variant, name
  *   dodo-keyboard set N        switch to layout N
  *   dodo-keyboard last|next|prev
- *   dodo-keyboard menu         a labwc pipe menu of the layouts; when they cannot be read, a menu
- *                              that says so, as labwc shows nothing for an answer with no menu
+ *   dodo-keyboard menu         a pipe menu of the layouts for Atoll; when they cannot be read, a
+ *                              menu that says so, as Atoll shows nothing for an answer with no menu
  *
  * A switch prints the line of the layout in use after it, as the compositor tells it.
  * Exit status: 0 done; 1 set N not done as asked: there is no layout N, the compositor did not

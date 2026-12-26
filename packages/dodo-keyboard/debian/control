@@ -26,13 +26,15 @@ Depends: ${misc:Depends},
 Enhances: xfce4-panel
 Description: keyboard layout indicator and command for Dodotux
  Shows and switches the keyboard layout of a compositor that offers the
- dodo_keyboard_layout_v1 protocol, such as the Dodotux build of labwc:
+ dodo_keyboard_layout_v1 protocol, such as Atoll, the compositor of
+ Dodotux:
  .
   * an xfce4-panel plugin: the layout in use as a key, filled while Caps
     Lock is on; a click goes back to the previous layout, a right click
     lists them all;
   * the dodo-keyboard command: lists the layouts, switches to one, to the
-    previous, the next or the last one, and writes a labwc pipe menu.
+    previous, the next or the last one, and writes a pipe menu for Atoll
+    (or labwc).
  .
  With another compositor the plugin stays hidden and the command says the
  protocol is missing.

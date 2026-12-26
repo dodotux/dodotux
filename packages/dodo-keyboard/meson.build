@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 The Dodotux authors
 project('dodo-keyboard', 'c',
-  version: '0.1.2',
+  version: '0.1.3',
   license: 'GPL-2.0-or-later',
   meson_version: '>= 1.0',
   default_options: ['c_std=gnu11', 'warning_level=2'])
@@ -13,7 +13,7 @@ glib = dependency('glib-2.0', version: '>= 2.74')
 wayland_client = dependency('wayland-client', version: '>= 1.23')
 scanner = find_program(dependency('wayland-scanner', native: true).get_variable('wayland_scanner'))
 
-# The protocol: a copy of the file the compositor's patch adds (Dodotux's labwc, patch 0008)
+# The protocol: a copy of the compositor's file (Atoll, protocols/)
 protocol = files('protocol/dodo-keyboard-layout-v1.xml')
 protocol_code = custom_target('protocol-code',
   input: protocol, output: 'dodo-keyboard-layout-v1-protocol.c',

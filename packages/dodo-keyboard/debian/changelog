@@ -1,3 +1,11 @@
+dodo-keyboard (0.1.3-1) unstable; urgency=medium
+
+  * New upstream release: dodo-keyboard 0.1.3. Tested on Atoll, the
+    compositor the session runs now; the command and the plugin are
+    unchanged.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sat, 26 Dec 2026 13:09:24 +0400
+
 dodo-keyboard (0.1.2-1) unstable; urgency=medium
 
   * New upstream release: dodo-keyboard 0.1.2. The test follows labwc

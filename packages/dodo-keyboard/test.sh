@@ -3,7 +3,7 @@
 # shellcheck shell=sh
 #
 # Test of dodo-keyboard against the compositor: run by packages/build.sh in the install-test
-# container after dodo-keyboard and our labwc (test-with) are installed. meson test, run by the
+# container after dodo-keyboard and dodo-atoll (test-with) are installed. meson test, run by the
 # build, already checks the core and the command against a stand-in server; this checks them on
 # the real thing, headless, software GLES2, layouts us,ru,ua.
 #   with      the command lists the layouts and switches them; the plugin in xfce4-panel shows the
@@ -11,40 +11,29 @@
 #             right-click list, and follows a new keymap;
 #   without   <privilegedInterfaces> hides the protocol: the command says so (exit 2), its pipe menu
 #             says the layouts are not available, the plugin stays hidden.
-# First, the copy of the protocol this package was built with is the file patch 0008 adds to the
-# labwc it is tested with (its source package, from build/labwc).
-# Headless labwc has no physical keyboard, so Caps Lock never changes here (the VM stand checks it).
+# First, the copy of the protocol this package was built with is the file in the source of the Atoll
+# it is tested with (its source package, from build/dodo-atoll).
+# Headless Atoll has no physical keyboard, so Caps Lock never changes here (the VM stand checks it).
 # The plugin logs what it shows (G_MESSAGES_DEBUG=dodo-keyboard). Exit 0 when every check passes.
 export DEBIAN_FRONTEND=noninteractive
-apt-get install -y -qq --no-install-recommends xz-utils >/dev/null
 copy=0
-set -- /sibs/labwc/labwc_*.debian.tar.xz
-if [ ! -f "$1" ]; then
-	echo "FAIL the protocol copy is the one labwc was built with: no source package of labwc in /sibs/labwc"
-	copy=1
+name="the protocol copy is the one Atoll was built with"
+bad() { echo "FAIL $name: $1"; copy=1; }
+set -- /sibs/dodo-atoll/dodo-atoll_*.orig.tar.gz
+if [ ! -f "$1" ] || [ "$#" != 1 ]; then
+	bad "not one source of Atoll in /sibs/dodo-atoll, but: $*"
 else
 	tmp=$(mktemp -d)
-	if ! tar -xJf "$1" -C "$tmp" --wildcards 'debian/patches/0008-*'; then
-		echo "FAIL the protocol copy is the one labwc was built with: could not read patch 0008 from $1"
-		copy=1
+	if ! tar -xzf "$1" -C "$tmp" --strip-components=1 --wildcards '*/protocols/dodo-keyboard-layout-v1.xml'; then
+		bad "$1 holds no protocols/dodo-keyboard-layout-v1.xml"
+	elif cmp -s "$tmp/protocols/dodo-keyboard-layout-v1.xml" "$(dirname "$0")/protocol/dodo-keyboard-layout-v1.xml"; then
+		echo "ok   $name"
 	else
-		awk '/^\+\+\+ b\/protocols\/dodo-keyboard-layout-v1\.xml$/ { take = 1; next }
-			take && /^@@/ { next }
-			take && /^\+/ { print substr($0, 2); next }
-			take { exit }' "$tmp"/debian/patches/0008-*.patch > "$tmp/built.xml"
-		if [ ! -s "$tmp/built.xml" ]; then
-			echo "FAIL the protocol copy is the one labwc was built with: patch 0008 adds no protocols/dodo-keyboard-layout-v1.xml"
-			copy=1
-		elif cmp -s "$tmp/built.xml" "$(dirname "$0")/protocol/dodo-keyboard-layout-v1.xml"; then
-			echo "ok   the protocol copy is the one labwc was built with"
-		else
-			echo "FAIL the protocol copy is the one labwc was built with: it differs from the file in patch 0008"
-			copy=1
-		fi
+		bad "it differs from the file in $1"
 	fi
 fi
 # On a developer's machine a missing device skips the run; in CI it could not check: exit 2
-# (docs/shell.md 35), as for labwc's own test.
+# (docs/shell.md 35), as for Atoll's own test.
 if [ ! -e /dev/udmabuf ]; then
 	if [ "${CI:-}" = true ]; then
 		echo "headless run not possible: no /dev/udmabuf in this container, and CI must run it" >&2
@@ -112,12 +101,12 @@ if [ "$MODE" = without ]; then
 		"$(dodo-keyboard menu 2>/dev/null | grep -c '<separator label="Keyboard layouts are not available"/>')"
 	check "without the protocol: the plugin is hidden, never shown" "1 0" \
 		"$(grep -c 'dodo-keyboard-DEBUG.*hidden' "$RUN/panel.log") $(grep -c 'shown' "$RUN/panel.log")"
-	echo DONE; labwc --exit; exit
+	echo DONE; atoll --exit; exit
 fi
 
 wait_log "shown EN"
 check "plugin: the layout in use" "1" "$(logged 'shown EN')"
-check "get: the layouts of labwc, the next one marked as the one last goes to" "0	current	EN	us		English (US)|1	previous	RU	ru		Russian|2	-	UA	ua		Ukrainian" \
+check "get: the layouts of Atoll, the next one marked as the one last goes to" "0	current	EN	us		English (US)|1	previous	RU	ru		Russian|2	-	UA	ua		Ukrainian" \
 	"$(dodo-keyboard get | tr '\n' '|' | sed 's/|$//')"
 
 mark
@@ -153,11 +142,11 @@ dodo-keyboard set 0 > /dev/null
 wait_log "shown EN"
 mark
 printf 'XKB_DEFAULT_LAYOUT=ru,us\n' > "$RUN/config/environment"
-labwc --reconfigure
+atoll --reconfigure
 wait_log "shown RU"
 check "a new keymap: the plugin" "1" "$(logged 'shown RU')"
 echo DONE
-labwc --exit
+atoll --exit
 EOF
 
 result=$copy
@@ -168,17 +157,17 @@ for MODE in with without; do
 		# everything the panel and the test need, and not the protocol
 		without) privileged='<privilegedInterfaces><allow>zwlr_layer_shell_v1</allow><allow>zwlr_virtual_pointer_manager_v1</allow></privilegedInterfaces>' ;;
 	esac
-	printf '<?xml version="1.0"?>\n<labwc_config>%s</labwc_config>\n' "$privileged" > "$run/config/rc.xml"
+	printf '<?xml version="1.0"?>\n<atoll_config>%s</atoll_config>\n' "$privileged" > "$run/config/rc.xml"
 	rm -f "$run/out"
 	rc=0
-	MODE=$MODE timeout 180 dbus-run-session -- labwc -C "$run/config" -s "sh $run/scenario.sh" \
+	MODE=$MODE timeout 180 dbus-run-session -- atoll -C "$run/config" -s "sh $run/scenario.sh" \
 		> "$run/log" 2>&1 || rc=$?
 	echo "--- dodo-keyboard, $MODE"
 	cat "$run/out" 2>/dev/null
-	if [ -d /test-out ]; then cp "$run/log" "/test-out/labwc-$MODE.log"; cp "$run/panel.log" "/test-out/panel-$MODE.log" 2>/dev/null || true; fi
-	if [ "$rc" = 124 ]; then echo "dodo-keyboard test ($MODE): labwc ran past 180 s and was stopped"; fi
+	if [ -d /test-out ]; then cp "$run/log" "/test-out/atoll-$MODE.log"; cp "$run/panel.log" "/test-out/panel-$MODE.log" 2>/dev/null || true; fi
+	if [ "$rc" = 124 ]; then echo "dodo-keyboard test ($MODE): Atoll ran past 180 s and was stopped"; fi
 	if [ "$rc" != 0 ] || ! grep -q '^DONE' "$run/out" || grep -q '^FAIL' "$run/out"; then
-		echo "dodo-keyboard test failed ($MODE, labwc exit $rc); last lines of the panel's log:"
+		echo "dodo-keyboard test failed ($MODE, Atoll exit $rc); last lines of the panel's log:"
 		tail -n 20 "$run/panel.log"
 		result=1
 	fi
