@@ -380,24 +380,24 @@ check() {
 			if grep -qxF "$p $v" /tmp/ours; then echo "ours $p $v"; else echo "NOT OURS: $p $v"; bad=1; fi
 		done
 		# What check installs itself must have been compared: a check that compared nothing passes nothing.
-		for p in dodo-session dodo-theme labwc; do
+		for p in dodo-session dodo-theme dodo-atoll; do
 			grep -qx "$p" /tmp/checked || { echo "NOT CHECKED: $p, which check installs"; bad=1; }
 		done
 		[ "$bad" = 0 ]
-		echo "--- pin: a higher Debian labwc must not win, with or without APT::Default-Release"
-		ourv=$(dpkg-query -W -f="\${db:Status-Abbrev}\${Version}\n" labwc | sed -n "s/^ii.//p")
-		mkdir -p /tmp/deb/labwc/DEBIAN /tmp/fake && cd /tmp/fake
-		printf "Package: labwc\nVersion: 99:1-1\nArchitecture: %s\nMaintainer: test <t@t>\nDescription: higher Debian version\n" \
-			"$(dpkg --print-architecture)" >/tmp/deb/labwc/DEBIAN/control
-		dpkg-deb -b /tmp/deb/labwc labwc.deb >/dev/null
+		echo "--- pin: a higher Debian xfce4-panel must not win, with or without APT::Default-Release"
+		ourv=$(dpkg-query -W -f="\${db:Status-Abbrev}\${Version}\n" xfce4-panel | sed -n "s/^ii.//p")
+		mkdir -p /tmp/deb/xfce4-panel/DEBIAN /tmp/fake && cd /tmp/fake
+		printf "Package: xfce4-panel\nVersion: 99:1-1\nArchitecture: %s\nMaintainer: test <t@t>\nDescription: higher Debian version\n" \
+			"$(dpkg --print-architecture)" >/tmp/deb/xfce4-panel/DEBIAN/control
+		dpkg-deb -b /tmp/deb/xfce4-panel xfce4-panel.deb >/dev/null
 		apt-ftparchive packages . >Packages
 		apt-ftparchive -o APT::FTPArchive::Release::Origin=Debian -o APT::FTPArchive::Release::Suite=forky \
 			-o APT::FTPArchive::Release::Codename=forky release . >Release
 		echo "deb [trusted=yes] file:/tmp/fake ./" >/etc/apt/sources.list.d/fake-debian.list
 		apt-get update -qq
 		for opt in "" "-o APT::Default-Release=forky"; do
-			c=$(apt-cache $opt policy labwc | sed -n "s/^  Candidate: //p")
-			[ "$c" = "$ourv" ] || { echo "pin lost ($opt): candidate $c"; apt-cache $opt policy labwc; exit 1; }
+			c=$(apt-cache $opt policy xfce4-panel | sed -n "s/^  Candidate: //p")
+			[ "$c" = "$ourv" ] || { echo "pin lost ($opt): candidate $c"; apt-cache $opt policy xfce4-panel; exit 1; }
 			echo "pin holds ${opt:-(default)}: $c"
 		done
 		rm /etc/apt/sources.list.d/fake-debian.list

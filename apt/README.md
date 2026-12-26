@@ -36,8 +36,8 @@ otherwise replace them on upgrade. 995 is above the 990 that `APT::Default-Relea
 rebuild waits until we rebuild it on top of that update (the watch in
 [packages/README.md](../packages/README.md) finds it within a day and rebuilds it on `dev`; it reaches
 users with the next release); and `apt install -t <release>` no longer
-picks Debian's build of a package we also ship, so name it explicitly (`apt install labwc/unstable`
-or `labwc=<version>`). The pin names the host, so a mirror or a proxy that rewrites the URL is not
+picks Debian's build of a package we also ship, so name it explicitly (`apt install xfce4-panel/unstable`
+or `xfce4-panel=<version>`). The pin names the host, so a mirror or a proxy that rewrites the URL is not
 covered: a mirror will need its own pin line when there is one.
 
 ## The key

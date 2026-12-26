@@ -127,10 +127,11 @@ fixtures() {
 		repack "$deb" olddesk.deb "cp test.asc $k && sed -i s/^Package:.*/Package:\\ dodo-desktop/ t/DEBIAN/control"
 		rm -rf t'
 
-	# Stand-ins for our other packages: labwc for two architectures with a debug package beside it,
-	# a session that depends on it, an all-architecture package also left in the arm64 build, which
-	# names in Enhances a package of the archive that check does not install (dpkg then knows it, as
-	# "un" with no version: check must not take it for installed).
+	# Stand-ins for our other packages: dodo-atoll for two architectures with a debug package beside it,
+	# xfce4-panel, whose name Debian has too (the pin), a session that depends on both, an
+	# all-architecture package also left in the arm64 build, which names in Enhances a package of the
+	# archive that check does not install (dpkg then knows it, as "un" with no version: check must not
+	# take it for installed).
 	in_image '
 		mk() { # <name> <version> <arch> [depends] [another control line]
 			d=/w/pkgs/t; rm -rf $d; mkdir -p $d/DEBIAN /w/pkgs
@@ -138,9 +139,10 @@ fixtures() {
 			[ -z "${4:-}" ] || echo "Depends: $4" >>$d/DEBIAN/control
 			[ -z "${5:-}" ] || echo "$5" >>$d/DEBIAN/control
 			dpkg-deb --root-owner-group -b $d /w/pkgs/$1_$2_$3.deb >/dev/null; rm -rf $d; }
-		mk labwc 0.20.3-1+dodotux9 amd64; mk labwc 0.20.3-1+dodotux9 arm64
-		mk labwc-dbgsym 0.20.3-1+dodotux9 amd64
-		mk dodo-session 0.0.9 all labwc; mk dodo-theme 0.0.9 all "" "Enhances: dodo-extra"; mk dodo-extra 0.0.9 all'
+		mk dodo-atoll 0.0.9-1 amd64; mk dodo-atoll 0.0.9-1 arm64
+		mk dodo-atoll-dbgsym 0.0.9-1 amd64
+		mk xfce4-panel 4.20.9-2+dodotux3 amd64
+		mk dodo-session 0.0.9 all "dodo-atoll, xfce4-panel"; mk dodo-theme 0.0.9 all "" "Enhances: dodo-extra"; mk dodo-extra 0.0.9 all'
 
 	# What gh run download hands out: one directory per artifact, as CI names them.
 	art() { # <dir> <artifact name> <files...>
@@ -149,8 +151,9 @@ fixtures() {
 	# keyring with a package of an old name beside it, in a file named like another package.
 	for set in good lying oldname olddesk; do
 		a=$work/art-$set
-		art "$a" labwc-amd64 "$work"/pkgs/labwc_*_amd64.deb "$work"/pkgs/labwc-dbgsym_*.deb
-		art "$a" labwc-arm64 "$work"/pkgs/labwc_*_arm64.deb "$work"/pkgs/dodo-theme_*_all.deb
+		art "$a" dodo-atoll-amd64 "$work"/pkgs/dodo-atoll_*_amd64.deb "$work"/pkgs/dodo-atoll-dbgsym_*.deb
+		art "$a" dodo-atoll-arm64 "$work"/pkgs/dodo-atoll_*_arm64.deb "$work"/pkgs/dodo-theme_*_all.deb
+		art "$a" xfce4-panel-amd64 "$work"/pkgs/xfce4-panel_*_amd64.deb
 		art "$a" dodo-session-all "$work"/pkgs/dodo-session_*.deb
 		art "$a" dodo-theme-all "$work"/pkgs/dodo-theme_*.deb
 		art "$a" dodo-extra-all "$work"/pkgs/dodo-extra_*.deb
@@ -374,8 +377,9 @@ case_release() {
 	expect "build on an empty state, empty target" pass "next: apt/release.sh sign" "" rel a a build || return 1
 	expect "sign" pass "signed with" "" rel a a sign || return 1
 	expect "check" pass "checked; next" "" rel a a check || return 1
-	# It compared what it installed, our versions: the session, the theme and labwc they pull in.
-	for want in "ours dodo-session 0.0.9" "ours dodo-theme 0.0.9" "ours labwc 0.20.3-1+dodotux9"; do
+	# It compared what it installed, our versions: the session, the theme, and Atoll and the panel they pull in.
+	for want in "ours dodo-session 0.0.9" "ours dodo-theme 0.0.9" "ours dodo-atoll 0.0.9-1" \
+		"ours xfce4-panel 4.20.9-2+dodotux3" "pin holds (default): 4.20.9-2+dodotux3"; do
 		printf '%s\n' "$last" | grep -qxF "$want" && ok "check reports '$want'" || bad "check reports '$want'"
 	done
 	# A refused fetch (a typo in the run id, a red run) keeps what was signed and checked.
