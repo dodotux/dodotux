@@ -726,8 +726,9 @@ same "what the session starts is told the desktop is Dodotux" "$(cat "$run/deskt
 name=$(sed -n 's/^DesktopNames=//p' /usr/share/wayland-sessions/dodo.desktop)
 same "the login screen gives the desktop the same name" "$name" "$(cat "$run/desktop")"
 # What each portal serves: portals.conf(5), as xdg-desktop-portal itself reads our file under the
-# session's name (it logs the file it took and what it gives to whom; it logs nothing of a file it
-# cannot use). The three portals are installed only now, so the session above ran without them.
+# session's name (it logs the file it uses and what it gives to whom; it never says that it uses a
+# file it could not read). The three portals are installed only now, so the session above ran without
+# them.
 apt-get install -y -qq --no-install-recommends xdg-desktop-portal-gtk xdg-desktop-portal-wlr gnome-keyring >/dev/null
 portals=/usr/share/xdg-desktop-portal
 mkdir -p "$run/portal/xdg" && chmod 700 "$run/portal/xdg"

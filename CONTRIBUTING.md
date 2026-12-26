@@ -1,10 +1,11 @@
 # Contributing to Dodotux
 
 Dodotux is a classic desktop for Linux, built on Debian: our compositor Atoll (a fork of labwc, with
-rounded corners and soft shadows, later animations), xfce4-panel and xfdesktop with our patches, our
-own packages on top, and the brand. Dodotux Nest is the whole system: Debian with the desktop, our
-archive and its defaults. Atoll has a [repository of its own](https://github.com/dodotux/atoll);
-everything else lives in this one.
+rounded corners and soft shadows, later window animations), xfce4-panel and xfdesktop with our
+patches, our own packages on top, and the brand. Dodotux Nest is the whole system: Debian with the
+desktop, our archive and its defaults. [Atoll](https://github.com/dodotux/atoll) and
+[Chamarel](https://github.com/dodotux/chamarel), the visual style, have repositories of their own;
+this one takes their releases and holds what is in the table below.
 
 ## Layout
 
