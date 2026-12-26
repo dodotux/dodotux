@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 The Dodotux authors
 #
-# Dodo session environment, read by labwc (all layers, the user's ~/.config/labwc/environment
+# Dodo session environment, read by Atoll (all layers, the user's ~/.config/atoll/environment
 # last and winning). Language and keyboard layouts are the machine's, not set here.
 QT_QPA_PLATFORM=wayland;xcb
 ELECTRON_OZONE_PLATFORM_HINT=auto

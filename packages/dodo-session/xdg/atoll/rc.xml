@@ -3,11 +3,11 @@
   SPDX-License-Identifier: GPL-2.0-or-later
   Copyright (C) 2026 The Dodotux authors
 
-  Dodo defaults for labwc, read with merge-config: a user's ~/.config/labwc/rc.xml is read
+  Dodo defaults for Atoll, read with merge-config: a user's ~/.config/atoll/rc.xml is read
   after this file and wins element by element (a key bound there replaces the binding here, an
   empty keybind removes it). Monitor-specific settings come from session.conf, never from here.
 -->
-<labwc_config>
+<atoll_config>
   <core>
     <decoration>server</decoration>
     <gap>0</gap>
@@ -27,7 +27,7 @@
     <topMaximize>yes</topMaximize>
     <notifyClient>always</notifyClient>
   </snapping>
-  <!-- Zones, for dragging with Ctrl, Alt or Shift held. labwc picks the zone whose centre is
+  <!-- Zones, for dragging with Ctrl, Alt or Shift held. Atoll picks the zone whose centre is
        nearest the pointer, so across the middle of the monitor they run left third, left two
        thirds, centre, right two thirds, right third, and towards a corner its quarter. A middle
        third would share its centre with the centre zone and never be picked, so there is none. -->
@@ -53,24 +53,23 @@
   <windowSwitcher><osd show="yes" style="thumbnail" output="cursor"/></windowSwitcher>
   <!-- Every monitor has desktops of its own, named 1, 2, 3... The user adds and removes them, as
        on macOS: Super+= and Super+-, or Super+Right on the last desktop if it is not empty; empty
-       desktops stay. A switch slides sideways and a pill of dots shows where you are (Dodotux's
-       labwc, patches 0004 and 0005; another labwc ignores these attributes). -->
+       desktops stay. A switch slides sideways and a pill of dots shows where you are. -->
   <desktops perOutput="yes" dynamic="yes" prefix="" slideTime="500" popupStyle="dots" popupTime="900"/>
   <focus><followMouse>no</followMouse><raiseOnFocus>no</raiseOnFocus></focus>
   <keyboard>
     <numlock>on</numlock>
     <layoutScope>window</layoutScope>
     <!-- The lock screen starts on the first layout (English, as a rule): a password is typed in it.
-         The unlock gives every window its layout back. Needs Dodotux's labwc. -->
+         The unlock gives every window its layout back. -->
     <layoutOnLock>0</layoutOnLock>
     <repeatRate>35</repeatRate>
     <repeatDelay>250</repeatDelay>
-    <!-- labwc's own bindings first (volume and brightness keys, Alt+Tab, Alt+F4...), ours over them. -->
+    <!-- Atoll's own bindings first (volume and brightness keys, Alt+Tab, Alt+F4...), ours over them. -->
     <default/>
     <!-- Alt+Space goes back to the layout used before in this window, as on other desktops, and on
-         the lock screen too, for a password typed in another layout. It replaces labwc's window
+         the lock screen too, for a password typed in another layout. It replaces Atoll's window
          menu, which stays on a right click on the title bar. Super+Alt+Space lists the layouts.
-         Both need Dodotux's labwc and dodo-keyboard. -->
+         The list comes from dodo-keyboard. -->
     <keybind key="A-Space" allowWhenLocked="yes"><action name="SetKeyboardLayout" to="last"/></keybind>
     <keybind key="W-A-Space"><action name="ShowMenu" menu="dodo-layout-menu"/></keybind>
     <keybind key="W-1"><action name="GoToDesktop" to="1"/></keybind>
@@ -88,7 +87,7 @@
     <keybind key="W-equal"><action name="AddDesktop"/></keybind>
     <keybind key="W-minus"><action name="RemoveDesktop"/></keybind>
     <keybind key="W-f"><action name="ToggleMaximize"/></keybind>
-    <!-- The desktops of this monitor as thumbnails, as Mission Control on macOS (patch 0006). -->
+    <!-- The desktops of this monitor as thumbnails, as Mission Control on macOS. -->
     <keybind key="W-Up"><action name="ToggleDesktopOverview"/></keybind>
     <keybind key="W-Down"><action name="Iconify"/></keybind>
     <!-- Snapping, with the keyboard: Super+Alt and an arrow for half of the monitor, a second arrow
@@ -108,7 +107,7 @@
     <keybind key="W-S-s"><action name="Execute" command="/usr/libexec/dodo-session/screenshot"/></keybind>
     <keybind key="Print"><action name="Execute" command="/usr/libexec/dodo-session/screenshot"/></keybind>
     <keybind key="W-l"><action name="Execute" command="/usr/libexec/dodo-session/power lock"/></keybind>
-    <!-- Sound and media keys, over labwc's own (pactl): the sound through WirePlumber, as Dodo
+    <!-- Sound and media keys, over Atoll's own (pactl): the sound through WirePlumber, as Dodo
          needs PipeWire (libexec/sound says what each key does: volume keys turn the sound back
          on and stop at 100 %, the microphone key on the lock screen only turns it off); play,
          pause and tracks through MPRIS, to the player in use. All work on the lock screen too. -->
@@ -148,7 +147,7 @@
   </mouse>
   <windowRules>
     <!-- Rename from the desktop (xfdesktop hands it to Thunar): open under the pointer, not centred.
-         Matched by title: the window can be maximized, so labwc does not count it as a dialog. -->
+         Matched by title: the window can be maximized, so Atoll does not count it as a dialog. -->
     <windowRule identifier="thunar" title="Rename*"><action name="AutoPlace" policy="cursor"/></windowRule>
   </windowRules>
-</labwc_config>
+</atoll_config>

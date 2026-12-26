@@ -12,7 +12,7 @@ font-name='Noto Sans 10'
 monospace-font-name='JetBrains Mono 10'
 
 # Programs that draw their own title bar (Firefox, GTK apps with a header bar) show the three
-# buttons labwc draws on the right of every other window: minimize, maximize, close. labwc's
+# buttons Atoll draws on the right of every other window: minimize, maximize, close. Atoll's
 # window icon on the left is left out on purpose: GTK could show one ("icon:"), Firefox not.
 [org.gnome.desktop.wm.preferences]
 button-layout=':minimize,maximize,close'

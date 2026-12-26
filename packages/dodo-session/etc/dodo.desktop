@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=Dodotux
-Comment=Classic desktop: labwc, xfce4-panel and xfdesktop
+Comment=Classic desktop: Atoll, xfce4-panel and xfdesktop
 Exec=/usr/bin/dodo-session
 Type=Application
-DesktopNames=labwc;wlroots
+DesktopNames=Dodotux

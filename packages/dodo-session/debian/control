@@ -15,6 +15,7 @@ Depends: ${misc:Depends},
  chamarel-icon-theme,
  chamarel-terminal-theme (>= 0.5.0),
  dbus-bin,
+ dodo-atoll (>= 0.2.0),
  dodo-keyboard,
  dodo-theme (>= 0.11.0),
  fonts-font-awesome,
@@ -28,7 +29,6 @@ Depends: ${misc:Depends},
  gtklock-powerbar-module,
  gtklock-userinfo-module,
  jq,
- labwc,
  labwc-menu-generator,
  libxfce4ui-2-0 (>= 4.20.2-2+dodotux1),
  libgtk-3-bin,
@@ -65,13 +65,14 @@ Recommends: accountsservice,
  xdg-desktop-portal-wlr,
  xfce4-notifyd,
  xwayland,
-Description: Dodo Desktop session: labwc, xfce4-panel and xfdesktop defaults
- Dodo Desktop as a login session: labwc with the Chamarel theme,
- key and mouse bindings and an English menu, desktops of its own on every
- monitor that the user adds and removes, xfce4-panel with a top panel on
- the primary monitor (applications, places, tray, keyboard layout, sound
- and clock) and a bottom panel on every monitor (the windows and desktops
- of that monitor), desktop icons and wallpaper from xfdesktop, a lock
+Description: Dodo Desktop session: Atoll, xfce4-panel and xfdesktop defaults
+ Dodo Desktop as a login session: the Atoll compositor with the Chamarel
+ theme, key and mouse bindings and an English menu, desktops of its own on
+ every monitor that the user adds and removes, xfce4-panel with a top
+ panel on the primary monitor (applications, places, a screenshot button,
+ tray, keyboard layout, sound and clock) and a bottom panel on every
+ monitor (show desktop, the windows and desktops of that monitor, and a
+ clock on every monitor but the primary), desktop icons and wallpaper from xfdesktop, a lock
  screen (gtklock) before sleep and on Super+L, the polkit authentication
  agent (lxpolkit), and systemd user units that start and stop them with
  the session.
@@ -82,8 +83,10 @@ Description: Dodo Desktop session: labwc, xfce4-panel and xfdesktop defaults
  /etc/dodo/session.conf; the package names no monitor.
  .
  Alt+Space goes back to the keyboard layout used before and Super+Alt+Space
- lists the layouts. These, rounded corners, shadows and desktops per
- monitor need the Dodotux build of labwc, and icons on the primary monitor
- the Dodotux build of libxfce4windowing; with Debian's builds the session
- still works, says so in its log, and labwc shows a bar of config errors
- for the actions only its Dodotux build knows.
+ lists the layouts. Icons on the primary monitor need the Dodotux build of
+ libxfce4windowing; with Debian's build the session still works and says
+ so in its log.
+ .
+ The session names itself Dodotux (XDG_CURRENT_DESKTOP) and says which
+ portals serve it: file dialogs and settings from the GTK one, screen
+ sharing and screenshots from the wlroots one.

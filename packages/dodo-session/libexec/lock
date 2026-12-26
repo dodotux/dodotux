@@ -42,7 +42,7 @@ if [ -e "$marker" ]; then
 fi
 set --
 if [ -n "${XFW_PRIMARY_MONITOR:-}" ]; then
-	# The variable may come from a user's labwc environment too, unchecked: split on commas and
+	# The variable may come from a user's atoll/environment too, unchecked: split on commas and
 	# the spaces around them, skip empty names, and expand no * or ? in them.
 	old_ifs=$IFS
 	IFS=', '

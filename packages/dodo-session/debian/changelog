@@ -1,3 +1,22 @@
+dodo-session (0.20.0) unstable; urgency=medium
+
+  * The session runs Atoll, our compositor, in place of labwc: it depends on
+    dodo-atoll (>= 0.2.0), not on labwc, and its defaults are in
+    /usr/share/dodo/xdg/atoll. A user's own files move by hand, before the
+    next login: mv ~/.config/labwc ~/.config/atoll (an rc.xml with the
+    labwc_config root is read as it is). "Log out" in the menu of a session
+    started before the upgrade does nothing; "Reboot" does.
+  * The desktop is called Dodotux (XDG_CURRENT_DESKTOP), where it was
+    labwc:wlroots, from the login screen or started by hand.
+  * dodotux-portals.conf says which portal serves what: the GTK one, but
+    screen sharing and screenshots from the wlroots one, secrets from
+    gnome-keyring, and Inhibit from none, so that programs ask the
+    compositor to keep the screen on.
+  * The description names the screenshot button, "show desktop" and the
+    clock of the second monitor.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sat, 26 Dec 2026 13:09:24 +0400
+
 dodo-session (0.19.1) unstable; urgency=medium
 
   * At login the session writes the look in GTK's settings.ini, for GTK 3

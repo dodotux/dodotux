@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 The Dodotux authors
 #
-# Start the Dodo desktop: labwc with the Dodo defaults layered under the user's config.
+# Start the Dodo desktop: Atoll with the Dodo defaults layered under the user's config.
 #
-# Config layers, highest first (labwc --merge-config, xfconf, fuzzel, xdg-terminal-exec read them all):
+# Config layers, highest first (atoll --merge-config, xfconf, fuzzel, xdg-terminal-exec read them all):
 #   ~/.config                           the user's own: always wins
 #   $XDG_RUNTIME_DIR/dodo/xdg       generated at login from session.conf (monitor names)
 #   /usr/share/dodo/xdg             the package's defaults, updated by apt
@@ -27,6 +27,9 @@ mkdir -p "$rt/xdg"
 # xfce4-terminal; xfconf merges a channel's files property by property, the earlier layer winning).
 export XDG_CONFIG_DIRS="$rt/xdg:$DODO_DEFAULTS/xdg:/usr/share/chamarel/xdg:${XDG_CONFIG_DIRS:-/etc/xdg}"
 export DODO_SESSION=1
+# The desktop's name: xdg-desktop-portal finds dodotux-portals.conf by it. The login screen sets it
+# from dodo.desktop; started any other way the session names itself, or Atoll would give its own name.
+export XDG_CURRENT_DESKTOP=Dodotux
 # Our libxfce4ui: a program started from the panel, its menus or the desktop goes into a systemd
 # scope of its own, so restarting or losing the panel does not close it.
 export XFCE_SPAWN_SCOPE=1
@@ -53,7 +56,7 @@ fi
 [ -z "$(conf_get pinned)" ] || say "ignoring pinned=: every monitor has desktops of its own now"
 
 # Keyboard layout from the machine's /etc/default/keyboard (set by the installer), unless the user
-# set XKB_DEFAULT_* already; labwc's environment files are read later and win over both.
+# set XKB_DEFAULT_* already; Atoll's environment files are read later and win over both.
 if [ -z "${XKB_DEFAULT_LAYOUT:-}" ] && [ -r /etc/default/keyboard ]; then
 	kb=$(
 		XKBMODEL='' XKBLAYOUT='' XKBVARIANT='' XKBOPTIONS=''
@@ -72,13 +75,12 @@ EOF
 fi
 
 # A newer Debian revision replaces our rebuilds silently on upgrade: say so instead of failing quietly.
-for p in labwc libxfce4windowing-0-0 libxfce4ui-2-0 xfce4-panel xfce4-whiskermenu-plugin xfdesktop4; do
+for p in libxfce4windowing-0-0 libxfce4ui-2-0 xfce4-panel xfce4-whiskermenu-plugin xfdesktop4; do
 	v=$(dpkg-query -W -f='${Version}' "$p" 2>/dev/null) || continue
 	case $v in
 	*dodobian*|*dodotux*) ;;
 	*)
 		case $p in
-		labwc) what="no rounded corners or shadows" ;;
 		libxfce4windowing-0-0) what="desktop icons ignore primary=" ;;
 		libxfce4ui-2-0) what="programs started from the panel launchers and menus close when it restarts" ;;
 		xfce4-panel) what="the Places menu and the panel's own menu do not take the panel's colours" ;;
@@ -103,21 +105,21 @@ clean() {
 }
 clean
 
-run_labwc() {
-	labwc --merge-config -s "$DODO_LIB/startup"
+run_atoll() {
+	atoll --merge-config -s "$DODO_LIB/startup"
 }
 t0=$(date +%s)
-run_labwc
+run_atoll
 rc=$?
-# Our labwc renders with SceneFX, which needs GLES2. Without a GPU driver it exits at once:
+# Atoll renders with SceneFX, which needs GLES2. Without a GPU driver it exits at once:
 # try once more on the software renderer (llvmpipe).
 if [ "$rc" != 0 ] && [ $(($(date +%s) - t0)) -lt 5 ] && [ -z "${WLR_RENDERER_FORCE_SOFTWARE:-}" ]; then
-	say "labwc exited with $rc at start: retrying with software rendering"
+	say "atoll exited with $rc at start: retrying with software rendering"
 	export WLR_RENDERER_FORCE_SOFTWARE=1
-	run_labwc
+	run_atoll
 	rc=$?
 fi
-say "labwc exited with $rc"
+say "atoll exited with $rc"
 clean
 rm -rf "$rt"
 exit "$rc"

@@ -91,6 +91,7 @@ packages/dodo-session/debian/rules                                              
 packages/dodo-session/debian/source/format                                              packaging
 packages/dodo-session/etc/20_dodo-session.gschema.override                              settings
 packages/dodo-session/etc/dodo.desktop                                                  data
+packages/dodo-session/etc/dodotux-portals.conf                                          config xdg-desktop-portal
 packages/dodo-session/etc/session.conf                                                  config dodo-session
 packages/dodo-session/herdr/config.toml                                                 config herdr
 packages/dodo-session/libexec/browser                                                   code
@@ -113,13 +114,13 @@ packages/dodo-session/systemd/dodo-zsh-ask.service                              
 packages/dodo-session/systemd/waybar.service.d/dodo.conf                                config systemd
 packages/dodo-session/test-with                                                         build
 packages/dodo-session/test.sh                                                           test
+packages/dodo-session/xdg/atoll/environment                                             config atoll
+packages/dodo-session/xdg/atoll/menu.xml                                                config atoll
+packages/dodo-session/xdg/atoll/rc.xml                                                  config atoll
 packages/dodo-session/xdg/fuzzel/fuzzel.ini                                             config fuzzel
 packages/dodo-session/xdg/gtklock/config.ini                                            config gtklock
 packages/dodo-session/xdg/gtklock/layout.ui                                             data
 packages/dodo-session/xdg/gtklock/style.css                                             data
-packages/dodo-session/xdg/labwc/environment                                             config labwc
-packages/dodo-session/xdg/labwc/menu.xml                                                config labwc
-packages/dodo-session/xdg/labwc/rc.xml                                                  config labwc
 packages/dodo-session/xdg/xdg-terminals.list                                            config xdg-terminal-exec
 packages/dodo-session/xdg/xfce4/whiskermenu/defaults.rc                                 config xfce4-whiskermenu-plugin
 packages/dodo-session/zsh/zshrc                                                         config zsh

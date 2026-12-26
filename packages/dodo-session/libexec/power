@@ -6,7 +6,7 @@
 # and the buttons of the lock screen. lock asks logind, and dodo-idle.service runs libexec/lock.
 case ${1:-} in
 lock) exec loginctl lock-session ;;
-logout) exec labwc --exit ;;
+logout) exec atoll --exit ;;
 reboot) exec systemctl reboot ;;
 poweroff) exec systemctl poweroff ;;
 suspend) exec systemctl suspend ;;

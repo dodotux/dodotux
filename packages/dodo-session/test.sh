@@ -5,22 +5,25 @@
 # Package test, run by packages/build.sh after install (as root, in a clean debian:forky container).
 # The whole session runs once, headless, with two outputs and a user session.conf:
 #   - every script passes dash -n, and no monitor name ships in the package;
-#   - dodo-session starts labwc (the archive's: pixman, no GPU) with our layers, and labwc
-#     reports no error from its config, menu or actions, apart from what only our build has
-#     (AddDesktop, RemoveDesktop, GoToDesktop add=: patch 0004; ToggleDesktopOverview: 0006;
-#     SetKeyboardLayout: 0008), which the archive's labwc drops;
+#   - dodo-session starts Atoll (software GLES2, no GPU) with our layers, and Atoll reports no error
+#     from its config, menu or actions; the package holds no layer for labwc and depends on dodo-atoll,
+#     not on labwc. Without /dev/udmabuf Atoll cannot draw: the test ends before the session and says
+#     so; in CI that fails the run (exit 2);
+#   - the session and what it starts are called Dodotux (XDG_CURRENT_DESKTOP), the login screen gives
+#     the same name, and xdg-desktop-portal finds dodotux-portals.conf by it: each interface a program
+#     needs goes to a portal that is installed and has it, Inhibit to none;
+#   - "power logout" ends the session, cleanly;
 #   - the login-time files are valid: the xfdesktop wallpaper defaults (XML, one entry per output);
 #     the panel layout is valid XML, gives the primary (primary= in session.conf, a list with a
 #     missing name first) a top and a bottom panel and lists them first, the other output one
 #     bottom panel with the clock at its right edge; the sound plugin, one per panel process,
 #     only on the primary; every plugin a panel lists is defined, and none is left over;
-#   - the session log says labwc exited cleanly, warns that this labwc is not our build, and
-#     ignores the old pinned= key.
+#   - the session log says Atoll exited cleanly and ignores the old pinned= key.
 #   - the Whisker menu settings are in its defaults.rc, show only the buttons we run, and none of
 #     them is in the panel layout, where Whisker would read past them;
 #   - the gschema override compiles and is in effect (the theme, the three title bar buttons), and
-#     the GTK theme, icon theme, cursor, labwc theme and menu
-#     icon it names, and the icon theme labwc and fuzzel name,
+#     the GTK theme, icon theme, cursor, window theme and menu
+#     icon it names, and the icon theme Atoll and fuzzel name,
 #     are installed;
 #   - the lock screen: gtklock locks the headless session with our config (found through
 #     XDG_CONFIG_DIRS, as at login) and reports no failed module, style or layout; the files the
@@ -30,10 +33,10 @@
 #   - the keyboard layout (one line per check, ok or FAIL): Alt+Space goes back to the layout before,
 #     on the lock screen too; Super+Alt+Space opens the layout menu, a pipe menu of dodo-keyboard
 #     (a dependency); the lock screen starts on layout 0; the indicator is on the primary's top panel
-#     between the tray and the sound and defined once (that labwc and the panel act on it is checked
-#     by labwc's and dodo-keyboard's own tests and by hand);
+#     between the tray and the sound and defined once (that Atoll and the panel act on it is checked
+#     by Atoll's and dodo-keyboard's own tests and by hand);
 #   - the sound and media keys (one line per check): each bound once after <default/>, so ours
-#     replace labwc's, on the lock screen too, to libexec/sound or playerctl; what libexec/sound
+#     replace Atoll's, on the lock screen too, to libexec/sound or playerctl; what libexec/sound
 #     asks of wpctl (volume keys turn the sound back on, up stops at 100 %, the microphone key on
 #     the lock screen only turns it off); the session depends on wireplumber and playerctl;
 #   - the keys that open programs: home page, mail, search, calculator, media player, each bound
@@ -633,8 +636,21 @@ zis "STARSHIP_CONFIG set already: kept" \
 names=$(dpkg -L dodo-session | while read -r f; do [ -f "$f" ] && grep -lE "Virtual-[0-9]|DP-[0-9]|HDMI-[A-Z]-[0-9]" "$f"; done || true)
 [ -z "$names" ] || { echo "monitor names in: $names"; exit 1; }
 
+# Atoll draws with GLES2: here on the processor (llvmpipe), into buffers of /dev/udmabuf. On a
+# developer's machine a missing device ends the test here, before the session and what is read from
+# it; in CI it is a test that could not check: exit 2 (docs/shell.md 35).
+if [ ! -e /dev/udmabuf ]; then
+	if [ "${CI:-}" = true ]; then
+		echo "the session cannot run: no /dev/udmabuf in this container, and CI must run it" >&2
+		exit 2
+	fi
+	echo "SKIPPED the session and every check after it: no /dev/udmabuf in this container"
+	exit 0
+fi
+apt-get install -y -qq --no-install-recommends libgl1-mesa-dri libegl-mesa0 >/dev/null
+
 run=$(mktemp -d)
-mkdir -p "$run/xdg" "$run/home/.config/dodo" "$run/home/.config/labwc" "$run/snap"
+mkdir -p "$run/xdg" "$run/home/.config/dodo" "$run/home/.config/atoll" "$run/snap"
 chmod 700 "$run/xdg"
 mkdir -p "$run/home/My Pictures"
 cp /usr/share/backgrounds/dodo/wallpaper-lagoon-dodo-mouse.png "$run/home/My Pictures/lock picture.png"
@@ -643,11 +659,13 @@ cp /usr/share/backgrounds/dodo/wallpaper-lagoon-dodo-mouse.png "$run/home/My Pic
 # below fail unless primary= is followed.
 printf 'primary = ,NOPE-9,, HEADLESS-1\npinned = HEADLESS-2\nlock-background = %s\n' "$run/home/My Pictures/lock picture.png" \
 	> "$run/home/.config/dodo/session.conf"
-# The user's autostart (read after ours): keep the login-time layer, leave.
+# The user's autostart (read after ours): keep the login-time layer.
 # Then lock the screen as the session does (the lock script, our config through XDG_CONFIG_DIRS):
 # once, which returns only when locked, and again, which must leave that lock alone. Keep a picture
-# of the lock screen for a human, and leave.
-cat > "$run/home/.config/labwc/autostart" <<EOF
+# of the lock screen for a human, and log out as the menus do. A log out that did nothing is noted, and
+# the session ended without it.
+cat > "$run/home/.config/atoll/autostart" <<EOF
+printf '%s' "\${XDG_CURRENT_DESKTOP-unset}" > $run/desktop
 printf '%s' "\${XFCE_SPAWN_SCOPE-unset}" > $run/spawn-scope
 printf '%s' "\${XDG_CONFIG_DIRS-unset}" > $run/xdg-dirs
 sleep 2
@@ -670,7 +688,12 @@ tr '\\0' '\\n' < /proc/\$(pgrep -x gtklock)/cmdline > $run/gtklock-args
 pgrep -x gtklock > $run/pids2
 sleep 1; [ -d /test-out ] && grim /test-out/lock-screen.png
 pkill -x gtklock
-labwc --exit
+/usr/libexec/dodo-session/power logout
+i=0
+while kill -0 "\$ATOLL_PID" 2>/dev/null; do
+	[ \$i -lt 20 ] || { touch $run/still-running; atoll --exit; exit; }
+	sleep 0.5; i=\$((i + 1))
+done
 EOF
 
 # Stand-ins first on PATH: each records its arguments and runs the real command, except that
@@ -689,14 +712,41 @@ echo "session"
 printf '#!/bin/sh\n' > /usr/bin/herdr && chmod 755 /usr/bin/herdr
 rc=0
 env -i HOME="$run/home" PATH="$run/stub:/usr/bin:/bin" XDG_RUNTIME_DIR="$run/xdg" LANG=C.UTF-8 \
-	WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=2 WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1 \
-	timeout 60 dodo-session || rc=$?
+	WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=2 WLR_RENDERER=gles2 WLR_RENDERER_FORCE_SOFTWARE=1 \
+	WLR_NO_HARDWARE_CURSORS=1 timeout 120 dodo-session || rc=$?
 log="$run/home/.local/state/dodo-session.log"
 cat "$log"
 [ "$rc" = 0 ] || { echo "dodo-session exited with $rc"; exit 1; }
-grep -q "labwc exited with 0" "$log"
-grep -q "warning: labwc .* is not a Dodotux build" "$log" \
-	|| { echo "no warning that this labwc is not our build"; exit 1; }
+grep -q "atoll exited with 0" "$log" || { echo "the session log does not say that Atoll exited cleanly"; exit 1; }
+# same LABEL GOT WANT: one line, PASS or FAIL; a FAIL ends the test.
+same() { if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: got '$2', want '$3'"; exit 1; fi; }
+same "power logout ends the session" "$([ -e "$run/still-running" ] && echo "still running after 10 s" || echo ended)" ended
+same "what the session starts is told the desktop is Dodotux" "$(cat "$run/desktop")" Dodotux
+name=$(sed -n 's/^DesktopNames=//p' /usr/share/wayland-sessions/dodo.desktop)
+same "the login screen gives the desktop the same name" "$name" "$(cat "$run/desktop")"
+# What each portal serves: portals.conf(5). The three portals are installed only now, so the session
+# above ran without them.
+apt-get install -y -qq --no-install-recommends xdg-desktop-portal-gtk xdg-desktop-portal-wlr gnome-keyring >/dev/null
+portals=/usr/share/xdg-desktop-portal
+conf=$portals/$(printf '%s' "$(cat "$run/desktop")" | tr '[:upper:]' '[:lower:]')-portals.conf
+same "xdg-desktop-portal finds our file by the desktop's name" \
+	"$(dpkg-query -S "$conf" 2>/dev/null)" "dodo-session: $portals/dodotux-portals.conf"
+# <interface>: the portal the file gives it, or its default.
+given() {
+	v=$(sed -n "s/^org\.freedesktop\.impl\.portal\.$1=//p" "$conf")
+	[ -n "$v" ] || v=$(sed -n 's/^default=//p' "$conf")
+	printf '%s\n' "$v"
+}
+for want in FileChooser:gtk Settings:gtk ScreenCast:wlr Screenshot:wlr Secret:gnome-keyring; do
+	k=${want%%:*} v=${want#*:}
+	has=$(sed -n 's/^Interfaces=//p' "$portals/portals/$(given "$k").portal" 2>/dev/null | tr ';' '\n' |
+		grep -cx "org\.freedesktop\.impl\.portal\.$k") || true
+	same "portal $k: from $v, installed and with that interface" "$(given "$k") $has" "$v 1"
+done
+same "portal Inhibit: none, so that programs ask the compositor" "$(given Inhibit)" none
+same "the session depends on dodo-atoll and not on labwc" \
+	"$(dpkg-query -W -f='${Depends}' dodo-session | tr ',|' '[\n*]' | sed 's/^ *//; s/ .*//' | grep -xE 'dodo-atoll|labwc' | tr '\n' ' ')" "dodo-atoll "
+same "no layer for labwc in the package" "$(dpkg-query -L dodo-session | grep '/labwc' || true)" ""
 # Programs the session starts see XFCE_SPAWN_SCOPE=1, so our libxfce4ui puts them in scopes of their
 # own; the session hands it to the systemd units and takes it back when it ends; and it warns when
 # Debian's libxfce4ui replaces ours. That systemd then moves the programs is checked by hand.
@@ -753,15 +803,12 @@ esac
 grep -qx 'Name=Dodotux' /usr/share/wayland-sessions/dodo.desktop \
 	|| { echo "the login screen does not offer the session as Dodotux"; exit 1; }
 grep -q "ignoring pinned=" "$log"
-if grep -E '\[ERROR\] \[[^]]*src/(config|menu|action)' "$log" \
-		| grep -vE "Invalid action: (AddDesktop|RemoveDesktop|ToggleDesktopOverview|SetKeyboardLayout)$|Invalid argument for action (GoToDesktop: 'add'|INVALID: 'to')$"; then
-	echo "labwc found errors in the Dodo config"; exit 1
-fi
+same "Atoll finds no error in the Dodo config" "$(grep -E '\[ERROR\] \[[^]]*src/(config|menu|action)' "$log" || true)" ""
 [ ! -e "$run/xdg/dodo" ] || { echo "runtime layer left behind"; exit 1; }
 
 echo "login-time files"
 s="$run/snap/dodo"
-[ ! -e "$s/xdg/labwc" ] || { echo "a login-time labwc layer is back"; exit 1; }
+[ ! -e "$s/xdg/atoll" ] || { echo "a login-time layer for the compositor is back"; exit 1; }
 x="$s/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"
 xmllint --noout "$x"
 [ "$(grep -c 'name="monitorHEADLESS-[12]"' "$x")" = 2 ]
@@ -773,13 +820,13 @@ xmllint --noout "$p"
 echo "keyboard layout"
 kfail=0
 kcheck() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected '$2', got '$3'"; kfail=1; fi; }
-r=/usr/share/dodo/xdg/labwc/rc.xml
-m=/usr/share/dodo/xdg/labwc/menu.xml
+r=/usr/share/dodo/xdg/atoll/rc.xml
+m=/usr/share/dodo/xdg/atoll/menu.xml
 kcheck "Alt+Space goes back to the layout before, on the lock screen too" 1 \
 	"$(grep -c '<keybind key="A-Space" allowWhenLocked="yes"><action name="SetKeyboardLayout" to="last"/></keybind>' "$r")"
 kcheck "Super+Alt+Space opens the layout menu" 1 \
 	"$(grep -c '<keybind key="W-A-Space"><action name="ShowMenu" menu="dodo-layout-menu"/></keybind>' "$r")"
-# labwc takes a menu for a pipe menu only when it has a label and a program
+# Atoll takes a menu for a pipe menu only when it has a label and a program
 kcheck "the layout menu is a pipe menu of dodo-keyboard" "Keyboard layout|dodo-keyboard menu" \
 	"$(xmllint --xpath 'string(//menu[@id="dodo-layout-menu"]/@label)' "$m")|$(xmllint --xpath 'string(//menu[@id="dodo-layout-menu"]/@execute)' "$m")"
 # dodo-keyboard is installed here anyway (test-with): the dependency is what users get
@@ -795,8 +842,8 @@ kcheck "the layout indicator is on the primary's top panel, between the tray and
 	"whiskermenu directorymenu separator launcher systray dodo-keyboard pulseaudio clock " "$top"
 # defined once; a panel listing it twice is caught by plugin ids against definitions below
 kcheck "the layout indicator is defined once" 1 "$(grep -c 'type="string" value="dodo-keyboard"' "$p")"
-# Sound and media keys: ours replace labwc's (which call pactl) only when they come after
-# <default/>, as labwc keeps the last binding of a key; asked of the XML itself (attribute order and
+# Sound and media keys: ours replace Atoll's (which call pactl) only when they come after
+# <default/>, as Atoll keeps the last binding of a key; asked of the XML itself (attribute order and
 # comments do not matter), each key bound once inside <keyboard>, after its one <default/>.
 echo "sound and media keys"
 kx() { xmllint --xpath "$1" "$r"; }
@@ -927,7 +974,7 @@ done
 echo "look"
 glib-compile-schemas --strict --dry-run /usr/share/glib-2.0/schemas || { echo "the gschema override does not compile"; exit 1; }
 # The defaults as programs read them (compiled by the dpkg trigger): the theme shows the override was
-# taken whole, the button layout gives self-drawn title bars the buttons labwc draws.
+# taken whole, the button layout gives self-drawn title bars the buttons Atoll draws.
 default_is() {
 	got=$(GSETTINGS_BACKEND=memory gsettings get "$1" "$2") || { echo "gsettings cannot read $1 $2"; exit 1; }
 	[ "$got" = "$3" ] || { echo "default $1 $2 is $got, not $3"; exit 1; }
@@ -1009,16 +1056,16 @@ if [ "$rc" != 0 ] && grep -q "font-name is not a plain name" "$gs/log" && [ ! -e
 	echo "PASS gtk settings.ini: an empty value writes nothing"
 else echo "FAIL gtk settings.ini: an empty value writes nothing"; cat "$gs/log"; exit 1; fi
 rm -rf "$gs"
-# The icon theme is named in three places: GTK (above), labwc's window and menu icons, fuzzel; the
+# The icon theme is named in three places: GTK (above), Atoll's window and menu icons, fuzzel; the
 # runtime settings.ini (above) copies GTK's.
-for t in "$(sed -n 's#.*<icon>\(.*\)</icon>.*#\1#p' /usr/share/dodo/xdg/labwc/rc.xml)" \
+for t in "$(sed -n 's#.*<icon>\(.*\)</icon>.*#\1#p' /usr/share/dodo/xdg/atoll/rc.xml)" \
 		"$(sed -n 's/^icon-theme=//p' /usr/share/dodo/xdg/fuzzel/fuzzel.ini)"; do
-	[ -n "$t" ] && [ -s "/usr/share/icons/$t/index.theme" ] || { echo "labwc or fuzzel names icon theme '$t', not installed"; exit 1; }
+	[ -n "$t" ] && [ -s "/usr/share/icons/$t/index.theme" ] || { echo "Atoll or fuzzel names icon theme '$t', not installed"; exit 1; }
 done
-c=$(sed -n 's/^XCURSOR_THEME=//p' /usr/share/dodo/xdg/labwc/environment)
+c=$(sed -n 's/^XCURSOR_THEME=//p' /usr/share/dodo/xdg/atoll/environment)
 [ -d "/usr/share/icons/$c" ] || { echo "XCURSOR_THEME '$c' is not installed"; exit 1; }
-l=$(sed -n 's#.*<name>\(.*\)</name>.*#\1#p' /usr/share/dodo/xdg/labwc/rc.xml | head -n 1)
-[ -s "/usr/share/themes/$l/labwc/themerc" ] || { echo "the labwc theme '$l' is not installed"; exit 1; }
+l=$(sed -n 's#.*<name>\(.*\)</name>.*#\1#p' /usr/share/dodo/xdg/atoll/rc.xml | head -n 1)
+[ -s "/usr/share/themes/$l/labwc/themerc" ] || { echo "the window theme '$l' is not installed"; exit 1; }
 i=$(sed -n 's/^button-icon=//p' "$w")
 [ -s "$i" ] || { echo "the Applications button icon $i is missing"; exit 1; }
 echo "lock"
@@ -1076,16 +1123,16 @@ done < "$run/idle-bins"
 grep -q "lock /usr/libexec/dodo-session/lock before-sleep /usr/libexec/dodo-session/lock" "$run/idle-exec" \
 	|| { echo "swayidle does not run the lock script on lock and before sleep"; exit 1; }
 grep -q '<keybind key="W-l"><action name="Execute" command="/usr/libexec/dodo-session/power lock"/>' \
-	/usr/share/dodo/xdg/labwc/rc.xml || { echo "Super+L does not lock"; exit 1; }
+	/usr/share/dodo/xdg/atoll/rc.xml || { echo "Super+L does not lock"; exit 1; }
 # Sending a window to another desktop takes you along with it, by number as by arrow: each binding
-# is there, and no SendToDesktop says follow= at all (labwc follows by default; that it does is
+# is there, and no SendToDesktop says follow= at all (Atoll follows by default; that it does is
 # checked by hand).
 for k in 1 2 3 4 Left:left Right:right; do
 	key=${k%%:*}; to=${k#*:}
 	grep -qF "<keybind key=\"W-S-$key\"><action name=\"SendToDesktop\" to=\"$to\"/></keybind>" \
-		/usr/share/dodo/xdg/labwc/rc.xml || { echo "Super+Shift+$key does not send the window and follow it"; exit 1; }
+		/usr/share/dodo/xdg/atoll/rc.xml || { echo "Super+Shift+$key does not send the window and follow it"; exit 1; }
 done
-! grep -q 'SendToDesktop[^>]*follow=' /usr/share/dodo/xdg/labwc/rc.xml \
+! grep -q 'SendToDesktop[^>]*follow=' /usr/share/dodo/xdg/atoll/rc.xml \
 	|| { echo "a SendToDesktop binding sets follow="; exit 1; }
 grep -qx "command-lockscreen=/usr/libexec/dodo-session/power lock" "$w" \
 	|| { echo "the Lock button does not run power lock"; exit 1; }

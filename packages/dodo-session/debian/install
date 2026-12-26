@@ -11,9 +11,9 @@ libexec/panel-defaults                  usr/libexec/dodo-session/
 libexec/sound                           usr/libexec/dodo-session/
 libexec/browser                         usr/libexec/dodo-session/
 libexec/zsh-ask                         usr/libexec/dodo-session/
-xdg/labwc/rc.xml                        usr/share/dodo/xdg/labwc/
-xdg/labwc/menu.xml                      usr/share/dodo/xdg/labwc/
-xdg/labwc/environment                   usr/share/dodo/xdg/labwc/
+xdg/atoll/rc.xml                        usr/share/dodo/xdg/atoll/
+xdg/atoll/menu.xml                      usr/share/dodo/xdg/atoll/
+xdg/atoll/environment                   usr/share/dodo/xdg/atoll/
 xdg/xdg-terminals.list                  usr/share/dodo/xdg/
 xdg/fuzzel/fuzzel.ini                   usr/share/dodo/xdg/fuzzel/
 xdg/xfce4/whiskermenu/defaults.rc       usr/share/dodo/xdg/xfce4/whiskermenu/
@@ -30,5 +30,6 @@ systemd/dodo-polkit.service         usr/lib/systemd/user/
 systemd/dodo-zsh-ask.service        usr/lib/systemd/user/
 systemd/waybar.service.d/dodo.conf     usr/lib/systemd/user/waybar.service.d/
 etc/dodo.desktop                    usr/share/wayland-sessions/
+etc/dodotux-portals.conf            usr/share/xdg-desktop-portal/
 etc/20_dodo-session.gschema.override usr/share/glib-2.0/schemas/
 etc/session.conf                        etc/dodo/
