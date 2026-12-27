@@ -49,8 +49,9 @@ It downloads the package with the key of the Dodotux archive, refuses it unless 
 one above, installs it (the key, the APT source and a pin that keeps our builds ahead of Debian's),
 then installs `dodotux-nest`. Reboot: greetd asks for your name and password and starts Dodotux.
 
-With more than one monitor, name the main one, where the desktop icons and the password field of
-the lock screen go, in `/etc/dodo/session.conf` (`wlr-randr` lists the names):
+With more than one monitor, name the main one, where the pointer starts and where the desktop icons
+and the password field of the lock screen go, in `/etc/dodo/session.conf` (`wlr-randr` lists the
+names):
 
 ```sh
 echo 'primary = DP-1' | sudo tee -a /etc/dodo/session.conf
@@ -129,6 +130,16 @@ sudo update-grub
 
 **Another system in the boot menu.** The installer adds other systems it finds by itself. If one
 is missing (a disk that was unplugged at install time), plug it in and run `sudo update-grub`.
+
+## Atoll on its own
+
+[Atoll](https://github.com/dodotux/atoll), the compositor of Dodotux, also runs without the rest of
+the desktop. On Debian forky, amd64 or arm64, run the command of section 2 with `dodo-atoll` at its
+end in place of `dodotux-nest`. Then choose Atoll on your login screen. New versions come with
+`apt upgrade`.
+
+The archive also holds our builds of some Debian packages, such as labwc, xfce4-panel and
+xfdesktop4. If you have those installed, the next `apt upgrade` replaces them with ours.
 
 ## Removing Dodotux Nest
 
