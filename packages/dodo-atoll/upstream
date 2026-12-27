@@ -1,5 +1,5 @@
 # The release of Atoll (github.com/dodotux/atoll) this package builds: its release file and sha256,
 # fetched and checked by packages/build.sh before the build. A new release: both lines and an entry in
 # debian/changelog.
-url https://github.com/dodotux/atoll/releases/download/v0.2.0/atoll-0.2.0.tar.gz
-sha256 41a233e4160adb1cdf38f08b638b93a7cb9bd961b06e26ac103b261b96ff3ceb
+url https://github.com/dodotux/atoll/releases/download/v0.3.0/atoll-0.3.0.tar.gz
+sha256 c43596a72fbd3edb5610f7012541602b718ddaaf1c010ad5f47908d2a44c63f1

@@ -12,8 +12,9 @@
 #      gave them, both start. labwc stays installed, so the rest runs, and dodo-atoll is purged, beside
 #      it. A labwc that cannot be had (the mirror, or Debian's own trouble) is no fault of this package.
 #   3. The tests of the release itself (tests/test.sh in its source): rendering, workspaces, outputs, the
-#      keyboard, pipe menus, and the names the program and its files go by. Without /dev/udmabuf all but
-#      the linking is skipped, and says so; in CI that fails the run.
+#      keyboard, pipe menus, popups, where the keyboard and the pointer are, and the names the program and
+#      its files go by. Without /dev/udmabuf all but the linking is skipped, and says so; in CI that fails
+#      the run.
 # Why not test-in-source: those tests read files above their own directory, need packages that Atoll's
 # tools/ci-build.sh installs for them, and the tree the package installs (ATOLL_ROOT). All of it is given
 # here, from the source package of this build in /out.
@@ -49,9 +50,7 @@ first() {
 says=$(first atoll)
 check "atoll starts and names the package's version and the release's commit" \
 	"atoll ${version%-*} $(printf '%.12s' "$commit")" "$(printf '%s\n' "$says" | sed 's/ (labwc [^ ,]*, \([0-9a-f]*\))$/ \1/')"
-# By its answer alone: like labnag, it exits with 255 after it.
-check "atoll-nag starts and names the package's version" "atoll-nag ${version%-*}" \
-	"$(first atoll-nag | sed 's/^exit 255: //')"
+check "atoll-nag starts and names the package's version" "atoll-nag ${version%-*}" "$(first atoll-nag)"
 relations=$(dpkg-query -W -f '${Conflicts}${Breaks}${Replaces}${Provides}' dodo-atoll) || die "cannot read the fields of dodo-atoll"
 check "the package conflicts with, breaks, replaces and provides nothing" "" "$relations"
 
