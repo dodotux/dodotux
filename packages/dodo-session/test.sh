@@ -25,6 +25,8 @@
 #     no file without primary= or with one that is no output name; when it cannot write, it says so and
 #     goes on (all through a stand-in for atoll); in the session run the pointer is in the middle of
 #     the primary monitor, and a startOutput in the user's rc.xml wins;
+#   - after a crash of Atoll the session takes the variables Atoll gave systemd back (seen through
+#     stand-ins for atoll and systemctl), and ends with Atoll's exit code;
 #   - the Whisker menu settings are in its defaults.rc, show only the buttons we run, and none of
 #     them is in the panel layout, where Whisker would read past them;
 #   - the gschema override compiles and is in effect (the theme, the three title bar buttons), and
@@ -687,6 +689,13 @@ same "login: a primary= that is no output name gives Atoll nothing" "exit $lrc, 
 login 'primary = HEADLESS-1' NO_LAYER=1
 same "login: the file for Atoll cannot be written: said, and Atoll starts" \
 	"$(grep -c 'the pointer does not start on the primary monitor$' "$li/home/.local/state/dodo-session.log") $(grep -c '^atoll$' "$li/calls")" "1 1"
+# Atoll takes its variables back from systemd when it ends; after a crash the session must.
+login 'primary = HEADLESS-1' ATOLL_RC=139
+same "login: a crash of Atoll is the exit code of the session" "$lrc" 139
+for v in XDG_CURRENT_DESKTOP ATOLL_PID ATOLL_VER; do
+	same "login: after a crash systemd does not keep $v" \
+		"$(sed '1,/^atoll$/d' "$li/calls" | grep '^systemctl --user unset-environment ' | tr ' ' '\n' | grep -cx "$v")" 1
+done
 same "the session depends on the Atoll that knows startOutput" \
 	"$(dpkg-query -W -f='${Depends}' dodo-session | tr ',' '\n' | grep -c '^ *dodo-atoll (>= 0\.3\.0)$')" 1
 

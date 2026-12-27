@@ -101,14 +101,16 @@ for p in libxfce4windowing-0-0 libxfce4ui-2-0 xfce4-panel xfce4-whiskermenu-plug
 done
 
 # systemd --user outlives the compositor: clean before and after, or a re-login
-# (or a compositor crash) leaves the session units failed.
+# (or a compositor crash) leaves the session units failed. Atoll takes its own variables back when
+# it ends, but not when it crashes.
 clean() {
 	systemctl --user stop dodo-session.target graphical-session.target \
 		graphical-session-pre.target 2>/dev/null
 	systemctl --user stop xdg-desktop-portal.service xdg-desktop-portal-gtk.service \
 		xdg-desktop-portal-wlr.service 2>/dev/null
 	systemctl --user unset-environment WAYLAND_DISPLAY DODO_SESSION \
-		XFW_PRIMARY_MONITOR XFCE_SPAWN_SCOPE XDG_CONFIG_DIRS 2>/dev/null
+		XFW_PRIMARY_MONITOR XFCE_SPAWN_SCOPE XDG_CONFIG_DIRS \
+		XDG_CURRENT_DESKTOP ATOLL_PID ATOLL_VER 2>/dev/null
 	systemctl --user reset-failed 2>/dev/null
 }
 clean
