@@ -135,7 +135,9 @@ is missing (a disk that was unplugged at install time), plug it in and run `sudo
 
 [Atoll](https://github.com/dodotux/atoll), the compositor of Dodotux, also runs without the rest of
 the desktop. On Debian forky, amd64 or arm64, run the command of section 2 with `dodo-atoll` at its
-end in place of `dodotux-nest`. Then choose Atoll on your login screen. New versions come with
+end in place of `dodotux-nest`. Then choose Atoll on your login screen, or run `atoll` on the text
+console if you have none. It starts with an empty background: right-click it for the menu. A panel
+and a terminal are yours to add, for example `sudo apt install foot`. New versions come with
 `apt upgrade`.
 
 The archive also holds our builds of some Debian packages, such as labwc, xfce4-panel and
