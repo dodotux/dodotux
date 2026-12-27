@@ -4,8 +4,9 @@ dodo-session (0.21.0) unstable; urgency=medium
     primary= in session.conf names. The session writes <startOutput> for
     Atoll at login; one in your own ~/.config/atoll/rc.xml wins. Without
     primary= nothing changes. Depends on dodo-atoll (>= 0.3.0).
-  * After a crash of the compositor XDG_CURRENT_DESKTOP, ATOLL_PID and
-    ATOLL_VER no longer stay behind in the systemd user manager.
+  * After a crash of the compositor the variables it gave the systemd user
+    manager no longer stay behind there: XDG_CURRENT_DESKTOP, DISPLAY,
+    XDG_SESSION_TYPE, XCURSOR_THEME, XCURSOR_SIZE, ATOLL_PID, ATOLL_VER.
 
  -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sun, 27 Dec 2026 14:40:00 +0400
 

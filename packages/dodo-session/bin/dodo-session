@@ -110,7 +110,8 @@ clean() {
 		xdg-desktop-portal-wlr.service 2>/dev/null
 	systemctl --user unset-environment WAYLAND_DISPLAY DODO_SESSION \
 		XFW_PRIMARY_MONITOR XFCE_SPAWN_SCOPE XDG_CONFIG_DIRS \
-		XDG_CURRENT_DESKTOP ATOLL_PID ATOLL_VER 2>/dev/null
+		XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XCURSOR_THEME XCURSOR_SIZE DISPLAY \
+		ATOLL_PID ATOLL_VER 2>/dev/null
 	systemctl --user reset-failed 2>/dev/null
 }
 clean

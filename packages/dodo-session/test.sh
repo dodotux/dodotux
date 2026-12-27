@@ -22,9 +22,10 @@
 #   - the session log says Atoll exited cleanly and ignores the old pinned= key.
 #   - the pointer starts on the primary monitor: the session writes <startOutput> for Atoll from
 #     primary= (a list, without its empty names) into its own layer, nothing else for Atoll there, and
-#     no file without primary= or with one that is no output name; when it cannot write, it says so and
-#     goes on (all through a stand-in for atoll); in the session run the pointer is in the middle of
-#     the primary monitor, and a startOutput in the user's rc.xml wins;
+#     no file without primary= or with one that is no output name; when it cannot write, it says so,
+#     leaves no piece of the file and goes on (all through a stand-in for atoll); in the session run
+#     the pointer is in the middle of the primary monitor, Dodo's own rc.xml still counts (a key only
+#     it binds works), and a startOutput in the user's rc.xml wins;
 #   - after a crash of Atoll the session takes the variables Atoll gave systemd back (seen through
 #     stand-ins for atoll and systemctl), and ends with Atoll's exit code;
 #   - the Whisker menu settings are in its defaults.rc, show only the buttons we run, and none of
@@ -660,10 +661,14 @@ cp -r "\$XDG_RUNTIME_DIR/dodo/xdg" $li/layer
 exit "\$ATOLL_RC"
 EOF
 printf '#!/bin/sh\necho "systemctl $*" >> %s/calls\n' "$li" > "$li/bin/systemctl"
-# With NO_LAYER set the folder for Atoll in the runtime layer cannot be made.
+# With LAYER=none the folder for Atoll in the runtime layer cannot be made; with LAYER=full what is
+# written there breaks off, as on a full disk.
 cat > "$li/bin/mkdir" <<'EOF'
 #!/bin/sh
-[ -z "${NO_LAYER:-}" ] || case $* in */dodo/xdg/atoll) echo "mkdir: refused" >&2; exit 1 ;; esac
+case "${LAYER:-} $*" in
+none*/dodo/xdg/atoll) echo "mkdir: refused" >&2; exit 1 ;;
+full*/dodo/xdg/atoll) /usr/bin/mkdir "$@" && for d in "$@"; do :; done && exec ln -s /dev/full "$d/rc.xml" ;;
+esac
 exec /usr/bin/mkdir "$@"
 EOF
 chmod +x "$li/bin/"*
@@ -678,21 +683,26 @@ login() {
 		WLR_RENDERER_FORCE_SOFTWARE=1 ATOLL_RC=0 "$@" timeout 60 dodo-session || lrc=$?
 }
 for_atoll() { [ ! -d "$li/layer/atoll" ] || find "$li/layer/atoll" -mindepth 1 -printf '%P '; }
+# how often Atoll was started
+starts() { grep -c '^atoll$' "$li/calls" || true; }
 start_output() { xmllint --xpath 'string(/atoll_config/core/startOutput)' "$li/layer/atoll/rc.xml" 2>/dev/null || echo unread; }
 login 'primary = ,NOPE-9,, HEADLESS-1'
 same "login: Atoll is given the names of primary= to start the pointer on" "$(start_output)" "NOPE-9,HEADLESS-1"
 same "login: the session's layer holds that alone for Atoll" "$(for_atoll)" "rc.xml "
 login 'primary ='
-same "login: without primary= Atoll is given nothing" "exit $lrc, $(for_atoll)" "exit 0, "
+same "login: without primary= Atoll is given nothing" "exit $lrc, starts $(starts), $(for_atoll)" "exit 0, starts 1, "
 login 'primary = DP-1<'
-same "login: a primary= that is no output name gives Atoll nothing" "exit $lrc, $(for_atoll)" "exit 0, "
-login 'primary = HEADLESS-1' NO_LAYER=1
-same "login: the file for Atoll cannot be written: said, and Atoll starts" \
-	"$(grep -c 'the pointer does not start on the primary monitor$' "$li/home/.local/state/dodo-session.log") $(grep -c '^atoll$' "$li/calls")" "1 1"
+same "login: a primary= that is no output name gives Atoll nothing" "exit $lrc, starts $(starts), $(for_atoll)" "exit 0, starts 1, "
+cannot() { grep -c 'the pointer does not start on the primary monitor$' "$li/home/.local/state/dodo-session.log" || true; }
+login 'primary = HEADLESS-1' LAYER=none
+same "login: the file for Atoll cannot be written: said, and Atoll starts" "said $(cannot), starts $(starts)" "said 1, starts 1"
+login 'primary = HEADLESS-1' LAYER=full
+same "login: the file for Atoll breaks off: said, no piece of it left, and Atoll starts" \
+	"said $(cannot), starts $(starts), $(for_atoll)" "said 1, starts 1, "
 # Atoll takes its variables back from systemd when it ends; after a crash the session must.
 login 'primary = HEADLESS-1' ATOLL_RC=139
 same "login: a crash of Atoll is the exit code of the session" "$lrc" 139
-for v in XDG_CURRENT_DESKTOP ATOLL_PID ATOLL_VER; do
+for v in WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XCURSOR_THEME XCURSOR_SIZE DISPLAY ATOLL_PID ATOLL_VER; do
 	same "login: after a crash systemd does not keep $v" \
 		"$(sed '1,/^atoll$/d' "$li/calls" | grep '^systemctl --user unset-environment ' | tr ' ' '\n' | grep -cx "$v")" 1
 done
@@ -734,9 +744,9 @@ for o in HEADLESS-1 HEADLESS-2; do
 done
 EOF
 printf '<?xml version="1.0"?>\n<atoll_config><core><startOutput>HEADLESS-2</startOutput></core></atoll_config>\n' > "$run/user-rc.xml"
-# The user's autostart (read after ours): keep the login-time layer, and look where the pointer is. Then
-# the user's rc.xml names the other output, which counts from the next change of the outputs; take both
-# back.
+# The user's autostart (read after ours): keep the login-time layer, and look where the pointer is. Press
+# a key that only Dodo's rc.xml binds (Play, to playerctl, a stand-in here). Then the user's rc.xml
+# names the other output, which counts from the next change of the outputs; take both back.
 # Then lock the screen as the session does (the lock script, our config through XDG_CONFIG_DIRS):
 # once, which returns only when locked, and again, which must leave that lock alone. Keep a picture
 # of the lock screen for a human, and log out as the menus do. A log out that did nothing is noted, and
@@ -748,6 +758,8 @@ printf '%s' "\${XDG_CONFIG_DIRS-unset}" > $run/xdg-dirs
 sleep 2
 cp -r "\$XDG_RUNTIME_DIR/dodo" $run/snap/
 sh $run/pointer > $run/pointer-ours 2>&1
+wtype -s 400 -k XF86AudioPlay
+i=0; until [ -e $run/playerctl ] || [ \$i -ge 20 ]; do sleep 0.5; i=\$((i + 1)); done
 cp $run/user-rc.xml $run/home/.config/atoll/rc.xml
 at=\$(wlr-randr --json | jq -r '.[] | select(.name == "HEADLESS-1") | .position.x')
 atoll --reconfigure; sleep 1
@@ -791,6 +803,7 @@ printf '#!/bin/sh\necho "activation $*" >> %s/calls\nexec /usr/bin/dbus-update-a
 	> "$run/stub/dbus-update-activation-environment"
 printf '#!/bin/sh\ncase " $* " in *" libxfce4ui-2-0 "*) echo 4.20.2-2 ;; *" xfdesktop4 "*) echo 4.20.2-2+dodobian2 ;; *) exec /usr/bin/dpkg-query "$@" ;; esac\n' \
 	> "$run/stub/dpkg-query"
+printf '#!/bin/sh\necho "$*" >> %s/playerctl\n' "$run" > "$run/stub/playerctl"
 chmod +x "$run/stub/"*
 
 echo "session"
@@ -806,6 +819,7 @@ cat "$log"
 grep -q "atoll exited with 0" "$log" || { echo "the session log does not say that Atoll exited cleanly"; exit 1; }
 same "the pointer starts in the middle of the primary monitor" "$(cat "$run/pointer-ours")" "HEADLESS-1 "
 same "a startOutput in the user's rc.xml wins" "$(cat "$run/pointer-user")" "HEADLESS-2 "
+same "Dodo's own rc.xml counts beside it: the Play key works" "$(cat "$run/playerctl" 2>/dev/null)" play-pause
 same "power logout ends the session" "$([ -e "$run/still-running" ] && echo "still running after 10 s" || echo ended)" ended
 same "what the session starts is told the desktop is Dodotux" "$(cat "$run/desktop")" Dodotux
 name=$(sed -n 's/^DesktopNames=//p' /usr/share/wayland-sessions/dodo.desktop)
