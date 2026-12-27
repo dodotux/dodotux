@@ -1,3 +1,12 @@
+dodo-session (0.21.0) unstable; urgency=medium
+
+  * The pointer starts in the middle of the primary monitor, the one that
+    primary= in session.conf names. The session writes <startOutput> for
+    Atoll at login; one in your own ~/.config/atoll/rc.xml wins. Without
+    primary= nothing changes. Depends on dodo-atoll (>= 0.3.0).
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Sun, 27 Dec 2026 14:40:00 +0400
+
 dodo-session (0.20.0) unstable; urgency=medium
 
   * The session runs Atoll, our compositor, in place of labwc: it depends on

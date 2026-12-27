@@ -43,12 +43,20 @@ herdr=$(herdr_config_once)
 zsh=$(zsh_stub_once)
 [ -z "$zsh" ] || say "$zsh"
 
-# session.conf: primary= (desktop icons, one name or a comma-separated list; spaces around the
-# commas and empty names are dropped).
+# session.conf: primary= (desktop icons, the panels, the pointer; one name or a comma-separated list;
+# spaces around the commas and empty names are dropped).
 primary=$(conf_get primary | sed 's/[[:space:]]*,[[:space:]]*/,/g; s/,,*/,/g; s/^,//; s/,$//')
 if [ -n "$primary" ]; then
 	if valid_outputs "$primary"; then
 		export XFW_PRIMARY_MONITOR="$primary"
+		# The pointer starts there: a layer between Dodo's rc.xml and the user's, whose own wins.
+		start=$rt/xdg/atoll/rc.xml
+		if ! { mkdir -p "${start%/*}" && printf '%s\n' '<?xml version="1.0"?>' \
+			'<!-- Generated at login by dodo-session from primary= of session.conf. Do not edit. -->' \
+			"<atoll_config><core><startOutput>$primary</startOutput></core></atoll_config>" >"$start"; }; then
+			rm -f "$start"
+			say "cannot write $start: the pointer does not start on the primary monitor"
+		fi
 	else
 		say "ignoring primary=$primary: not an output name"
 	fi
