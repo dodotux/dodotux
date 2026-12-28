@@ -26,11 +26,12 @@ Package: chamarel-labwc-theme
 Architecture: all
 Multi-Arch: foreign
 Depends: ${misc:Depends}
-Recommends: labwc
-Description: Chamarel theme for the labwc compositor
+Recommends: dodo-atoll | labwc
+Description: Chamarel theme for the Atoll and labwc compositors
  Window frames, menus and on-screen displays of the Chamarel style for
- labwc: palm title bars with the title beside the application icon, a
- close button in the hibiscus colour, rounded corners and soft shadows.
+ Atoll and labwc: palm title bars with the title beside the application
+ icon, a close button in the hibiscus colour, rounded corners and soft
+ shadows.
  Variants Chamarel, Chamarel-Night and Chamarel-Day.
  .
- Select it in labwc's rc.xml (<theme><name>Chamarel</name>).
+ Select it in the compositor's rc.xml (<theme><name>Chamarel</name>).
