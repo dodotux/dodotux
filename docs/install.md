@@ -162,7 +162,9 @@ Its previews play most MP4 films only with `gstreamer1.0-libav`. Dodotux recomme
 another desktop install it with `sudo apt install gstreamer1.0-libav`.
 
 `sudo apt purge dodo-banyan` takes it away, and `sudo apt autoremove` what came with it and nothing else
-needs.
+needs. On another desktop our archive stays set up, and `apt upgrade` goes on taking our builds from it.
+To end that too, put Debian's versions back as the next section says, then run
+`sudo apt purge dodotux-archive-keyring`.
 
 ## Removing Dodotux Nest
 
