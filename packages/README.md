@@ -64,7 +64,8 @@ Any failed check fails the build:
 
 - every `*.xml` in our own packages (not components, whose XML their build reads) passes `xmllint`, every `*.json` passes `jq` (strict JSON, so no
   comments: a broken config would otherwise start silently at login);
-- `lintian` finds no errors (warnings and info are printed, not fatal);
+- `lintian` finds no errors (warnings and info are printed, not fatal); one error, about a copyright
+  file that is Debian's, is passed over in the packages we rebuild (`build.sh` says which and why);
 - the binary packages install, remove and purge in a second clean container, leaving no files behind;
 - `packages/<package>/test.sh`, if there is one, passes in that container after install. Our other packages
   it depends on are listed in `packages/<package>/test-with` and installed alongside from `build/`

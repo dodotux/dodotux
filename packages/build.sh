@@ -58,7 +58,8 @@
 #   - theme files are not stale against Chamarel's palette (its tool from the copy of its release,
 #     brand/chamarel/tools/theme.py --consumer brand/theme-targets.json --check, from the top)
 #   - own packages: every *.xml passes xmllint, every *.json passes jq (strict JSON: no comments)
-#   - lintian finds no errors (warnings and info are reported, not fatal)
+#   - lintian finds no errors (warnings and info are reported, not fatal). One error is passed over in
+#     the Debian packages we rebuild, whose debian/copyright is Debian's: see where lintian runs
 #   - the binary packages install, remove and purge in a clean container, leaving no files behind
 #   - packages/<package>/test.sh, if there is one, passes in that container after install; a package
 #     built from a release (upstream, components) may instead name a test its release brings, in
@@ -464,9 +465,14 @@ if [ -z "$test_only" ]; then
       cp "$ch" /out/
       sed -n "/^Files:/,/^[^ ]/{/^ /p}" "$ch" | awk "{print \$5}" | while read -r f; do cp "/work/$f" /out/; done
       chmod -R a+rX /out
+      # Lintian calls the whole text of CC-BY-SA-4.0 in a copyright file an error. The one of xfdesktop4
+      # has it (29.12.2026) and comes from Debian, as all of debian/ of a package we rebuild. This tag
+      # alone, and in those packages alone; to be dropped when Debian mends that file.
+      theirs=
+      if [ "$KIND" = patched ]; then theirs="--suppress-tags copyright-file-contains-full-cc-by-sa-4.0-license"; fi
       rc=0
       setpriv --reuid=nobody --regid=nogroup --clear-groups \
-        lintian --info --display-info --pedantic --fail-on error /out/*.changes > /out/lintian.txt 2>&1 \
+        lintian --info --display-info --pedantic --fail-on error $theirs /out/*.changes > /out/lintian.txt 2>&1 \
         || rc=$?
       chown -R "$HOST_UID:$HOST_GID" /out
       exit "$rc"
