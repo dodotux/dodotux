@@ -1,0 +1,8 @@
+dodo-banyan (0.1.0-1) unstable; urgency=medium
+
+  * Banyan 0.1.0, the first release:
+    https://github.com/dodotux/banyan/releases/tag/v0.1.0
+  * It installs beside the file manager you have and changes no default:
+    folders and files open in the programs they opened in before.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Tue, 29 Dec 2026 18:30:00 +0400

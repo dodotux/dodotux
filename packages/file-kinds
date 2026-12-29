@@ -55,6 +55,16 @@ packages/dodo-atoll/debian/source/format                                        
 packages/dodo-atoll/test.sh                                                             test
 packages/dodo-atoll/upstream                                                            build
 
+# dodo-banyan
+packages/dodo-banyan/debian/changelog                                                   packaging
+packages/dodo-banyan/debian/control                                                     packaging
+packages/dodo-banyan/debian/copyright                                                   packaging
+packages/dodo-banyan/debian/docs                                                        packaging
+packages/dodo-banyan/debian/rules                                                       packaging
+packages/dodo-banyan/debian/source/format                                               packaging
+packages/dodo-banyan/test.sh                                                            test
+packages/dodo-banyan/upstream                                                           build
+
 # dodo-keyboard
 packages/dodo-keyboard/NEWS                                                             data
 packages/dodo-keyboard/debian/changelog                                                 packaging

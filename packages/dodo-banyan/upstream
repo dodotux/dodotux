@@ -1,0 +1,5 @@
+# The release of Banyan (github.com/dodotux/banyan) this package builds: its release file and sha256,
+# fetched and checked by packages/build.sh before the build. A new release: both lines and an entry in
+# debian/changelog.
+url https://github.com/dodotux/banyan/releases/download/v0.1.0/banyan-0.1.0.tar.gz
+sha256 12f17bebdc3edd2c5d83bd3cfe4add6d8a2ee44d701137b2251c3253c47a2579
