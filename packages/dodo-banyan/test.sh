@@ -5,8 +5,9 @@
 # Test of the dodo-banyan package: run by packages/build.sh in the install-test container after it is
 # installed, without what it recommends.
 #   1. With nothing installed but the package and what it depends on, banyan starts and names the
-#      package's version, every part of the release is there, and the package stands in no relation that
-#      would put another one aside or in its place. Then, in a session with no display of its own, Space
+#      package's version, the package holds the files listed here and no other (a default of its own for a
+#      desktop, or a service that stays, would be one), and it stands in no relation that would put another
+#      one aside or in its place. Then, in a session with no display of its own, Space
 #      shows a picture and a sound, by the D-Bus service the package installs: what plays most sounds is
 #      only recommended, and without it the preview window goes on.
 #   2. The tests of the release that packaging, or the libraries of the day, can break, on what is
@@ -49,19 +50,40 @@ says=$(banyan --version 2>&1) && rc=0 || rc=$?
 check "banyan starts and names the package's version" "0 banyan ${version%-*}" "$rc $says"
 relations=$(dpkg-query -W -f '${Conflicts}${Breaks}${Replaces}${Provides}' dodo-banyan) || die "cannot read the fields of dodo-banyan"
 check "the package conflicts with, breaks, replaces and provides nothing" "" "$relations"
-missing=
-for f in /usr/bin/banyan /usr/libexec/banyan-preview /usr/libexec/banyan-thumbnailer \
-	/usr/share/dbus-1/services/org.dodotux.Preview.service /usr/share/thumbnailers/banyan.thumbnailer; do
-	[ -s "$f" ] || missing="$missing $f"
-done
-check "every part of the release is there" "" "$missing"
+# A new file of a release is looked at once, here.
+sort >"$tmp/should" <<'FILES'
+/usr/bin/banyan
+/usr/libexec/banyan-preview
+/usr/libexec/banyan-thumbnailer
+/usr/share/applications/org.dodotux.Banyan.desktop
+/usr/share/applications/org.dodotux.Preview.desktop
+/usr/share/dbus-1/interfaces/org.dodotux.Preview1.xml
+/usr/share/dbus-1/services/org.dodotux.Preview.service
+/usr/share/doc/dodo-banyan/README.md
+/usr/share/doc/dodo-banyan/changelog.Debian.gz
+/usr/share/doc/dodo-banyan/changelog.gz
+/usr/share/doc/dodo-banyan/copyright
+/usr/share/doc/dodo-banyan/interface.md.gz
+/usr/share/glib-2.0/schemas/org.dodotux.banyan.gschema.xml
+/usr/share/icons/hicolor/scalable/apps/org.dodotux.Banyan.svg
+/usr/share/icons/hicolor/symbolic/apps/org.dodotux.Banyan-symbolic.svg
+/usr/share/thumbnailers/banyan.thumbnailer
+FILES
+dpkg-query -L dodo-banyan >"$tmp/files" || die "cannot list the files of dodo-banyan"
+while read -r f; do if [ ! -d "$f" ]; then echo "$f"; fi; done <"$tmp/files" | sort >"$tmp/holds"
+check "the package holds the files it should and no other" "" "$(diff "$tmp/should" "$tmp/holds" | sed -n 's/^< /missing: /p; s/^> /not listed: /p')"
 
 get labwc wtype wlrctl wlr-randr dbus-daemon libglib2.0-bin libjpeg-turbo-progs
 [ -z "$(state gstreamer1.0-plugins-good)" ] || die "gstreamer1.0-plugins-good is installed: nothing says what happens without it"
 
 printf 'P3 2 2 255  255 0 0  0 255 0  0 0 255  255 255 255\n' | cjpeg >"$tmp/a.jpg" || die "could not make a JPEG file"
-/usr/libexec/banyan-thumbnailer "$tmp/a.jpg" "$tmp/a.png" 128 >"$tmp/thumb" 2>&1 && rc=0 || rc=$?
-check "banyan-thumbnailer makes a PNG file of a JPEG file" "0 PNG" "$rc $(head -c 4 "$tmp/a.png" 2>/dev/null | tail -c 3)"
+# As a program that goes by the .thumbnailer files does it: the type and the command are those named there.
+named() { sed -n "s/^$1=//p" /usr/share/thumbnailers/banyan.thumbnailer; }
+command=$(named Exec | sed "s|%i|$tmp/a.jpg|; s|%o|$tmp/a.png|; s|%s|128|")
+# shellcheck disable=SC2086 # the command and its arguments, split on purpose
+[ -x "$(named TryExec)" ] && $command >"$tmp/thumb" 2>&1 && rc=0 || rc=$?
+check "the thumbnailer the package names makes a PNG file of a JPEG file" "image/jpeg; 0 PNG" \
+	"$(named MimeType) $rc $(head -c 4 "$tmp/a.png" 2>/dev/null | tail -c 3)"
 
 # A session of the release's tests (tests/session.sh), but with the preview window the package installs, started
 # by the session bus as on a desktop. The bus is there before the compositor, so it is told of the display;
@@ -160,15 +182,15 @@ check "folders open in Thunar" thunar.desktop "$(folders "$tmp/with")"
 check "\"Show in folder\" is Thunar's alone" "thunar " "$(show_in_folder)"
 
 echo "--- removed beside Thunar"
-dpkg-query -L dodo-banyan >"$tmp/files" || die "cannot list the files of dodo-banyan"
 apt-get remove -y -qq dodo-banyan >"$tmp/apt" 2>&1 && rc=0 || rc=$?
 [ "$rc" = 0 ] || tail -n 15 "$tmp/apt"
 check "dodo-banyan is removed and Thunar stays" "0 ii" "$rc $(state thunar)$(state dodo-banyan)"
 check "Thunar has its files as its package holds them" "" "$(dpkg --verify thunar thunar-data 2>&1)"
 defaults "$tmp/without"
 check "every type of file opens in what it opens in without dodo-banyan" "" "$(diff "$tmp/without" "$tmp/with" | head -n 6)"
+# /tmp is the tests', whose directories are called banyan-... too.
 left=$(while read -r f; do if [ -e "$f" ] && [ ! -d "$f" ]; then echo "$f"; fi; done <"$tmp/files"
-	find / -xdev \( -path /proc -o -path /sys -o -path /out -o -path "$tmp" -o -path /test-out \) -prune -o \
+	find / -xdev \( -path /proc -o -path /sys -o -path /out -o -path /tmp -o -path "$tmp" -o -path /test-out \) -prune -o \
 		\( -iname '*banyan*' -o -name 'org.dodotux.*' \) -print 2>/dev/null | sed '/^\/var\//d')
 check "no file of Banyan is left" "" "$left"
 check "nor are its settings" "" "$(gsettings list-schemas 2>/dev/null | grep dodotux || true)"

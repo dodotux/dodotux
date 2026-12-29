@@ -10,6 +10,7 @@ Build-Depends: debhelper-compat (= 13),
                libgtk-4-dev (>= 4.16),
                libjpeg-dev,
                libpng-dev (>= 1.6),
+               libxml2-utils,
                meson (>= 1.1),
                pkgconf
 Standards-Version: 4.7.2
@@ -26,13 +27,16 @@ Depends: ${misc:Depends},
  gstreamer1.0-plugins-base,
 Recommends: gstreamer1.0-plugins-good,
  gvfs,
-Suggests: gstreamer1.0-libav
+Suggests: gst-video-thumbnailer,
+ gstreamer1.0-libav
 Description: file manager with columns and previews
  Banyan is the file manager made for the Dodotux desktop, and it runs on
  any other. It shows folders in columns side by side, as a list, as icons
  or in a gallery, with thumbnails, a preview pane and a sidebar of
  folders, favorites and devices. The space bar shows a file without
- opening it: a picture, a text, sound or a film.
+ opening it: a picture, a text, sound or a film. Most MP4 films need
+ gstreamer1.0-libav for that, and thumbnails of films need a program that
+ makes them, such as gst-video-thumbnailer.
  .
  This early release looks through files and opens them. It does not copy,
  move, rename or delete them yet, so it installs beside the file manager
