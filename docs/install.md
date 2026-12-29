@@ -143,6 +143,21 @@ and a terminal are yours to add, for example `sudo apt install foot`. New versio
 The archive also holds our builds of some Debian packages, such as labwc, xfce4-panel and
 xfdesktop4. If you have those installed, the next `apt upgrade` replaces them with ours.
 
+## Banyan beside your file manager
+
+[Banyan](https://github.com/dodotux/banyan) is the file manager of Dodotux. It is young: it looks
+through folders, shows previews and opens files, and does not copy, move, rename or delete them yet.
+So the desktop does not bring it, and it leaves the file manager you have the default. To try it on
+Dodotux:
+
+```sh
+sudo apt install dodo-banyan
+```
+
+It is then in the menu as Banyan. It runs on another desktop too: on Debian forky, amd64 or arm64, run
+the command of section 2 with `dodo-banyan` at its end in place of `dodotux-nest`; what is said above
+of our builds of Debian packages holds there as well. `sudo apt purge dodo-banyan` takes it away.
+
 ## Removing Dodotux Nest
 
 `sudo apt remove dodotux-nest` gives `/etc/os-release` and dpkg's vendor back to Debian. To go
