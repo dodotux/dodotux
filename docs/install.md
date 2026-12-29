@@ -151,12 +151,18 @@ So the desktop does not bring it, and it leaves the file manager you have the de
 Dodotux:
 
 ```sh
-sudo apt install dodo-banyan
+sudo apt update && sudo apt install dodo-banyan
 ```
 
 It is then in the menu as Banyan. It runs on another desktop too: on Debian forky, amd64 or arm64, run
 the command of section 2 with `dodo-banyan` at its end in place of `dodotux-nest`; what is said above
-of our builds of Debian packages holds there as well. `sudo apt purge dodo-banyan` takes it away.
+of our builds of Debian packages holds there as well.
+
+Its previews play most MP4 films only with `gstreamer1.0-libav`. Dodotux recommends that package; on
+another desktop install it with `sudo apt install gstreamer1.0-libav`.
+
+`sudo apt purge dodo-banyan` takes it away, and `sudo apt autoremove` what came with it and nothing else
+needs.
 
 ## Removing Dodotux Nest
 
