@@ -10,8 +10,8 @@
 #      one aside or in its place. What it only recommends or suggests is what is named here, and there to be had.
 #      The thumbnailers it installs make their pictures. Then, in a session with no display of its own, Space
 #      shows a picture, a sound and a PDF file, by the D-Bus service and the plugin the package installs: what plays
-#      most sounds is only recommended, and without it the preview window goes on. Banyan itself makes the
-#      thumbnails of the picture and of the PDF file.
+#      most sounds is only recommended, and without it the preview window goes on. Banyan itself has the
+#      thumbnails of the picture and of the PDF file made, by the two programs of the package.
 #   2. The tests of the release that packaging, or the libraries of the day, can break, on what is
 #      installed. One at a time: they press keys and wait for the screen, and docker gives /dev/shm 64 MB.
 #      All of the release's tests ran in its own CI before it was made.
@@ -179,18 +179,25 @@ sleep 2
 echo "PASS alone: and the window is still there" >>"$w/results"
 from_here; key Down
 expect "alone: a PDF file has its pages there, by the plugin the package installs" "plugin has 2 pages open" "pages of 'c.pdf'"
-key Escape; sleep 0.5
+from_here; key Escape
+expect "alone: Escape closes the window" "preview window gone"
 # To the icons.
-ctrl 1
-# In the cache all programs share, a thumbnail has the name of its file's address.
-for f in a.jpg c.pdf; do
-	name=$(printf 'file://%s' "$w/home/p/$f" | md5sum | cut -d ' ' -f 1) n=0
-	until [ -n "$(find "$w/home/.cache/thumbnails" -name "$name.png" -not -path '*/fail/*' 2>/dev/null)" ]; do
-		n=$((n + 1)); [ "$n" -le 150 ] || fail "alone: banyan makes a thumbnail of $f"
+sleep 0.3; ctrl 1
+# <file> <program>: Banyan has it made by that program, and it is in the cache all programs share, by the name its file's
+# address gives it. The picture alone says nothing: what comes with GTK makes thumbnails of JPEG files too, and Banyan
+# takes that when it does not take ours. Which one it was is in the log of the stand-in for bwrap.
+made_by() {
+	label="alone: banyan has the thumbnail of $1 made by the program of the package"
+	name=$(printf 'file://%s' "$w/home/p/$1" | md5sum | cut -d ' ' -f 1) n=0
+	until grep -q "^run .* /run/thumb/made/thumb.png $2 .*/run/thumb/file[.]${1##*.}" "$w/box" &&
+		[ -n "$(find "$w/home/.cache/thumbnails" -name "$name.png" -not -path '*/fail/*' 2>/dev/null)" ]; do
+		n=$((n + 1)); [ "$n" -le 150 ] || { sed 's/^/     | /' "$w/box" >>"$w/results"; fail "$label"; }
 		sleep 0.1
 	done
-	echo "PASS alone: banyan makes a thumbnail of $f" >>"$w/results"
-done
+	echo "PASS $label" >>"$w/results"
+}
+made_by a.jpg /usr/libexec/banyan-thumbnailer
+made_by c.pdf /usr/libexec/dodo-preview-pdf
 kill "$words"
 finish 1
 SESSION
