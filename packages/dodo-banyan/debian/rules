@@ -12,9 +12,9 @@ execute_before_dh_auto_configure:
 	[ -n "$$v" ] && [ "$$v" = "$(DEB_VERSION_UPSTREAM)" ] || \
 		{ echo "meson.build has version '$$v', debian/changelog $(DEB_VERSION_UPSTREAM)" >&2; exit 1; }
 
-# The two parts a missing build dependency would leave out without a word (meson's "auto").
+# The three parts a missing build dependency would leave out without a word (meson's "auto").
 override_dh_auto_configure:
-	dh_auto_configure -- -Dpreview=enabled -Djpeg-thumbnailer=enabled
+	dh_auto_configure -- -Dpreview=enabled -Djpeg-thumbnailer=enabled -Dpdf=enabled
 
 # The release was tested before it was made, in windows of a compositor that is not here; the package's
 # own test (test.sh) runs those of its tests that packaging can break, on what is installed.

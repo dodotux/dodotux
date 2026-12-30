@@ -7,19 +7,23 @@
 #   1. With nothing installed but the package and what it depends on, banyan starts and names the
 #      package's version, the package holds the files listed here and no other (a default of its own for a
 #      desktop, or a service that stays, would be one), and it stands in no relation that would put another
-#      one aside or in its place. Then, in a session with no display of its own, Space
-#      shows a picture and a sound, by the D-Bus service the package installs: what plays most sounds is
-#      only recommended, and without it the preview window goes on.
+#      one aside or in its place. What it only recommends or suggests is there to be had. The thumbnailers it
+#      installs make their pictures. Then, in a session with no display of its own, Space
+#      shows a picture, a sound and a PDF file, by the D-Bus service and the plugin the package installs: what plays
+#      most sounds is only recommended, and without it the preview window goes on.
 #   2. The tests of the release that packaging, or the libraries of the day, can break, on what is
 #      installed. One at a time: they press keys and wait for the screen, and docker gives /dev/shm 64 MB.
 #      All of the release's tests ran in its own CI before it was made.
 #   3. Debian's Thunar installs beside it: both stay, each with the files its package gave it, and every
 #      type of file opens in what it opens in without this package, folders in Thunar. Then this package is
-#      removed beside it: Thunar is as it was, and nothing of Banyan is left. It is installed again at the
+#      removed beside it: Thunar is as it was, and nothing of Banyan is left. It is installed again.
+#   4. In its place comes 0.1.0-1, the first one people had, from our archive, and this package over it: it is
+#      as if it had been there from the start, with the settings its user had made. It stays installed at the
 #      end, since packages/build.sh removes and purges it next.
-# Thunar, or a tool of the tests, that cannot be had (the mirror, or Debian's own trouble) is no fault of
-# this package.
-# Not tested: a thumbnail made in the sandbox (bwrap), which docker does not let a container make.
+# Thunar, 0.1.0-1, or a tool of the tests, that cannot be had (the mirror, our archive, or Debian's own trouble) is
+# no fault of this package.
+# Not tested: the sandbox (bwrap), which docker does not let a container make; a stand-in of the release's tests
+# is in its place for the PDF file.
 # Exit 0 when every check passes, 1 when one does not, 2 when it could not test.
 export DEBIAN_FRONTEND=noninteractive
 die() { echo "test: $*" >&2; exit 2; }
@@ -55,35 +59,86 @@ sort >"$tmp/should" <<'FILES'
 /usr/bin/banyan
 /usr/libexec/banyan-preview
 /usr/libexec/banyan-thumbnailer
+/usr/libexec/dodo-preview-pdf
 /usr/share/applications/org.dodotux.Banyan.desktop
 /usr/share/applications/org.dodotux.Preview.desktop
 /usr/share/dbus-1/interfaces/org.dodotux.Preview1.xml
+/usr/share/dbus-1/interfaces/org.dodotux.PreviewProvider1.xml
 /usr/share/dbus-1/services/org.dodotux.Preview.service
 /usr/share/doc/dodo-banyan/README.md
 /usr/share/doc/dodo-banyan/changelog.Debian.gz
 /usr/share/doc/dodo-banyan/changelog.gz
 /usr/share/doc/dodo-banyan/copyright
 /usr/share/doc/dodo-banyan/interface.md.gz
+/usr/share/dodo/previewers/pdf.previewer
 /usr/share/glib-2.0/schemas/org.dodotux.banyan.gschema.xml
 /usr/share/icons/hicolor/scalable/apps/org.dodotux.Banyan.svg
 /usr/share/icons/hicolor/symbolic/apps/org.dodotux.Banyan-symbolic.svg
 /usr/share/thumbnailers/banyan.thumbnailer
+/usr/share/thumbnailers/dodo-preview-pdf.thumbnailer
 FILES
-dpkg-query -L dodo-banyan >"$tmp/files" || die "cannot list the files of dodo-banyan"
-while read -r f; do if [ ! -d "$f" ]; then echo "$f"; fi; done <"$tmp/files" | sort >"$tmp/holds"
-check "the package holds the files it should and no other" "" "$(diff "$tmp/should" "$tmp/holds" | sed -n 's/^< /missing: /p; s/^> /not listed: /p')"
+# What is wrong with the files of the installed package; nothing when they are those above.
+wrong_files() {
+	dpkg-query -L dodo-banyan >"$tmp/files" || die "cannot list the files of dodo-banyan"
+	while read -r f; do if [ ! -d "$f" ]; then echo "$f"; fi; done <"$tmp/files" | sort >"$tmp/holds"
+	diff "$tmp/should" "$tmp/holds" | sed -n 's/^< /missing: /p; s/^> /not listed: /p'
+}
+check "the package holds the files it should and no other" "" "$(wrong_files)"
+# apt passes over a recommended package that is gone from Debian without a word, and apt-cache show ends well on a name
+# that only the fields of another package know.
+names=$(dpkg-query -W -f '${Recommends}, ${Suggests}' dodo-banyan) || die "cannot read the fields of dodo-banyan"
+gone=$(echo "$names" | sed 's/[,|]/\n/g' | sed 's/(.*//; s/ //g; /^$/d' | while read -r p; do apt-cache show "$p" 2>/dev/null | grep -q '^Package: ' || echo "$p"; done)
+check "Debian has every package it recommends or suggests" "" "$gone"
 
 get labwc wtype wlrctl wlr-randr dbus-daemon libglib2.0-bin libjpeg-turbo-progs
 [ -z "$(state gstreamer1.0-plugins-good)" ] || die "gstreamer1.0-plugins-good is installed: nothing says what happens without it"
 
 printf 'P3 2 2 255  255 0 0  0 255 0  0 0 255  255 255 255\n' | cjpeg >"$tmp/a.jpg" || die "could not make a JPEG file"
-# As a program that goes by the .thumbnailer files does it: the type and the command are those named there.
-named() { sed -n "s/^$1=//p" /usr/share/thumbnailers/banyan.thumbnailer; }
-command=$(named Exec | sed "s|%i|$tmp/a.jpg|; s|%o|$tmp/a.png|; s|%s|128|")
-# shellcheck disable=SC2086 # the command and its arguments, split on purpose
-[ -x "$(named TryExec)" ] && $command >"$tmp/thumb" 2>&1 && rc=0 || rc=$?
-check "the thumbnailer the package names makes a PNG file of a JPEG file" "image/jpeg; 0 PNG" \
-	"$(named MimeType) $rc $(head -c 4 "$tmp/a.png" 2>/dev/null | tail -c 3)"
+# <file> <colour>: a PDF file of two pages, 640 by 360, each with a rectangle of that colour.
+a_pdf() {
+	cat >"$1" <<PDF
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 2 /Kids [3 0 R 3 0 R] >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 640 360] /Contents 4 0 R >>
+endobj
+4 0 obj
+<< /Length 29 >>
+stream
+$2 rg 100 100 400 200 re f
+endstream
+endobj
+trailer
+<< /Size 5 /Root 1 0 R >>
+%%EOF
+PDF
+}
+a_pdf "$tmp/c.pdf" "1 0 0"
+a_pdf "$tmp/white.pdf" "1 1 1"
+# <thumbnailer> <file> <picture>: made as a program that goes by the .thumbnailer files does it: the command is the one named
+# there. Prints the type named there, the exit code and what the picture is: PNG, its width and its height.
+thumbnail() {
+	entry=/usr/share/thumbnailers/$1.thumbnailer
+	named() { sed -n "s/^$1=//p" "$entry"; }
+	command=$(named Exec | sed "s|%i|$2|; s|%o|$3|; s|%s|128|")
+	# shellcheck disable=SC2086 # the command and its arguments, split on purpose
+	[ -x "$(named TryExec)" ] && $command >"$tmp/thumb" 2>&1 && rc=0 || rc=$?
+	# shellcheck disable=SC2046 # the eight numbers of the width and the height, split on purpose
+	set -- $(od -An -tu1 -j16 -N8 "$3" 2>/dev/null) 0 0 0 0 0 0 0 0
+	echo "$(named MimeType) $rc $(head -c 4 "$tmp/${entry##*/}.png" 2>/dev/null | tail -c 3) $(($3 * 256 + $4)) by $(($7 * 256 + $8))"
+}
+check "the thumbnailer the package names makes a PNG file of a JPEG file" "image/jpeg; 0 PNG 2 by 2" \
+	"$(thumbnail banyan "$tmp/a.jpg" "$tmp/banyan.thumbnailer.png")"
+check "and the other one of a PDF file" "application/pdf; 0 PNG 128 by 72" \
+	"$(thumbnail dodo-preview-pdf "$tmp/c.pdf" "$tmp/dodo-preview-pdf.thumbnailer.png")"
+cp "$tmp/dodo-preview-pdf.thumbnailer.png" "$tmp/red.png" 2>/dev/null || true
+thumbnail dodo-preview-pdf "$tmp/white.pdf" "$tmp/dodo-preview-pdf.thumbnailer.png" >/dev/null
+check "with what is on its page" differ "$(cmp -s "$tmp/red.png" "$tmp/dodo-preview-pdf.thumbnailer.png" && echo same || echo differ)"
 
 # A session of the release's tests (tests/session.sh), but with the preview window the package installs, started
 # by the session bus as on a desktop. The bus is there before the compositor, so it is told of the display;
@@ -92,7 +147,8 @@ check "the thumbnailer the package names makes a PNG file of a JPEG file" "image
 	# shellcheck disable=SC2034 # read by tests/session.sh
 	work=$tmp/alone here=$src/tests bin=/usr/bin/banyan me=test.sh
 	mkdir -p "$work/home/p" || die "cannot make $work"
-	cp "$tmp/a.jpg" "$work/home/p/a.jpg"
+	. "$src/tests/plugin-box.sh"
+	cp "$tmp/a.jpg" "$tmp/c.pdf" "$work/home/p/"
 	# A second of nothing in a WAV file: 8000 samples of 8 bits.
 	{ printf 'RIFF\144\037\000\000WAVEfmt \020\000\000\000\001\000\001\000\100\037\000\000\100\037\000\000\001\000\010\000data\100\037\000\000'
 		head -c 8000 /dev/zero | tr '\000' '\200'; } >"$work/home/p/b.wav"
@@ -101,7 +157,8 @@ set -u
 . "$here/steps.sh"
 # The first frame may be drawn without a graphics card: seconds, on a slow machine.
 patience=300
-dbus-update-activation-environment WAYLAND_DISPLAY G_MESSAGES_DEBUG=banyan
+# Of the programs in PATH only bwrap is another one, for the plugin alone (tests/plugin-box.sh).
+dbus-update-activation-environment WAYLAND_DISPLAY G_MESSAGES_DEBUG=banyan PATH="$w/box-bin:$PATH" BWRAP_LOG="$w/box"
 tail -n +1 -F "$w/labwc.log" 2>/dev/null | grep --line-buffered banyan-preview >>"$w/out" &
 words=$!
 gsettings set org.dodotux.banyan sidebar false
@@ -116,6 +173,8 @@ expect "alone: a sound has the window too, played or not" "of 'b.wav'"
 sleep 2
 [ -n "$window" ] && [ "$("$here/preview-pid.sh")" = "$window" ] || fail "alone: and the window is still there: it was process '$window'"
 echo "PASS alone: and the window is still there" >>"$w/results"
+from_here; key Down
+expect "alone: a PDF file has its pages there, by the plugin the package installs" "plugin has 2 pages open" "pages of 'c.pdf'"
 key Escape
 kill "$words"
 finish 1
@@ -134,8 +193,8 @@ get gstreamer1.0-plugins-good desktop-file-utils shared-mime-info adwaita-icon-t
 apt-get build-dep -y -qq --no-install-recommends "$dsc" >"$tmp/apt" 2>&1 || { tail -n 15 "$tmp/apt" >&2; die "could not install what dodo-banyan is built with"; }
 # The programs the tests use; nothing of what is tested is taken from here.
 b=$tmp/build
-{ meson setup "$b" "$src" -Dpreview=enabled -Djpeg-thumbnailer=enabled &&
-	meson compile -C "$b" new-png pointer ask-preview odd-files slow-disk; } >"$tmp/meson" 2>&1 ||
+{ meson setup "$b" "$src" -Dpreview=enabled -Djpeg-thumbnailer=enabled -Dpdf=enabled &&
+	meson compile -C "$b" new-png pointer ask-preview odd-files slow-disk bad-provider; } >"$tmp/meson" 2>&1 ||
 	{ tail -n 15 "$tmp/meson" >&2; die "could not build the programs of the tests"; }
 t=$b/tests preview=/usr/libexec/banyan-preview
 # <test> <argument>...: a test of the release on the installed program, by its exit code.
@@ -154,6 +213,7 @@ release browse /usr/bin/banyan
 release preview /usr/bin/banyan "$t/new-png"
 release space /usr/bin/banyan "$preview" "$t/new-png" "$t/pointer"
 release shown "$preview" "$t/ask-preview" "$t/new-png" "$t/pointer" "$t/odd-files" "$t/libslow-disk.so"
+release pages "$preview" "$t/ask-preview" "$t/new-png" "$t/pointer" "$t/bad-provider" /usr/libexec/dodo-preview-pdf
 
 echo "--- beside Debian's Thunar"
 apt-get install -y -qq --no-install-recommends --download-only thunar >"$tmp/apt" 2>&1 ||
@@ -198,4 +258,29 @@ check "nor its name among the programs" "" "$(grep -rl -e org.dodotux -e banyan 
 apt-get install -y -qq --no-install-recommends "$deb" >"$tmp/apt" 2>&1 && rc=0 || rc=$?
 [ "$rc" = 0 ] || tail -n 15 "$tmp/apt"
 check "and it installs again" "0 ii" "$rc $(state dodo-banyan)"
+
+echo "--- over 0.1.0-1"
+arch=$(dpkg --print-architecture)
+case $arch in
+amd64) sum=b128b23f423540f1a26a101f5ce4ed002f1e6c85d128ea0001f9ed555a740389 ;;
+arm64) sum=cc8f47773c2e2dede1156d0bae3edb577b256956d3db96bae95e529de137dfe9 ;;
+*) die "no 0.1.0-1 for $arch" ;;
+esac
+get ca-certificates
+old=$tmp/dodo-banyan_0.1.0-1_$arch.deb
+/usr/lib/apt/apt-helper download-file "https://apt.dodotux.org/pool/main/d/dodo-banyan/${old##*/}" "$old" "SHA256:$sum" >"$tmp/apt" 2>&1 ||
+	{ tail -n 5 "$tmp/apt" >&2; die "could not fetch 0.1.0-1 from our archive"; }
+apt-get remove -y -qq dodo-banyan >"$tmp/apt" 2>&1 || die "could not remove dodo-banyan again"
+get "$old"
+# <word>...: gsettings of somebody who uses Banyan.
+theirs() { env -i PATH="$PATH" HOME="$tmp/somebody" GSETTINGS_BACKEND=keyfile gsettings "$@" 2>&1; }
+mkdir "$tmp/somebody"
+theirs set org.dodotux.banyan view gallery
+[ "$(dpkg-query -W -f '${Version}' dodo-banyan) $(theirs get org.dodotux.banyan view)" = "0.1.0-1 'gallery'" ] || die "0.1.0-1 is not there with a setting of its user"
+apt-get install -y -qq --no-install-recommends "$deb" >"$tmp/apt" 2>&1 && rc=0 || rc=$?
+[ "$rc" = 0 ] || tail -n 15 "$tmp/apt"
+check "it installs over 0.1.0-1" "0 ii $version" "$rc $(state dodo-banyan) $(dpkg-query -W -f '${Version}' dodo-banyan)"
+check "its files are those of the package, and no other" "" "$(wrong_files; dpkg --verify dodo-banyan 2>&1)"
+check "a setting its user made is as it was" "'gallery'" "$(theirs get org.dodotux.banyan view)"
+check "and one they left alone is the new one" "['back', 'forward', 'path', 'views', 'view-options']" "$(theirs get org.dodotux.banyan toolbar-items)"
 exit "$result"

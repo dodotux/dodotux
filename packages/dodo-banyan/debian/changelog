@@ -1,3 +1,12 @@
+dodo-banyan (0.2.0-1) unstable; urgency=medium
+
+  * Banyan 0.2.0: Space shows a PDF file with its pages, and PDF files have
+    thumbnails: https://github.com/dodotux/banyan/releases/tag/v0.2.0
+  * Recommend gst-video-thumbnailer: without a program that makes them, films
+    have no thumbnails, or the small ones another program has left.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Wed, 30 Dec 2026 17:30:00 +0400
+
 dodo-banyan (0.1.0-1) unstable; urgency=medium
 
   * Banyan 0.1.0, the first release:
