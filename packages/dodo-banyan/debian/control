@@ -36,7 +36,7 @@ Description: file manager with columns and previews
  or in a gallery, with thumbnails, a preview pane and a sidebar of
  folders, favorites and devices. The space bar shows a file without
  opening it: a picture, a text, a PDF document, sound or a film. Most MP4
- films need gstreamer1.0-libav for that.
+ films need gstreamer1.0-libav for that and for their thumbnails.
  .
  This early release looks through files and opens them. It does not copy,
  move, rename or delete them yet, so it installs beside the file manager

@@ -158,8 +158,8 @@ It is then in the menu as Banyan. It runs on another desktop too: on Debian fork
 the command of section 2 with `dodo-banyan` at its end in place of `dodotux-nest`; what is said above
 of our builds of Debian packages holds there as well.
 
-Its previews play most MP4 films only with `gstreamer1.0-libav`. Dodotux recommends that package; on
-another desktop install it with `sudo apt install gstreamer1.0-libav`.
+Most MP4 films play in its previews, and have thumbnails, only with `gstreamer1.0-libav`. Dodotux
+recommends that package; on another desktop install it with `sudo apt install gstreamer1.0-libav`.
 
 `sudo apt purge dodo-banyan` takes it away, and `sudo apt autoremove` what came with it and nothing else
 needs. On another desktop our archive stays set up, and `apt upgrade` goes on taking our builds from it.
