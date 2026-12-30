@@ -146,9 +146,9 @@ xfdesktop4. If you have those installed, the next `apt upgrade` replaces them wi
 ## Banyan beside your file manager
 
 [Banyan](https://github.com/dodotux/banyan) is the file manager of Dodotux. It is young: it looks
-through folders, shows previews and opens files, and does not copy, move, rename or delete them yet.
-So the desktop does not bring it, and it leaves the file manager you have the default. To try it on
-Dodotux:
+through folders, shows previews (PDF documents too) and opens files, and does not copy, move, rename or
+delete them yet. So the desktop does not bring it, and it leaves the file manager you have the default.
+To try it on Dodotux:
 
 ```sh
 sudo apt update && sudo apt install dodo-banyan
