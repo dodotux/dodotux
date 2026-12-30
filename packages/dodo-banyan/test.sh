@@ -7,10 +7,11 @@
 #   1. With nothing installed but the package and what it depends on, banyan starts and names the
 #      package's version, the package holds the files listed here and no other (a default of its own for a
 #      desktop, or a service that stays, would be one), and it stands in no relation that would put another
-#      one aside or in its place. What it only recommends or suggests is there to be had. The thumbnailers it
-#      installs make their pictures. Then, in a session with no display of its own, Space
+#      one aside or in its place. What it only recommends or suggests is what is named here, and there to be had.
+#      The thumbnailers it installs make their pictures. Then, in a session with no display of its own, Space
 #      shows a picture, a sound and a PDF file, by the D-Bus service and the plugin the package installs: what plays
-#      most sounds is only recommended, and without it the preview window goes on.
+#      most sounds is only recommended, and without it the preview window goes on. Banyan itself makes the
+#      thumbnails of the picture and of the PDF file.
 #   2. The tests of the release that packaging, or the libraries of the day, can break, on what is
 #      installed. One at a time: they press keys and wait for the screen, and docker gives /dev/shm 64 MB.
 #      All of the release's tests ran in its own CI before it was made.
@@ -23,7 +24,7 @@
 # Thunar, 0.1.0-1, or a tool of the tests, that cannot be had (the mirror, our archive, or Debian's own trouble) is
 # no fault of this package.
 # Not tested: the sandbox (bwrap), which docker does not let a container make; a stand-in of the release's tests
-# is in its place for the PDF file.
+# is in its place for the PDF file and the thumbnails.
 # Exit 0 when every check passes, 1 when one does not, 2 when it could not test.
 export DEBIAN_FRONTEND=noninteractive
 die() { echo "test: $*" >&2; exit 2; }
@@ -83,11 +84,14 @@ wrong_files() {
 	while read -r f; do if [ ! -d "$f" ]; then echo "$f"; fi; done <"$tmp/files" | sort >"$tmp/holds"
 	diff "$tmp/should" "$tmp/holds" | sed -n 's/^< /missing: /p; s/^> /not listed: /p'
 }
-check "the package holds the files it should and no other" "" "$(wrong_files)"
-# apt passes over a recommended package that is gone from Debian without a word, and apt-cache show ends well on a name
+# Not inside the check: a die there would end only the $( ), and nothing would be found wrong.
+wrong=$(wrong_files) || exit 2
+check "the package holds the files it should and no other" "" "$wrong"
+names=$(dpkg-query -W -f '${Recommends}; ${Suggests}' dodo-banyan) || die "cannot read the fields of dodo-banyan"
+check "it recommends and suggests what it should" "gst-video-thumbnailer, gstreamer1.0-plugins-good, gvfs; gstreamer1.0-libav" "$names"
+# apt installs a package though one it recommends is gone from Debian, and apt-cache show ends well on a name
 # that only the fields of another package know.
-names=$(dpkg-query -W -f '${Recommends}, ${Suggests}' dodo-banyan) || die "cannot read the fields of dodo-banyan"
-gone=$(echo "$names" | sed 's/[,|]/\n/g' | sed 's/(.*//; s/ //g; /^$/d' | while read -r p; do apt-cache show "$p" 2>/dev/null | grep -q '^Package: ' || echo "$p"; done)
+gone=$(echo "$names" | sed 's/[,;|]/\n/g' | sed 's/(.*//; s/ //g; /^$/d' | while read -r p; do apt-cache show "$p" 2>/dev/null | grep -q '^Package: ' || echo "$p"; done)
 check "Debian has every package it recommends or suggests" "" "$gone"
 
 get labwc wtype wlrctl wlr-randr dbus-daemon libglib2.0-bin libjpeg-turbo-progs
@@ -120,8 +124,8 @@ PDF
 }
 a_pdf "$tmp/c.pdf" "1 0 0"
 a_pdf "$tmp/white.pdf" "1 1 1"
-# <thumbnailer> <file> <picture>: made as a program that goes by the .thumbnailer files does it: the command is the one named
-# there. Prints the type named there, the exit code and what the picture is: PNG, its width and its height.
+# <thumbnailer> <file> <picture>: made by the command the .thumbnailer file names; whether Banyan takes that file for one
+# is seen in the session below. Prints the type named there, the exit code and what the picture is: PNG, its width and its height.
 thumbnail() {
 	entry=/usr/share/thumbnailers/$1.thumbnailer
 	named() { sed -n "s/^$1=//p" "$entry"; }
@@ -157,13 +161,13 @@ set -u
 . "$here/steps.sh"
 # The first frame may be drawn without a graphics card: seconds, on a slow machine.
 patience=300
-# Of the programs in PATH only bwrap is another one, for the plugin alone (tests/plugin-box.sh).
+# Of the programs in PATH only bwrap is another one, for the plugin and the thumbnailers alone (tests/plugin-box.sh).
 dbus-update-activation-environment WAYLAND_DISPLAY G_MESSAGES_DEBUG=banyan PATH="$w/box-bin:$PATH" BWRAP_LOG="$w/box"
 tail -n +1 -F "$w/labwc.log" 2>/dev/null | grep --line-buffered banyan-preview >>"$w/out" &
 words=$!
 gsettings set org.dodotux.banyan sidebar false
 gsettings set org.dodotux.banyan view list
-start "$bin" "$w/home/p/a.jpg"
+start env PATH="$w/box-bin:$PATH" BWRAP_LOG="$w/box" "$bin" "$w/home/p/a.jpg"
 expect "alone: banyan opens a folder with the file selected" "selected 'a.jpg'"
 sleep 0.5; from_here; key space
 expect "alone: Space shows a picture" "picture of 'a.jpg'" "preview mapped"
@@ -175,7 +179,18 @@ sleep 2
 echo "PASS alone: and the window is still there" >>"$w/results"
 from_here; key Down
 expect "alone: a PDF file has its pages there, by the plugin the package installs" "plugin has 2 pages open" "pages of 'c.pdf'"
-key Escape
+key Escape; sleep 0.5
+# To the icons.
+ctrl 1
+# In the cache all programs share, a thumbnail has the name of its file's address.
+for f in a.jpg c.pdf; do
+	name=$(printf 'file://%s' "$w/home/p/$f" | md5sum | cut -d ' ' -f 1) n=0
+	until [ -n "$(find "$w/home/.cache/thumbnails" -name "$name.png" -not -path '*/fail/*' 2>/dev/null)" ]; do
+		n=$((n + 1)); [ "$n" -le 150 ] || fail "alone: banyan makes a thumbnail of $f"
+		sleep 0.1
+	done
+	echo "PASS alone: banyan makes a thumbnail of $f" >>"$w/results"
+done
 kill "$words"
 finish 1
 SESSION
@@ -280,7 +295,8 @@ theirs set org.dodotux.banyan view gallery
 apt-get install -y -qq --no-install-recommends "$deb" >"$tmp/apt" 2>&1 && rc=0 || rc=$?
 [ "$rc" = 0 ] || tail -n 15 "$tmp/apt"
 check "it installs over 0.1.0-1" "0 ii $version" "$rc $(state dodo-banyan) $(dpkg-query -W -f '${Version}' dodo-banyan)"
-check "its files are those of the package, and no other" "" "$(wrong_files; dpkg --verify dodo-banyan 2>&1)"
+wrong=$(wrong_files) || exit 2
+check "its files are those of the package, and no other" "" "$wrong$(dpkg --verify dodo-banyan 2>&1)"
 check "a setting its user made is as it was" "'gallery'" "$(theirs get org.dodotux.banyan view)"
 check "and one they left alone is the new one" "['back', 'forward', 'path', 'views', 'view-options']" "$(theirs get org.dodotux.banyan toolbar-items)"
 exit "$result"
