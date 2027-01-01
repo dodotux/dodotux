@@ -1,6 +1,8 @@
 # Dodotux archive, installed by dodotux-archive-keyring.
 # forky-testing: our packages for Debian forky while they are being tested.
+# i386: added by those who install Steam; we have no packages for it, and apt would say so at every update.
 Types: deb
+Architectures-Remove: i386
 URIs: https://apt.dodotux.org
 Suites: forky-testing
 Components: main

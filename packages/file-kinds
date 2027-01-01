@@ -173,6 +173,7 @@ packages/dodotux-archive-keyring/debian/dodotux-archive-keyring.lintian-override
 packages/dodotux-archive-keyring/debian/rules                                           packaging
 packages/dodotux-archive-keyring/debian/source/format                                   packaging
 packages/dodotux-archive-keyring/keyrings/dodotux-archive-keyring.asc                   data
+packages/dodotux-archive-keyring/test.sh                                                test
 
 # dodotux-nest
 packages/dodotux-nest/debian/changelog                                                  packaging

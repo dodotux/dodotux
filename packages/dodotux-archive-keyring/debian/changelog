@@ -1,3 +1,10 @@
+dodotux-archive-keyring (0.2.2) unstable; urgency=medium
+
+  * The source leaves i386 out. Where it was added, for Steam for example, apt
+    update no longer says that our archive does not support it.
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Fri, 01 Jan 2027 14:10:00 +0400
+
 dodotux-archive-keyring (0.2.1) unstable; urgency=medium
 
   * The copyright notice names The Dodotux authors. Nothing else changes:
