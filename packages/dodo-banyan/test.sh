@@ -211,12 +211,13 @@ SESSION
 case $rc in 0) ;; 1) result=1 ;; *) die "the session of the test could not run (exit $rc)" ;; esac
 
 echo "--- the tests of the release"
-get gstreamer1.0-plugins-good desktop-file-utils shared-mime-info adwaita-icon-theme build-essential
+# The sound server is for silent.sh, which starts one of its own.
+get gstreamer1.0-plugins-good pulseaudio pulseaudio-utils desktop-file-utils shared-mime-info adwaita-icon-theme build-essential
 apt-get build-dep -y -qq --no-install-recommends "$dsc" >"$tmp/apt" 2>&1 || { tail -n 15 "$tmp/apt" >&2; die "could not install what dodo-banyan is built with"; }
 # The programs the tests use; nothing of what is tested is taken from here.
 b=$tmp/build
 { meson setup "$b" "$src" -Dpreview=enabled -Djpeg-thumbnailer=enabled -Dpdf=enabled &&
-	meson compile -C "$b" new-png pointer ask-preview odd-files slow-disk bad-provider; } >"$tmp/meson" 2>&1 ||
+	meson compile -C "$b" new-png pointer ask-preview odd-files slow-disk bad-provider new-film; } >"$tmp/meson" 2>&1 ||
 	{ tail -n 15 "$tmp/meson" >&2; die "could not build the programs of the tests"; }
 t=$b/tests preview=/usr/libexec/banyan-preview
 # <test> <argument>...: a test of the release on the installed program, by its exit code.
@@ -235,6 +236,7 @@ release browse /usr/bin/banyan
 release preview /usr/bin/banyan "$t/new-png"
 release space /usr/bin/banyan "$preview" "$t/new-png" "$t/pointer"
 release shown "$preview" "$t/ask-preview" "$t/new-png" "$t/pointer" "$t/odd-files" "$t/libslow-disk.so"
+release silent "$preview" "$t/ask-preview" "$t/new-film"
 release pages "$preview" "$t/ask-preview" "$t/new-png" "$t/pointer" "$t/bad-provider" /usr/libexec/dodo-preview-pdf
 
 echo "--- beside Debian's Thunar"

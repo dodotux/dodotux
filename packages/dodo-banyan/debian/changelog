@@ -1,3 +1,11 @@
+dodo-banyan (0.2.1-1) unstable; urgency=medium
+
+  * Banyan 0.2.1: Space opens a film or a sound at once, also while the sound
+    output does not respond, as with Bluetooth headphones that are silent:
+    https://github.com/dodotux/banyan/releases/tag/v0.2.1
+
+ -- dmitrax <4255553+dmitrax@users.noreply.github.com>  Fri, 01 Jan 2027 14:10:00 +0400
+
 dodo-banyan (0.2.0-1) unstable; urgency=medium
 
   * Banyan 0.2.0: Space shows a PDF file with its pages, and PDF files have
